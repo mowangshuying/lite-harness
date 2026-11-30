@@ -141,3 +141,60 @@ AGENTS.md 与 workflow 自相矛盾。**已补正为 2832**，并在 yml 内留�
 **教训（与「行数口径」条同族）:** 凡「一个数值散落在多处」的登记，改完必须
 `git grep -n <旧值> -- . ':(exclude)3rdparty' ':(exclude)build'` 扫全仓确认零残留，而非按记忆逐处改——
 本轮四处说明全改、偏偏漏掉唯一生效的那行，正是「按记忆改」的典型失败形态。
+
+---
+
+## 七、s18.8 气泡账本批（AI 回复开头被吞字修复，本机实测）
+
+**用户报障形态:** 「AI 回复时界面少显示了一些，感觉开头被吞掉了几个字」。流式打字期间看着是对的，
+**收流定稿那一刻**段首几个字消失。
+
+**根因链（逐环实测取证的代码走查，非猜测）:**
+1. `appendText` 旧写法是 `dropPlaceholder()` → `m_liveText += delta` → `ensureLiveView()` →
+   `cur.insertText(delta)`——**先写账本、后取视图**；
+2. `ensureLiveView()` 在 `m_liveView == nullptr`（上一段已冻结）时新建视图，并在末尾顺手
+   `m_liveText.clear()`——段首那一帧刚进账本就被抹掉，而 `insertText` 已把它写进视图；
+3. 于是「视图有、账本没有」错位一整段；收流时 `finalizeStreamedText()` 按账本
+   `setMarkdown(m_liveText)` 整段重刷，段首那几个字再也回不来；
+4. 触发前提是**本段之前发生过冻结**（思考块 / 工具块 / 权限卡 / 记忆卡 / 队友卡 / 子代理卡六类
+   冻结点之一），真实 agent 回复几乎必有，故体感普遍；纯文本无工具无思考的首段不受影响
+   （`m_liveView` 恒为 `m_content`，`ensureLiveView` 首行即早退，从不触发 clear）；
+5. 同根因的极端形：历史回放 `appendText(content)` 一次性灌整段时账本被清成**空**，定稿
+   `run.markdown.trimmed().isEmpty()` 命中 → `run.view->hide()` → **整段正文消失**。
+   `appendHistoryThinkingText` 注释里那句 "the source of the vanished body" 即同族故障，
+   当年只在回放侧绕开、没去根，实时侧一直留着。
+
+**修复两半（互为冗余，两半都在）:** ① `ensureLiveView` 删掉 `m_liveText.clear()`——视图分配器
+不碰账本，账本清零的唯一责任在九处冻结点（它们本就成对做「置空视图 + 清零账本」，实测
+`m_liveView = nullptr` 与紧随其后的 `m_liveText.clear()` 各 9 处，逐条配对）；② `appendText`
+改为**先取视图、后写账本**，从顺序上剪断因果，不依赖①永远成立。
+
+**当轮实测（本机现值，历史各组登记原样保留、本块不复用其数字）:**
+主程序全量 Release 构建 `EXIT=0`、`MessageBubbleWidget.cpp` 确已重编（告警全部来自
+`3rdparty/FluentUI` 既有头 `FluStyleSheetUtils.h` C4100 / `FluPPUtils.h` C4505，非本批引入）；
+直跑测试 exe 无夹具 `pass=2152 fail=0 skip=35`、带夹具 `pass=3168 fail=0 skip=1`，EXIT 均 0；
+`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`（非项目根假绿）、
+`100% tests passed, 0 failed`、`CTEST_EXIT=0`。套件三口径 **48/48/48**（`tests/tst_*.cpp` 文件数 =
+`failed += runSuite(` 调用行 = `kSuiteFloors` 表项）；`kSuiteFloors` 求和 **2152** 与无夹具实跑
+逐条自洽（2131+21）。`LITE_TEST_MIN_PASS` 2832→**2851**（3168×0.9≈2851.2 取整，余量约 10%），
+生效行与 yml 注释、AGENTS.md 覆盖现状、`tests/main.cpp` 台账注释、本块五处同批写——
+即上一节那条教训的当轮执行。AGENTS.md 体量 **122804** 码元（棘轮上限 123000，余量 196）。
+
+**新增套件 `tst_bubbleledger` 21 条（零夹具恒跑，两形态等量）:**
+① 源码非空 + 五个函数体唯一定位（6 条）；② **核心否定式**——`ensureLiveView` 体内零
+`m_liveText` 触碰、且不含任何账本写形态（2 条）；③ `appendText` 三处写入齐备 + 两个顺序
+（取视图 < 写账本 < 写视图，5 条）；④ 账本与视图写的是**同一个** delta（2 条，防只改一边错位）；
+⑤ 定稿确实以账本为准（`setMarkdown(m_liveText)` + `m_textRuns.append({m_liveText, m_liveView})`，
+2 条——这是「账本错→显示错」因果成立的前提）；⑥ 冻结成对（`m_liveView = nullptr` 处数 ≥8 且
+与紧随的 `m_liveText.clear()` 一一配对，2 条）；⑦ 开流成对 + 占位判据仍键于账本空态（2 条）。
+
+**为什么测源码文本而非测行为（不是退而求其次）:** `MessageBubbleWidget` 继承 `FluWidget`、构造即建
+`QTextBrowser`，需 `Qt6::Widgets` + moc，而测试目标只链 `Qt6::Core`（`CMakeLists.txt:195`）且刻意不跑
+moc（`tests/TestHarness.h` 顶部），气泡类进不了测试 TU。但本条判据的本体就是**跨函数书写顺序**
+——「谁先谁后」正是 bug 本身，源码文本断言测的恰是这条判据，行为断言反而要先把类搬进 Widgets 依赖。
+先例同族：`tst_agentsize` 亦读仓库根文件做锚点断言，路径经 CMake 编译期注入 `LITE_REPO_ROOT`。
+
+**该套件自身的一个前置坑（首稿即踩）:** 修复处在 `ensureLiveView` 里留了长注释解释「为什么这里
+不能 clear」，注释必然复述 `m_liveText.clear()` 字面串——不断开注释，② 的否定式断言会**自证失败**。
+故断言前先剥注释：字符串/字符字面量内的 `//` 与 `/*` 不当注释（源码有 URL 与 HTML 片段），
+且换行必须保留（⑥ 的成对纪律按「紧邻下一行」判断，吃掉换行会把不相干两行粘成一行）。

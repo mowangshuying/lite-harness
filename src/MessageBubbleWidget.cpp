@@ -227,7 +227,12 @@ QTextBrowser *MessageBubbleWidget::ensureLiveView()
     m_timeline->addWidget(view);
 
     m_liveView = view;
-    m_liveText.clear();
+    // 此处**绝不**清 m_liveText：账本清零的唯一责任在各冻结点（它们成对做
+    // 「归档 + m_liveView = nullptr + m_liveText.clear()」），本函数只是视图分配器。
+    // 曾经顺手 clear() 是「回复开头被吞几个字」的直接成因——appendText 先累加再取视图，
+    // 段首那一帧增量刚写进账本就被新建分支抹掉，视图里却有；收流时
+    // finalizeStreamedText 按账本 setMarkdown 重刷整段，段首那几个字凭空消失。
+    // 且只在「上一段已冻结」的气泡上复现（带工具块/思考块/权限卡的真实回复几乎必有）。
     return m_liveView;
 }
 
@@ -445,9 +450,14 @@ void MessageBubbleWidget::appendText(const QString &delta)
     // B2：首个正文增量清除占位文案（此时 m_liveText 仍空，占位未入正文）
     dropPlaceholder();
 
-    m_liveText += delta;
-
+    // 先取视图、后写账本，顺序不可颠倒。ensureLiveView 在「上一段已冻结」时会新建视图，
+    // 若先 m_liveText += delta 再建视图，新建分支里任何一次账本重置都会吞掉段首那一帧
+    // ——视图靠 insertText 仍显示着它，收流时 finalizeStreamedText 却按
+    // setMarkdown(m_liveText) 整段重刷，那几个字就再也回不来了（用户所见「回复开头被吞」，
+    // 只在带思考块/工具块的气泡上复现，真实回复几乎必有，故普遍）。
     QTextBrowser *view = ensureLiveView();
+
+    m_liveText += delta;
 
     // 默认格式追加，继承主题文本色
     QTextCursor cur = view->textCursor();
