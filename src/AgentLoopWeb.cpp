@@ -9,7 +9,7 @@
 #include <QPointer>
 
 // ============================================================================
-// AgentLoopWeb.cpp - host wiring for the web_fetch tool (s18.9 network batch).
+// AgentLoopWeb.cpp - host wiring for the web_fetch tool (network batch).
 //
 // Why this file exists at all: web_fetch is the fourth tool whose answer cannot
 // be produced inside executeTool's call frame (after bash / task / workflow).

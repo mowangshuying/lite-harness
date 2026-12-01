@@ -1,7 +1,7 @@
 #ifndef WEBRULES_H
 #define WEBRULES_H
 
-// WebRules.h - pure judgment single source for the web_fetch tool (s18.9 network batch).
+// WebRules.h - pure judgment single source for the web_fetch tool (network batch).
 //
 // Why a header at all: the IO side (WebFetcher.cpp) links Qt6::Network, so under the
 // QtCore-only rule it cannot enter the test target. Everything that decides what the model

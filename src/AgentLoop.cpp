@@ -252,7 +252,7 @@ AgentLoop::~AgentLoop()
     // 与 stop() 同调用、同静默纪律——"(stopped)" 配对直写历史不 emit（析构红线一族）
     cancelActiveWorkflow();
 
-    // s18.9: web_fetch in flight gets the same treatment as the workflow above - the slot is
+    // web_fetch in flight gets the same treatment as the workflow above - the slot is
     // cleared first, the pending tool_use is paired with "(stopped)" straight into history,
     // and no signal fires (destructor window, same red-line family).
     cancelActiveWebFetch();
@@ -440,7 +440,7 @@ void AgentLoop::stop()
     // 串行队列下与子代理/待决权限互斥，置于其后同段空转安全
     cancelActiveWorkflow();
 
-    // s18.9: an in-flight web_fetch is settled here for the same reason as the workflow above
+    // an in-flight web_fetch is settled here for the same reason as the workflow above
     // (pair the pending tool_use with "(stopped)", zero emit). Serial queue means it cannot
     // overlap the sub-agent or pending-permission branches below, so this order is safe.
     cancelActiveWebFetch();

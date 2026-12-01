@@ -22,7 +22,7 @@
 
     大小写敏感：工具名来自 schema 常量，全小写下划线，不做归一化。
 
-    s18.9 (web_fetch): deliberately NOT added to any coloured branch - it falls to `other`
+    web_fetch: deliberately NOT added to any coloured branch - it falls to `other`
     like the other mechanism-level tools. A new kind would require a matching
     [toolTagKind="..."] selector in all three theme stylesheets (registered discipline), and
     `search` is already claimed by the file-pattern tool, so reusing it would make two

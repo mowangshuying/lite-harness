@@ -71,7 +71,7 @@ int tst_toolcallacc();         // SSE tool_calls 增量累加器纯头（ToolCal
 int tst_pastetext();           // 粘贴文本归一纯头（PasteText.h）：行尾归一/C0 与隐形字符剥离/空白族折叠/三类保留项/幂等/代理对不拆，零夹具恒跑
 int tst_messagecontent();      // s18.6 图片输入批消息 content 形态纯头（MessageContent.h）：纯串/parts 两形态组装/摊平带标记/拼接不丢图/张数去重/发送末段展开与三降级/历史往返，零夹具恒跑
 int tst_bubbleledger();      // s18.8 流式气泡账本守卫（读 src/MessageBubbleWidget.cpp 剥注释后断言）：ensureLiveView 绝不碰 m_liveText、appendText 取视图先于写账本、每个 m_liveView=nullptr 必配 m_liveText.clear()——用户报「AI 回复开头被吞几个字」的回归守卫，零夹具恒跑
-int tst_webrules();            // s18.9 web_fetch 判据纯头（WebRules.h，零 IO）：URL 归一与校验/SSRF 字面 IP 门（含十进制与 IPv6 形态）/重定向逐跳再判/字节与字符双闸门/内容类型分派/HTML→正文抽取与实体解码/失败文案前缀/回执截断标注，零夹具恒跑，不发任何真实网络请求
+int tst_webrules();            // web_fetch 判据纯头（WebRules.h，零 IO）：URL 归一与校验/SSRF 字面 IP 门（含十进制与 IPv6 形态）/重定向逐跳再判/字节与字符双闸门/内容类型分派/HTML→正文抽取与实体解码/失败文案前缀/回执截断标注，零夹具恒跑，不发任何真实网络请求
 int tst_agentsize();           // s18.7 文档分层批闸门：AGENTS.md 注入窗口锚点在窗 + 体量棘轮 + 台账落点存在且与正文不双写（读仓库根两文件，仅 QtCore，LITE_REPO_ROOT 编译期注入）
 int tst_bashrunner();          // s18.7 bash 执行链判据（BashRunner.cpp，首个「零改动即可入表却漏着」的 QtCore 引擎 TU）：dangerWarning 匹配语义与 Error: 承重前缀 / 空条目等于全拦 / truncateOutput 上限判据 > 非 >= 与 isEmpty 兜底 / finalizeOutput 超时分支先于读缓冲，零夹具恒跑
 int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h）：魔数嗅探含五类正例与六类负例/MIME↔扩展名两向往返/内容哈希命名/附件名形态守卫（越界·分隔符·盘符全拒）/引用两向/体量与张数闸门边界/data URL 拼装，零夹具恒跑
@@ -152,7 +152,7 @@ int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h
 // cron 各批加断言都没上调下界，实跑已到 3093 而门禁仍 2302——余量从自述的约 10% 悄悄涨到
 // 26.5%（允许 791 条断言凭空消失不报警）。现按同一口径 3147×0.9≈2832 上调，余量回到约 10%；
 // AGENTS「断言数口径」节「台账与 CI 注释后续上调两处同写」的纪律自本批恢复。
-// s18.9 web_fetch 判据批 +304（新增整套 tst_webrules 304 条，守 src/WebRules.h 纯头：URL 归一与
+// web_fetch 判据批 +304（新增整套 tst_webrules 304 条，守 src/WebRules.h 纯头：URL 归一与
 // 校验族 / SSRF 字面 IP 门（IPv4 十进制与零填充、IPv6 压缩与内嵌 v4、环回与站点本地与唯一本地）/
 // 重定向逐跳再判与 https→http 降级拒绝 / 字节与字符双闸门 / 内容类型分派与魔数嗅探 / HTML→正文
 // 状态机（raw-text 跳过、容器跳过、pre 逐字、实体解码、截断标注）/ 九条 "Error: " 文案前缀 /
@@ -289,7 +289,7 @@ int main()
     failed += runSuite("bashrunner", tst_bashrunner);
     // s18.7 文档分层批闸门：守 AGENTS.md 注入窗口的锚点在窗 + 体量棘轮 + 台账落点非空且不双写
     failed += runSuite("agentsize", tst_agentsize);
-    // s18.9 web_fetch 判据批：URL/SSRF/重定向/闸门/内容分派/HTML 抽取/实体/回执形态，零夹具恒跑
+    // web_fetch 判据批：URL/SSRF/重定向/闸门/内容分派/HTML 抽取/实体/回执形态，零夹具恒跑
     failed += runSuite("webrules", tst_webrules);
     // s18.8 流式气泡账本守卫：钉住「视图分配绝不碰账本 + 取视图先于写账本 + 冻结成对」，
     // 用户报「AI 回复开头被吞几个字」的根因即 ensureLiveView 新建段视图时顺手 clear 账本

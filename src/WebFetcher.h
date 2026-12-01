@@ -14,7 +14,7 @@ class QNetworkReply;
 class QTimer;
 QT_END_NAMESPACE
 
-// web_fetch engine: one GET, one terminal callback. (s18.9 network batch)
+// web_fetch engine: one GET, one terminal callback. (network batch)
 //
 // Deliberately thin, and deliberately not a place for judgment. Every decision - is this
 // URL ours to fetch, is this host a private one, how many bytes may arrive, what does

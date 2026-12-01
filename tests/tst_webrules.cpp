@@ -1,4 +1,4 @@
-// tst_webrules.cpp - direct tests for src/WebRules.h (s18.9 web_fetch network batch).
+// tst_webrules.cpp - direct tests for src/WebRules.h (web_fetch network batch).
 //
 // Why this suite exists: WebFetcher.cpp links Qt6::Network and therefore cannot enter the
 // QtCore-only test target, so the entire "what does the model get to read" decision surface

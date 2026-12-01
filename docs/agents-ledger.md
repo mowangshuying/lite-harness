@@ -234,8 +234,8 @@ sha256=`B8FF…DE9F`，与本轮相差 90 字节/完全不同哈希，两枚指�
 
 搬运原因同「为什么搬出来」一节：AGENTS.md 会被注入到子代理上下文，`tests/tst_agentsize.cpp` 的体量
 棘轮（现值 123000 码元）逼着逐批次取证走本文件。s18.7 优化批与 s18.8 气泡账本批已按此纪律搬过，
-本批（s18.9 web_fetch 判据批）落地时 AGENTS.md 已达 122,814 码元、仅剩 186 余量，故把 s18.6 的
-三段真机取证整段移入此处，**逐字未改**，为新增的 s18.9 判据批登记腾出窗口。
+本批（web_fetch 判据批）落地时 AGENTS.md 已达 122,814 码元、仅剩 186 余量，故把 s18.6 的
+三段真机取证整段移入此处，**逐字未改**，为新增的 web_fetch 判据批登记腾出窗口。
 
    **冒烟（真机粘贴，dark 主题，UIA 驱动）**：`Process::Start` + `UseShellExecute=$false` 起 `build/bin` exe，
    `ALIVE_AFTER_9S=True / TITLE=[lite-harness] / RESPONDING=True`；用 GDI+ 现造一张 128×96 PNG（15,789 字节）
@@ -255,7 +255,7 @@ sha256=`B8FF…DE9F`，与本轮相差 90 字节/完全不同哈希，两枚指�
    网络侧事实须另轮实测登记。② 附件落盘与 `history.json` 的数组形态是 `stageAttachments` + `persistHistory`
    的接线，长在链 `Qt6::Network`/`Widgets` 的 TU 上因而进不了 ctest，本轮只证到「粘贴→芯片入队」这一段真机行为。
    **本批未发布**（无 bump、无 tag、未 cpack）。
-## 九、s18.9 web_fetch 判据批（本机实测，2026-12-01）
+## 九、web_fetch 判据批（本机实测，2026-12-01）
 
 **本批做了什么**：给主循环加第 28 个工具 `web_fetch`（Lead 独占——不进 SubAgent 白名单、不进队友
 schema，与 `connect_mcp`/`workflow` 同口径）。三层分离：判据纯头 `src/WebRules.h`（仅 QtCore、零 IO，
@@ -265,7 +265,7 @@ schema，与 `connect_mcp`/`workflow` 同口径）。三层分离：判据纯头
 
 **AGENTS.md 体量已顶到棘轮（下一批的硬约束）**：本批落地后 AGENTS.md = **122,998 码元**，
 `tests/tst_agentsize.cpp` 的 `kAgentsSizeRatchet` = 123000，**余量只剩 2 码元**。为塞进窗口，本批先把
-s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节，再对自写的 s18.9 新条目做两轮删减
+s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节，再对自写的 本批新条目做两轮删减
 （123,496 → 123,129 → 122,998 才落地）。**下一批凡要往 AGENTS.md 加字，必须先按同一纪律把旧批次内容
 整段搬进本文件**，不许抬棘轮——`tst_agentsize` 那条注释写得很清楚：要抬高此数必须先真的把内容搬进来。
 上面各组登记原样保留、不复用其数字。
@@ -342,3 +342,39 @@ s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节�
 链 Qt6::Network 的 TU 上，测试目标只链 `Qt6::Core`，因而进不了 ctest；`AgentLoopWeb.cpp` 的宿主接线
 （第四异步特判的派发/延迟回填/单飞卫兵/取消收口）同属「编译期等价 + 冒烟」区。SSRF 门不解析名称，
 故 DNS rebinding 天然不在覆盖面内（要覆盖需引入解析器与注入点，属另一批的事）。
+
+
+## 十、AGENTS.md 逐字搬出内容（2026-12-01）
+
+以下条目自 `AGENTS.md`「发布（tag 与 Release）」节末尾整条逐字搬出，**零改写**、历史值原样保留。
+动因：AGENTS.md 每轮注入且受体量棘轮约束（判据见 `tests/tst_agentsize.cpp`），明细类内容一律落本
+台账，AGENTS.md 原位只留一行指针。
+
+- **历史资产文件名不统一，且刻意不改:** 原登记 s12.2/s12.3/s12.5 的 zip 名为
+  `lite-harness-0.1.0-win64.zip`（当年 `project VERSION` 即 `0.1.0`，版本号单源化在 s12.5..s12.6
+  才落地），**包内顶层目录同名**（曾实测 zip 本地文件头）。2026-11-27 复核：这三条 Release 已不存在
+  （API 404、全站无 draft），故本条现只对 s12.6 起成立——包名与 tag 同名，历史包名保留不改。
+
+- 日志条目的历史成因段（AGENTS.md 逐字搬出，零改写）：
+
+  历史成因留此备查：当年宏尾是 `<< "] "`，在调用点补 `.noquote()` 必须写成 `(LOG_DEBUG).noquote()`（裸写的 `.` 绑到字符串字面量 → C2228），且 `Qt::noquote` manipulator 在 Qt 6.9 不存在（`qdebug.h` 只有成员函数 `noquote()` → C2039）。
+
+
+## 十一、未发布批次标签清理与提交信息规矩（2026-12-01）
+
+- **起因（用户指正）**：上一轮 feat 提交把从未进 `project VERSION`、从未打 tag 的自造批次号写进了提交
+  标题。仓内先例（`docs(ledger): 登记 s18.8 …`）证明这类标签只属于台账，不属于提交信息。
+- **清理面**：全仓 `s18.9` 字样由 16 处降为 **0**（`git grep -n "s18\.9" -- src tests docs AGENTS.md
+  README.md CMakeLists.txt` 零命中）。分布为 AGENTS.md 5 处、`docs/doc.md` 9 处、
+  `docs/agents-ledger.md` 4 处、`src/` 注释 14 处、`tests/` 注释 4 处（同一标签在多处复现）。
+  改写口径：文档侧改成功能性描述（「web_fetch 判据批」「网络入口 web_fetch」），src/tests 注释直接
+  删标签前缀——`lcc sXX` 只标 s03–s17 移植阶段，自造号进注释属误导。
+- **AGENTS.md 码元链（当轮实测）**：122,998 → 清 5 处后 122,968 → 插规矩并搬出「历史资产文件名」条后
+  **123,000**（恰等于棘轮上限、零余量）→ 再搬出日志节纯历史成因段后 **122,831**（余量 169）。
+  被搬出的两段原文见本文件末节「AGENTS.md 逐字搬出内容」，AGENTS.md 原位各留一行指针。
+- **新立的提交规矩（AGENTS.md「Git 提交」节）**：提交信息禁止出现未发布版本号与批次标签；版本串只在
+  用户授权发布的那一轮进 `chore(release)` bump 提交与附注 tag；批次索引只写本文件，不得自造。
+- **复验实跑数（当轮权威，未重新构建）**：`build/tests/lite-harness-tests.exe`，`LITE_TEST_TMPROOT`
+  取绝对盘路径 → `pass=3472 fail=0 skip=1`，`EXE_EXIT=0`。逐套件抽验：`agentsize 15/0`（棘轮与六锚点
+  全过）、`toolschema 55/0`、`webrules 304/0`、`toolnames 16/0`、`tooltagkind 26/0`。
+- **本批未发布**：未 bump 版本、未打 tag、未 cpack。

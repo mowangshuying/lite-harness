@@ -273,7 +273,7 @@ constexpr qint64 kImageSniffBytes = 32;
 // 它只是本地预算的一把尺，真值仍以 usage.prompt_tokens 回读为准（token 锚口径不变）。
 constexpr qsizetype kImageTokenCost = 1200;
 
-// ---- web_fetch gates (s18.9 network batch; judgment single source WebRules.h) ----
+// ---- web_fetch gates (network batch; judgment single source WebRules.h) ----
 // Downloaded byte cap, enforced while reading the stream (not after). A fetched page is
 // hostile input of unbounded size: extraction walks every character on the GUI thread,
 // so an unbounded body freezes the window before any length check could run. 2 MB is

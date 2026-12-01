@@ -10,7 +10,7 @@
 // s14 追加 2 个 MCP 名字（共 27）：对齐 lcc s14 tool_names.py（CONNECT_MCP/MCP_PREFIX）。
 // s16 追加 1 个 workflow 工具名（共 28，主工具池 27 名）：lcc s16 workflow.py 工具入口，
 // Lead 独占（仅主循环注册；SubAgent 白名单不含此名，动态派发走 executeTool 特判）。
-// s18.9 adds one network tool name (29 total, main pool 28): lite-only capability, no lcc
+// web_fetch adds one network tool name (29 total, main pool 28): lite-only capability, no lcc
 // stage counterpart. Lead-only on the same terms as connect_mcp/workflow - deliberately
 // absent from the SubAgent whitelist and from the teammate schema.
 // MCP_PREFIX 放本表而非 McpManager：权限钩子需在不依赖 McpManager 的前提下识别 mcp__
@@ -63,7 +63,7 @@ inline const QString MCP_PREFIX = QStringLiteral("mcp__");
 
 // s16 Workflow（编排工具入口，Lead 独占，仅主循环注册，不入 SubAgent 白名单）
 inline const QString WORKFLOW = QStringLiteral("workflow");
-// s18.9 network batch: Lead-only, no lcc stage counterpart (lite self-owned capability).
+// network batch: Lead-only, no lcc stage counterpart (lite self-owned capability).
 inline const QString WEB_FETCH = QStringLiteral("web_fetch");
 
 } // namespace ToolNames

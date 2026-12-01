@@ -521,7 +521,7 @@ QJsonArray createToolsDefinition()
         tools.append(wfPrototype.toolInfo());
     }
 
-    // s18.9 web_fetch (lite-owned capability, no lcc stage counterpart): flat two-property
+    // web_fetch (lite-owned capability, no lcc stage counterpart): flat two-property
     // shape, so makeTool is enough - no nested array, no enum, no pattern. Deliberately
     // carries no `default` key anywhere (tst_toolschema red line) and the description is a
     // C-class string sent to the model: QStringLiteral, never tr(). Lead-only registration,
