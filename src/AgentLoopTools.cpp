@@ -66,6 +66,9 @@ QString toolSummary(const QString &toolName, const QJsonObject &args)
         return args.value(QStringLiteral("name")).toString(); // s14: 仿 load_skill 取 name（lcc 无对应，lite 自拟先例）
     if (toolName == ToolNames::WORKFLOW)
         return args.value(QStringLiteral("name")).toString(); // s16: 仿 connect_mcp 取工作流名作摘要（lcc s16 42a555d 工具名即参数）
+    // s18.9: the URL is what identifies a fetch, the way a path identifies a file read.
+    if (toolName == ToolNames::WEB_FETCH)
+        return args.value(QStringLiteral("url")).toString();
     return QString();
 }
 
@@ -263,6 +266,18 @@ void AgentLoop::executeTool(const QJsonObject &toolCall,
     if (toolName == ToolNames::WORKFLOW)
     {
         startWorkflowRun(toolCall, args);
+        return;
+    }
+
+    // s18.9 web_fetch goes through the network engine asynchronously for the same reason the
+    // three above do: a synchronous QNetworkReply wait would block the GUI thread, and the
+    // repo forbids both threads and nested event loops. It is deliberately NOT a handler-table
+    // entry - that table is synchronous and is reused by the sub-agent file-tool base, so an
+    // entry there would either freeze the window or be silently unreachable.
+    // Single-flight slot / cancel collection discipline: see AgentLoopWeb.cpp head comment.
+    if (toolName == ToolNames::WEB_FETCH)
+    {
+        startWebFetch(toolCall, args);
         return;
     }
 

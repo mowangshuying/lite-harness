@@ -521,6 +521,23 @@ QJsonArray createToolsDefinition()
         tools.append(wfPrototype.toolInfo());
     }
 
+    // s18.9 web_fetch (lite-owned capability, no lcc stage counterpart): flat two-property
+    // shape, so makeTool is enough - no nested array, no enum, no pattern. Deliberately
+    // carries no `default` key anywhere (tst_toolschema red line) and the description is a
+    // C-class string sent to the model: QStringLiteral, never tr(). Lead-only registration,
+    // same as connect_mcp/workflow - SubAgent's whitelist and the teammate schema skip it.
+    tools.append(makeTool(
+        ToolNames::WEB_FETCH,
+        QStringLiteral("Fetch a web page over http or https and return its readable text. "
+                       "The url argument may omit the scheme; https is then assumed. Local, "
+                       "private-network and metadata addresses are refused. Binary payloads "
+                       "(images, PDF) are reported, not downloaded or converted. Optional "
+                       "max_chars limits how many extracted characters are returned; the reply "
+                       "states the full length when it truncates."),
+        { qMakePair(QStringLiteral("url"), QStringLiteral("string")),
+          qMakePair(QStringLiteral("max_chars"), QStringLiteral("integer")) },
+        { QStringLiteral("url") }));
+
     return tools;
     }();
 

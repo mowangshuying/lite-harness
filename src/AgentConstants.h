@@ -273,6 +273,39 @@ constexpr qint64 kImageSniffBytes = 32;
 // 它只是本地预算的一把尺，真值仍以 usage.prompt_tokens 回读为准（token 锚口径不变）。
 constexpr qsizetype kImageTokenCost = 1200;
 
+// ---- web_fetch gates (s18.9 network batch; judgment single source WebRules.h) ----
+// Downloaded byte cap, enforced while reading the stream (not after). A fetched page is
+// hostile input of unbounded size: extraction walks every character on the GUI thread,
+// so an unbounded body freezes the window before any length check could run. 2 MB is
+// still above any real documentation page's raw HTML, so it only traps "endpoint is
+// actually a big binary", which is exactly the case we refuse rather than truncate.
+constexpr qint64 kWebMaxBytes = 2 * 1024 * 1024;
+
+// Extracted characters handed back to the model. Deliberately a *character* budget like
+// kProjectInstructionsCharBudget, not a token one: the value is a cost floor for the
+// context bar, while usage.prompt_tokens stays the authority. 20 000 chars is a whole
+// README for most pages yet stays well under the smallest declared window.
+constexpr int kWebMaxCharsDefault = 20000;
+constexpr int kWebMaxCharsMin = 200;      // below this the receipt is noise, refuse it
+constexpr int kWebMaxCharsMax = 100000;   // cap the arg: a model asking for 10 M chars can be denied
+
+// URL length ceiling. Not a browser compatibility number - a 100 KB "URL" is a pasted
+// document or an exploit payload, and it would be written into history.json and resent on
+// every turn if we accepted it. 4 KB is generous for a query-heavy real-world link.
+constexpr int kWebMaxUrlLength = 4096;
+
+// Hard wall-clock cap per fetch (QTimer, restarted never - total, not idle). Two numbers
+// would be dishonest here: Qt's transfer timeout covers stalls only, and a server that
+// trickles bytes forever is the case the tool must survive.
+constexpr int kWebTimeoutMs = 20000;
+
+// Bytes inspected for content-type sniffing and the charset/meta probe. Kept small on
+// purpose: sniffing only needs the head, and the whole body is capped anyway.
+constexpr qint64 kWebSniffBytes = 4096;
+
+// Redirect ceiling. Browsers allow ~20; a fetch tool needs far fewer because a chain that
+// long is either a CDN dance (already served by the final hop) or a loop.
+constexpr int kWebMaxRedirects = 5;
 
 // ChatStream 总时长哨兵（毫秒，挂起审计防御加固：对齐同文件 AsyncRequest 的总量防线）：
 // idle 静默超时每收字节即重置，杀不死"慢而不断"的流——上游持续发字节（间隔 < idle 窗口）

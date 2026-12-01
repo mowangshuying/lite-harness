@@ -36,6 +36,9 @@
 // WorkflowRuntime 非 QObject（头注释明示），槽用 std::shared_ptr 而非 QPointer
 #include "WorkflowManager.h"
 #include "WorkflowRuntime.h"
+// s18.9 web_fetch (Lead-only network tool): the host slot is a QPointer over the request
+// object, whose header pulls Qt6::Network only through its own TU, never through this one.
+#include "WebFetcher.h"
 // s17 Goal（lcc goal_manager 移植；引擎非 QObject、QtCore-only，值成员需完整类型；
 // 宿主装配 TU 为 AgentLoopGoal.cpp，终局门分流见其头注释）
 #include "GoalManager.h"
@@ -404,6 +407,19 @@ private:
     // 半批 tool_use 由调用方（stop 的 m_pendingToolCalls 循环 / cancelSubAgent 同款
     // 收口）一并处理——防孤儿 tool_use 致下一请求 400
     void cancelActiveWorkflow();
+    // ---- s18.9 web_fetch (Lead-only network tool, implementation single source AgentLoopWeb.cpp) ----
+    // web_fetch dispatch, mirroring startWorkflowRun's shape: single-flight guard -> one
+    // WebFetch::Request whose callback closes the tool through onToolFinished. The fetch
+    // cannot run inline: the tool table is synchronous and the GUI thread may not block on
+    // the network, and the repo forbids both extra threads and nested event loops, so the
+    // answer arrives by delayed backfill like workflow/task.
+    void startWebFetch(const QJsonObject &toolCall, const QJsonObject &args);
+    // One collection point for stop() and the destructor (same call family as
+    // cancelActiveWorkflow): cancel the in-flight request, whose callback is deliberately
+    // dropped by cancel(), then pair the pending tool_use with "(stopped)" written straight
+    // into history. No signal may fire here - the destructor path runs while the page that
+    // owns this object is already tearing down.
+    void cancelActiveWebFetch();
     // ---- s17 Goal 终局门（lcc goal_manager 宿主接线，实现单源 AgentLoopGoal.cpp）----
     // 终局 goal 门（lcc _run_turn 收尾 goal→summary 序的 lite 转译，置于 Stop 钩子之前）：
     // 无 goal 即时短路返 false（逐字节等价红线，最早返回）；Allow/Defer 落原终局路
@@ -632,6 +648,13 @@ private:
     // runner 桥在途请求表（lcc 同步阻塞编排不采=异步延迟回填偏差）：AsyncRequest done 里自摘除，
     // stop/析构路统一 cancel()（cancel 后 done 永不触发，B 续跑链断在半截，配对由宿主合成）
     QVector<QPointer<QOpenAi::AsyncRequest>> m_workflowInFlight;
+    // s18.9 web_fetch (Lead-only network tool, host wiring in AgentLoopWeb.cpp): single-flight
+    // slot plus the pending tool call, so the cancel path can pair a dropped fetch as
+    // "(stopped)". WebFetch::Request IS a QObject (child of this object), so QPointer is both
+    // the dangling guard and the late-callback check - unlike the workflow runtime above,
+    // which is not a QObject and therefore needs shared_ptr + pointer matching.
+    QPointer<WebFetch::Request> m_activeWeb;
+    QJsonObject m_pendingWebCall;
     // 上下文压缩（lcc s08）：引擎以回调取宿主 workDir/model/卡片出口，本对象构造时注入
     CompactManager m_compact;            // 压缩引擎（转写与落盘目录随 workDir 动态解析）
     bool m_compactRequested = false;     // compact 工具被调用（批尾以 compact_history 替换历史后消费）

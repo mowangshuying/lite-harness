@@ -230,3 +230,115 @@ sha256=`B8FF…DE9F`，与本轮相差 90 字节/完全不同哈希，两枚指�
 **本批未做 UIA 冒烟:** 修复本体是「收流定稿那一刻段首消失」，静态取证（21 条源码断言 + 编译 + 出包
 + 包内 exe 哈希一致）只能证明改动进了包，**不能证明体感消失**。真验证需起实例发一条带工具调用的消息、
 看定稿后正文开头完整，依赖真实 API 凭据，交用户当轮裁决是否跑。
+## 八、s18.6 图片输入批：真机冒烟与取证（自 AGENTS.md 逐字搬运，2026-12-01）
+
+搬运原因同「为什么搬出来」一节：AGENTS.md 会被注入到子代理上下文，`tests/tst_agentsize.cpp` 的体量
+棘轮（现值 123000 码元）逼着逐批次取证走本文件。s18.7 优化批与 s18.8 气泡账本批已按此纪律搬过，
+本批（s18.9 web_fetch 判据批）落地时 AGENTS.md 已达 122,814 码元、仅剩 186 余量，故把 s18.6 的
+三段真机取证整段移入此处，**逐字未改**，为新增的 s18.9 判据批登记腾出窗口。
+
+   **冒烟（真机粘贴，dark 主题，UIA 驱动）**：`Process::Start` + `UseShellExecute=$false` 起 `build/bin` exe，
+   `ALIVE_AFTER_9S=True / TITLE=[lite-harness] / RESPONDING=True`；用 GDI+ 现造一张 128×96 PNG（15,789 字节）
+   经 `[Clipboard]::SetImage` 入剪贴板（**注意 PS 5.1 无 `Clipboard::Flush()`、`Clipboard::Image` 亦不可赋值，
+   只有 `SetImage`**），UIA 定位 `ControlType::Edit`（`EDIT_NODES=1`）→ `SetFocus` + `SendWait ^v` →
+   **`BUTTONS_BEFORE=18 → BUTTONS_AFTER=20`，DELTA=恰 2**（一枚缩略图芯片 + 一枚「清除」钮，与**当时**实现形态逐字对上；该轮取证原样保留。同批随后的用户裁决删掉了「清除」钮，退图改走输入框空态的删除键，见「UI 层」ChatMsgEdit 条——现形态是 DELTA=1。按钮数差值这条判据本身仍然有效，只是期望值跟着入口变了），
+   截屏 141,440 字节留证 `build/smoke-s186.png`（肉眼可见芯片里就是那张渐变图、placeholder 已含「可粘贴或拖入图片」、
+   输入区抬高一行）；`CloseMainWindow()` 后 `EXITED_WITHIN_20S=True / EXITCODE=0`。
+   **UIA 冒烟坑（本批实测，登记以免重犯）**：① `Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes`
+   **返回值是数组**，直接接进变量再 `[...FromHandle(...)]` 会报「找不到类型 System.Windows.Automation」——
+   `Add-Type` 只为把程序集装进进程，之后按全名用类型即可，别去用它的返回值；② 脚本必须在 `-STA` 下跑，
+   否则剪贴板 API 直接抛异常；③ 任何「起 GUI + 断言」的脚本都要把收尾放进 `finally`，否则中途抛错留下
+   `build/bin` 孤儿实例，下一轮链接当场 LNK1168。
+   **诚实边界（本批未取证的两件事）**：① **端到端「模型真的看见了图」未测**——需真实视觉端点与视觉模型，
+   本机默认 `deepseek-v4.1-flash-1017` 非视觉，硬发只会得到一次 400，故本轮不占用用户凭据去造一条误导性的
+   绿行；data URL 形态、`lh-attach://` 绝不漏上线、同名只发一份这三条由 `tst_messagecontent` 直测，
+   网络侧事实须另轮实测登记。② 附件落盘与 `history.json` 的数组形态是 `stageAttachments` + `persistHistory`
+   的接线，长在链 `Qt6::Network`/`Widgets` 的 TU 上因而进不了 ctest，本轮只证到「粘贴→芯片入队」这一段真机行为。
+   **本批未发布**（无 bump、无 tag、未 cpack）。
+## 九、s18.9 web_fetch 判据批（本机实测，2026-12-01）
+
+**本批做了什么**：给主循环加第 28 个工具 `web_fetch`（Lead 独占——不进 SubAgent 白名单、不进队友
+schema，与 `connect_mcp`/`workflow` 同口径）。三层分离：判据纯头 `src/WebRules.h`（仅 QtCore、零 IO，
+304 条断言全零夹具恒跑）+ IO 引擎 `src/WebFetcher.h/.cpp`（链 Qt6::Network，**刻意不进**测试目标 TU
+清单）+ 宿主接线 `src/AgentLoopWeb.cpp`（`executeTool` 第四异步特判）。零线程、零嵌套事件循环、
+零新增 config.json 键、无第三方库、不经 bash/curl。
+
+**AGENTS.md 体量已顶到棘轮（下一批的硬约束）**：本批落地后 AGENTS.md = **122,998 码元**，
+`tests/tst_agentsize.cpp` 的 `kAgentsSizeRatchet` = 123000，**余量只剩 2 码元**。为塞进窗口，本批先把
+s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节，再对自写的 s18.9 新条目做两轮删减
+（123,496 → 123,129 → 122,998 才落地）。**下一批凡要往 AGENTS.md 加字，必须先按同一纪律把旧批次内容
+整段搬进本文件**，不许抬棘轮——`tst_agentsize` 那条注释写得很清楚：要抬高此数必须先真的把内容搬进来。
+上面各组登记原样保留、不复用其数字。
+
+**判据细节（因棘轮被压出 AGENTS.md 的部分，全文登记在此）**：
+
+- **SSRF 门只挡字面 IP**：`checkedUrl`/`hostGuardTextFor` 刻意**不做名称解析**（DNS rebinding 是登记的
+  不可覆盖面，见末段）。IPv4 挡 0/8、10/8、127/8、169.254/16、172.16/12、192.168/16、100.64/10 与全零，
+  且先把 `127.1`、`0177.0.0.1` 这类简写与零填充/八进制式形态归一再判。IPv6 挡 `::1`、`::`、`fc00::/7`、
+  `fe80::/10`，并把内嵌 v4 的两种写法 `::ffff:1.2.3.4` 与 `::1.2.3.4` 还原成 v4 再过 v4 门。
+- **本批修掉的真实缺陷（不是新功能附带）**：`parseIpv6Groups` 先把点分尾段摊平成 2 组，剥掉尾段后余串
+  若是 `::` 只剩单个 `:`，压缩标记判定随即失败 → 整串判成「不是 IP」→ **`::127.0.0.1` 曾可直接抓取本机**。
+  现剥尾后若余串恰为 `:` 则还原为 `::`，`tst_webrules` 逐条钉住该形态与 `::ffff:1.2.3.4` 对照组。
+- **重定向逐跳再判**：`QNetworkRequest::ManualRedirectPolicy` 取回每跳 `Location` → 再过一次
+  `normalizeUrl` + `checkedUrl` + 同套 SSRF 门；https→http 降级拒收；上限 `kWebMaxRedirects`=5，
+  超限折成 `Error: ` 串交还模型。
+- **字节与字符双闸门**：传输侧 `kWebMaxBytes`=2MiB（`readyRead` 边下边计数，超限立即 `abort()`，
+  不等整包落内存）；呈现侧 `maxCharsFromArg` 缺省 20000、钳 [200,100000]，`clampToBudget` 绝不在代理对
+  中间切；截断时回执出 `first %1 of %2 characters shown` 诚实标注（与 `ProjectInstructions` 同一口径）。
+- **内容类型分派**：`kindForContentType` 认 text/* 与 json/xml/html 系；类型缺失或含糊时退回首
+  `kWebSniffBytes`=4096 字节嗅探——图片魔数、`%PDF`、含 NUL、`<html`/`<!doctype html`/`<body`/`<head`、
+  U+FFFD 占比 >1/8 判 OtherBinary。**`isReadableKind(Unknown)` 恒 false**（fail-closed：`dispatchKind`
+  已经嗅过一次，走到 Unknown 只剩空头部，宁给一行二进制提示也不把二进制倒给模型）。
+- **编码**：`decodeBody` 按 UTF-8 → GB18030 → Latin-1 依次试，BOM 剥离。
+- **正文抽取**：`htmlToText` 手写状态机（不用正则、不依赖 Qt 解析器）：`script`/`style`/`textarea` 等
+  raw-text 标签整段吞且**未闭合吞到 EOF**；容器类按深度计数跳过、未闭合只跳开标签；`<pre>` 逐字保留
+  缩进与换行；块级标签后补换行且**文档首块不产生前导空行**。`decodeEntities` 用 12 码元定窗找 `;`，
+  支持 `&#NN;` 与 `&#xHH;`，越界与代理区一律拒、未知实体原样保留。
+- **标题**：`pageTitle` 按 HTML RCDATA 语义——`<title>` 内部标记**按字面保留**（不剥标签）。本批在测试里
+  钉住这个既有行为（刻意不改行为：改它属行为变更，且它不影响正文质量）。
+- **失败口径**：九条 `Error: ` 前缀文案族（坏 URL / 超长 / scheme 非 http(s) / 带 userinfo / 字面 IP 被挡 /
+  https→http 降级被拒 / 重定向超限 / 体量超限 / 超时·取消·传输失败），全部命中 `isToolFailure` 单源 →
+  工具卡落 fail 态。不抛异常、不弹窗（工具侧失败一律折叠为输出字符串交还 LLM，AGENTS 首节约定）。
+- **身份与超时**：UA 复用 `UpdateRules::userAgentFor()`（不为抓取另造一条身份串）；总超时
+  `kWebTimeoutMs`=20000 用一次性 `QTimer`（刻意是总超时、非 idle 超时）。
+- **取消收口**：`cancelActiveWebFetch()` 在 `stop()`（第七路）与 `~AgentLoop()` 同点：清槽 →
+  `Request::cancel()` → 待决 tool_use 以 "(stopped)" 经 `AgentLoopDetail::makeToolResult` 直写
+  `m_messages` 保 OpenAI 配对，**全路径零 emit**（析构窗口红线，与 `settleTeamOnExit`/
+  `cancelActiveWorkflow`/`cancelActiveGoal` 同族）。
+- **权限门刻意不接**：只读 GET、无本地写、SSRF 门内置，加 ASK 卡只会把「读个网页」变成一次交互打断；
+  已登记在 AGENTS.md 该条末句。
+
+**当轮实测（断言数一律取当轮实跑输出，不用推算链）**：
+
+- 全量 Release 构建（无 `--target`）：`build/rel-build5.log`、`build/rel-build6.log` 均 `EXIT=0`，
+  `error C`/`LNK`/`fatal` 命中 0，`warning C` 命中 0（own-code 那条 C4353 已修；FluentUI 第三方 23 条
+  本轮因该目标未重编未再出现，归属分类见 s18.7 批登记）。
+- 带夹具（`LITE_TEST_TMPROOT` 给**绝对盘路径** `D:\...\build\tmp-test`，直跑
+  `build\tests\lite-harness-tests.exe`，`build/verify-abs.log`）：`pass=3472 fail=0 skip=1`、`EXE_EXIT=0`。
+  `ctest --test-dir build -C Release --output-on-failure` 另见 `1/1 Test #1: lite-harness-tests`
+  那一行（真跑，非「No tests were found」假绿）。
+- 无夹具（直跑 `build\tests\lite-harness-tests.exe`，Qt bin 入 PATH）：`pass=2456 fail=0 skip=35`；
+  `kSuiteFloors` 全表求和 2456 与之逐条自洽（上一登记 2152 + 本批 304）。
+- 三口径互校：`tests/main.cpp` 的 `failed += runSuite(` 调用行 49、`kSuiteFloors` 表项 49、
+  `tests/tst_*.cpp` 文件 49 → **49/49/49**。
+- 本批自有套件全绿：`SUITE webrules pass=304 fail=0`、`SUITE toolschema pass=55 fail=0`
+  （27→28 项重合断言 + `ToolNames::WEB_FETCH` 名单断言）、`SUITE agentsize pass=15 fail=0`。
+- **`LITE_TEST_TMPROOT` 写成相对串造成的假回归（本批实测，勘误此前登记）**：先前几轮把该变量指成相对串
+  `build/tmp-test` 时得 `pass=3403 fail=28 skip=2`，逐套件是 `SUITE worktree pass=37 fail=27`、
+  `SUITE litepaths pass=29 fail=1`、`SUITE pathguard pass=21 fail=1`，另打印一条
+  `FAIL: fluconfigutils: tests/tst_fluconfigutils.cpp:175`（该套件自报 `fail=0`，属既有输出缺陷，
+  是「打印 29 条 vs 头部计数 28」差值的来源）。**根因不是 git 环境坏、也不是安全策略拦 junction**
+  （本机手工实测 `cmd /c mklink /J` 返回 0，junction 可建），而是**相对串不是盘根**：drive-case 组因此
+  转 SKIP（skip 由 1 涨到 2）而依赖盘符形态的断言成批转红。同一枚 exe 改指绝对路径后 `fail=0 skip=1`、
+  `worktree pass=105 fail=0`，与全部历史日志逐字一致。**口径：跑带夹具测试必须给绝对盘路径；看到
+  `worktree pass=37 fail=27` 先查 TMPROOT 形态，别当成代码回归**。此前本节把它记成「环境性既有失败
+  （本批改动前的基线同形）」是错的——当时并没有做过基线对照，且本机 mklink 明明可用。
+- CI `LITE_TEST_MIN_PASS` 现值 2851 本批未上调（3472 > 2851，门禁效力不减，避免逼平赌环境波动；
+  口径同 s18.3/s18.5/图片输入批）。
+- **本批未发布**：无版本 bump、无 tag、未 cpack，`project VERSION` 保持原值。
+
+**不可证区（诚实登记，勿高估覆盖面）**：`WebFetcher.cpp` 的整条 Qt6::Network 执行路径（真实请求往返、
+逐跳重定向的**执行**、`readyRead` 超限中断、总超时到点、取消与析构窗口）与真站点的正文抽取质量，都长在
+链 Qt6::Network 的 TU 上，测试目标只链 `Qt6::Core`，因而进不了 ctest；`AgentLoopWeb.cpp` 的宿主接线
+（第四异步特判的派发/延迟回填/单飞卫兵/取消收口）同属「编译期等价 + 冒烟」区。SSRF 门不解析名称，
+故 DNS rebinding 天然不在覆盖面内（要覆盖需引入解析器与注入点，属另一批的事）。

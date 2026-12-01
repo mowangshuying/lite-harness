@@ -252,6 +252,11 @@ AgentLoop::~AgentLoop()
     // 与 stop() 同调用、同静默纪律——"(stopped)" 配对直写历史不 emit（析构红线一族）
     cancelActiveWorkflow();
 
+    // s18.9: web_fetch in flight gets the same treatment as the workflow above - the slot is
+    // cleared first, the pending tool_use is paired with "(stopped)" straight into history,
+    // and no signal fires (destructor window, same red-line family).
+    cancelActiveWebFetch();
+
     // s17：goal 评估器在途则收口（挂起终局弃置、AsyncRequest cancel 后 done 永不触发）。
     // 与 stop() 同调用、同静默纪律——全路径零 emit（析构窗口红线一族）
     cancelActiveGoal();
@@ -434,6 +439,11 @@ void AgentLoop::stop()
     // 直写历史，仿 cancelSubAgent 纪律；lcc 无停止路径=lite 新增路，登记偏差）。
     // 串行队列下与子代理/待决权限互斥，置于其后同段空转安全
     cancelActiveWorkflow();
+
+    // s18.9: an in-flight web_fetch is settled here for the same reason as the workflow above
+    // (pair the pending tool_use with "(stopped)", zero emit). Serial queue means it cannot
+    // overlap the sub-agent or pending-permission branches below, so this order is safe.
+    cancelActiveWebFetch();
 
     // s17：goal 评估器在途则先收口（挂起终局弃置——门不产生 tool_use，无配对问题；
     // stop 自身终局序列照常收口本回合）。全路径零 emit，仿 cancelActiveWorkflow 纪律

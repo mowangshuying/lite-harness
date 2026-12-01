@@ -77,7 +77,7 @@ QStringList requiredOf(const QJsonObject &tool)
     return out;
 }
 
-// 全仓 27 个工具的名单：26 个来自 ToolNames 单源，workflow 信封来自 WorkflowManager::toolInfo()
+// 全仓 28 个工具的名单：27 个来自 ToolNames 单源，workflow 信封来自 WorkflowManager::toolInfo()
 QStringList allToolNames()
 {
     return {
@@ -89,6 +89,7 @@ QStringList allToolNames()
         ToolNames::SPAWN_TEAMMATE, ToolNames::LIST_TEAMMATES, ToolNames::SEND_MESSAGE,
         ToolNames::REQUEST_SHUTDOWN, ToolNames::REQUEST_PLAN, ToolNames::REVIEW_PLAN,
         ToolNames::CREATE_WORKTREE, ToolNames::CONNECT_MCP, ToolNames::WORKFLOW,
+        ToolNames::WEB_FETCH,
     };
 }
 
@@ -96,7 +97,7 @@ QStringList allToolNames()
 
 void testEnvelopeAndNames(const QJsonArray &tools)
 {
-    TestHarness::check(tools.size() == 27, "schema: 恰好 27 个工具");
+    TestHarness::check(tools.size() == 28, "schema: 恰好 28 个工具");
 
     QSet<QString> seen;
     int badEnvelopeType = 0;
@@ -122,7 +123,7 @@ void testEnvelopeAndNames(const QJsonArray &tools)
     // 名单必须与 ToolNames 单源完全重合（既不多也不少：漂一个就是发给模型一个不存在的工具，
     // 或执行器有工具却不让模型调）
     const QStringList expected = allToolNames();
-    TestHarness::check(expected.size() == 27, "schema: 期望名单 27 项");
+    TestHarness::check(expected.size() == 28, "schema: 期望名单 28 项");
     int missing = 0;
     for (const QString &n : expected)
         if (seen.contains(n))
