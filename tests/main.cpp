@@ -71,7 +71,7 @@ int tst_toolcallacc();         // SSE tool_calls 增量累加器纯头（ToolCal
 int tst_pastetext();           // 粘贴文本归一纯头（PasteText.h）：行尾归一/C0 与隐形字符剥离/空白族折叠/三类保留项/幂等/代理对不拆，零夹具恒跑
 int tst_messagecontent();      // s18.6 图片输入批消息 content 形态纯头（MessageContent.h）：纯串/parts 两形态组装/摊平带标记/拼接不丢图/张数去重/发送末段展开与三降级/历史往返，零夹具恒跑
 int tst_bubbleledger();      // s18.8 流式气泡账本守卫（读 src/MessageBubbleWidget.cpp 剥注释后断言）：ensureLiveView 绝不碰 m_liveText、appendText 取视图先于写账本、每个 m_liveView=nullptr 必配 m_liveText.clear()——用户报「AI 回复开头被吞几个字」的回归守卫，零夹具恒跑
-int tst_slashcommands();       // 斜杠命令单源纯头（SlashCommands.h，零 IO）：命令名逐字/裸命令与带参判定/argumentOf 与旧 mid(6) 逐字节等价/help 清单覆盖每条命令与六别名/回显串不命中失败前缀/读源码钉隔离（不 include AgentLoop.h、GoalManager 不再持字面量、两信号共用一个槽），零夹具恒跑
+int tst_slashcommands();       // 斜杠命令单源纯头（SlashCommands.h，零 IO）：命令名逐字/裸命令与带参判定/argumentOf 与旧 mid(6) 逐字节等价/help 清单覆盖每条命令与六别名/版本串由宿主传入不碰宏/about 简介首行复用版本行/help 清单行数与命令行下标双钉/回显串不命中失败前缀/读源码钉隔离（不 include AgentLoop.h、GoalManager 不再持字面量、两信号共用一个槽），零夹具恒跑
 int tst_weboffload();          // web_fetch 交付侧卸载判据纯头（WebOffload.h，零 IO）：阈值三态/失败串绝不落盘（防 Error: 前缀被换形洗白）/已卸载形态幂等/落盘失败退回原样（防成功抓取被误判失败）/默认满额必触发/盘形字面量单源，零夹具恒跑
 int tst_webrules();            // web_fetch 判据纯头（WebRules.h，零 IO）：URL 归一与校验/SSRF 字面 IP 门（含十进制与 IPv6 形态）/重定向逐跳再判/字节与字符双闸门/内容类型分派/HTML→正文抽取与实体解码/失败文案前缀/回执截断标注，零夹具恒跑，不发任何真实网络请求
 int tst_agentsize();           // s18.7 文档分层批闸门：AGENTS.md 注入窗口锚点在窗 + 体量棘轮 + 台账落点存在且与正文不双写（读仓库根两文件，仅 QtCore，LITE_REPO_ROOT 编译期注入）
@@ -200,7 +200,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"bubbleledger", 21},
     {"webrules", 304},
     {"weboffload", 37},
-    {"slashcommands", 79},
+    {"slashcommands", 97},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));

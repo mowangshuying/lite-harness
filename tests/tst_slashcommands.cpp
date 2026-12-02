@@ -106,16 +106,68 @@ void testCommandNames()
           "slashcommands: help command name keeps its exact literal");
     check(SlashCommands::version() == QStringLiteral("/version"),
           "slashcommands: version command name keeps its exact literal");
+    check(SlashCommands::about() == QStringLiteral("/about"),
+          "slashcommands: about command name keeps its exact literal");
     check(SlashCommands::compact() == QStringLiteral("/compact"),
           "slashcommands: compact command name keeps its exact literal");
-    // 四条命令两两互不相同：若有人把两个名字改成同值，宿主分支会互相遮蔽（先判者吞掉后者）
+    // 五条命令两两互不相同：若有人把两个名字改成同值，宿主分支会互相遮蔽（先判者吞掉后者）
     check(SlashCommands::goal() != SlashCommands::help()
               && SlashCommands::goal() != SlashCommands::version()
               && SlashCommands::goal() != SlashCommands::compact()
+              && SlashCommands::goal() != SlashCommands::about()
               && SlashCommands::help() != SlashCommands::version()
               && SlashCommands::help() != SlashCommands::compact()
-              && SlashCommands::version() != SlashCommands::compact(),
-          "slashcommands: the four commands are pairwise distinct");
+              && SlashCommands::help() != SlashCommands::about()
+              && SlashCommands::version() != SlashCommands::compact()
+              && SlashCommands::version() != SlashCommands::about()
+              && SlashCommands::compact() != SlashCommands::about(),
+          "slashcommands: the five commands are pairwise distinct");
+}
+
+// ---- /about 渲染：软件简介 ----
+// 与 /version 的分工必须钉住：/version 只答「什么版本」，/about 答「这是什么软件」，
+// 而两者的版本行**同源**（renderAbout 首行直接复用 renderVersion，不另拼一遍品牌串）。
+void testAboutRendering()
+{
+    const QString about = SlashCommands::renderAbout(QStringLiteral("s9.9.9"));
+    check(about.contains(QStringLiteral("s9.9.9")),
+          "slashcommands: renderAbout carries the injected version string verbatim");
+    // 首行逐字等于 renderVersion 的输出：品牌+版本串的拼装点只允许有一个，
+    // 哪天 renderVersion 改形态（加平台、加构建号），/about 必须跟着变而不是分叉。
+    check(about.split(QLatin1Char('\n')).value(0)
+              == SlashCommands::renderVersion(QStringLiteral("s9.9.9")),
+          "slashcommands: renderAbout reuses renderVersion as its first line (single brand/version shape)");
+    check(about.contains(QStringLiteral("lite-harness")),
+          "slashcommands: renderAbout names the product");
+    // 简介要真的说清「这是什么」：绑三个内容词而不是整句译文（译文不在 ctest 覆盖面内）
+    check(about.contains(QStringLiteral("harness"))
+              && about.contains(QStringLiteral("Qt6"))
+              && about.contains(QStringLiteral("LLM")),
+          "slashcommands: renderAbout actually describes what the software is");
+    // 指路两条都在：命令清单入口 /help 与完整介绍入口（设置页「关于」）。
+    // 少了前者用户不知道还有什么命令，少了后者这段简介就成了唯一（且更短）的说法。
+    check(about.contains(SlashCommands::help()),
+          "slashcommands: renderAbout points at /help for the command listing");
+    check(about.contains(QStringLiteral("设置页")),
+          "slashcommands: renderAbout points at the settings page for the full description");
+    // 行数有界：版本行 + 定位 + 形态 + /help 指路 + 设置页指路 = 5。与 /help 清单那条同型，
+    // 存在的意义就是「加了行但没人复核」。
+    check(about.split(QLatin1Char('\n')).size() == 5,
+          "slashcommands: about notice has the pinned line count");
+    // 刻意不写具体 Qt 版本号（第三个版本字面量，工具链一改即过期，与版本号单源同族）
+    check(!about.contains(QStringLiteral("Qt 6")) && !about.contains(QStringLiteral("Qt6 6")),
+          "slashcommands: about never hardcodes a Qt toolchain version");
+    // 空版本兜底：与 renderVersion 同一条红线（首行不得悬空成「lite-harness 」带尾空格）
+    const QString empty = SlashCommands::renderAbout(QString());
+    check(empty.split(QLatin1Char('\n')).value(0) == SlashCommands::renderVersion(QString()),
+          "slashcommands: about falls back through renderVersion when the version is unset");
+    check(!empty.endsWith(QLatin1Char(' ')) && empty.contains(QStringLiteral("未知")),
+          "slashcommands: about with an unset version shows the placeholder, not a husk");
+    // 回显串绝不命中失败前缀（与 /help /version 同一条红线），且不是单行——它是分行简介
+    check(!RecoveryRules::isToolFailureText(about) && !RecoveryRules::isToolFailureText(empty),
+          "slashcommands: about output never looks like a tool failure string");
+    check(about.contains(QLatin1Char('\n')),
+          "slashcommands: about is a multi-line notice (the plain-text channel keeps its breaks)");
 }
 
 // ---- /version 渲染：版本串由宿主传入，本头不碰 LITE_VERSION 宏 ----
@@ -220,17 +272,24 @@ void testRenderHelpCoversCommands()
     // 无 QCoreApplication 实例时 translate 返回源文：本套件断言的中文源文在此可见
     check(help.contains(QStringLiteral("可用命令")),
           "slashcommands: help renders the Chinese source text without an app instance");
-    // 行数有界：标题 + 6 条命令行 + 尾注 = 8。此前依次钉过 6→7，本批加 /compact 必须同步——
+    // 行数有界：标题 + 7 条命令行 + 尾注 = 9。此前依次钉过 6→7→8，本批加 /about 必须同步——
     // 这条断言的存在意义就是「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红。
-    check(help.split(QLatin1Char('\n')).size() == 8,
+    check(help.split(QLatin1Char('\n')).size() == 9,
           "slashcommands: help listing has the pinned line count (add a case when a command lands)");
     // 清单必须覆盖 /compact：这条与前两条不同，它**会**调模型，漏行即「命令能用但清单没教」
     check(help.contains(SlashCommands::compact()),
           "slashcommands: the listing mentions /compact");
-    // 代价必须在清单里说出来：/help /version 是零模型调用，/compact 不是。用户若以为三条
+    // 清单必须覆盖 /about：/about 是零模型回显（与 /help /version 同族），漏行即「命令能用但清单没教」
+    check(help.contains(SlashCommands::about()),
+          "slashcommands: the listing mentions /about");
+    // /about 排在 /compact 之前（同族回显聚在清单前段）。这条钉的是**插入位置**而非只有存在性：
+    // 位置一挪，下面按 value(4) 取 /compact 行的断言就会取错行而假绿/假红，故显式登记先后。
+    check(help.indexOf(SlashCommands::about()) < help.indexOf(SlashCommands::compact()),
+          "slashcommands: /about is listed before /compact (echo commands group together)");
+    // 代价必须在清单里说出来：/help /version /about 是零模型调用，/compact 不是。用户若以为四条
     // 一样免费，就会在长会话里反复敲它，反而多烧 token。措辞改动即断言变红（刻意绑「模型」
     // 与「摘要」两个词，而不是绑整句译文——译文本身不在 ctest 覆盖面内）。
-    const QString compactLine = help.split(QLatin1Char('\n')).value(3);
+    const QString compactLine = help.split(QLatin1Char('\n')).value(4);
     check(compactLine.contains(SlashCommands::compact())
               && compactLine.contains(QStringLiteral("模型"))
               && compactLine.contains(QStringLiteral("摘要")),
@@ -301,6 +360,19 @@ void testWiringAndIsolation()
     check(loopCode.indexOf(QStringLiteral("SlashCommands::renderVersion"))
               < loopCode.indexOf(QStringLiteral("m_goal.parseInput")),
           "slashcommands: the /version branch also precedes goal routing");
+
+    // /about 接线（本批新增）：宿主必须走纯头渲染 + 运行时版本串，且同样早退于 goal 分流之前。
+    check(loopCode.contains(QStringLiteral("SlashCommands::renderAbout")),
+          "slashcommands: the host renders /about through SlashCommands");
+    check(loopCode.indexOf(QStringLiteral("SlashCommands::renderAbout"))
+              < loopCode.indexOf(QStringLiteral("m_goal.parseInput")),
+          "slashcommands: the /about branch precedes goal routing");
+    // 宿主不得自己拼简介文本（品牌/版本/指路串只在纯头一处），也不得写死版本字面量：
+    // 抄一份就等于把 /about 从「可直测」降级成「只有源码里那份渲染函数在测」。
+    const qsizetype aboutAt = loopCode.indexOf(QStringLiteral("SlashCommands::renderAbout"));
+    check(aboutAt >= 0
+              && !loopCode.mid(aboutAt, 200).contains(QStringLiteral("QStringLiteral(\"lite-harness")),
+          "slashcommands: the host never re-assembles the about text next to renderAbout");
 
     // 架构红线（本批 renderVersion 收参而非取宏的根因）：纯头绝不引用 LITE_VERSION——
     // 该宏只注入主目标（CMakeLists.txt:106），lite-harness-tests 没有（L190/L196），
@@ -436,6 +508,7 @@ int tst_slashcommands()
 
     testCommandNames();
     testVersionRendering();
+    testAboutRendering();
     testBareAndArgument();
     testArgumentOfMatchesLegacyMid();
     testRenderHelpCoversCommands();

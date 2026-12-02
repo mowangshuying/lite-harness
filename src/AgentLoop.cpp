@@ -330,6 +330,16 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
             QCoreApplication::applicationVersion()));
         return;
     }
+    // /about：与 /help /version 同族的零模型本地回显（不进 m_messages/history.json）。
+    // 版本串同样只经参数流入（版本号单源，见 SlashCommands.h 的 renderVersion 注释），
+    // 本处不得写死版本字面量。带参形态（/about xxx）忽略参数只回显简介——与 /version 同理。
+    if (SlashCommands::isBare(trimmed, SlashCommands::about())
+        || SlashCommands::hasArgument(trimmed, SlashCommands::about()))
+    {
+        emit commandNotice(SlashCommands::renderAbout(
+            QCoreApplication::applicationVersion()));
+        return;
+    }
 
     // /compact：用户主动压缩整段上下文。与前两条**不是同一种命令**——/help /version 是零模型
     // 调用的纯本地回显，而压缩必须调一次模型做摘要（`compactHistoryAsync`），它花一次摘要换掉

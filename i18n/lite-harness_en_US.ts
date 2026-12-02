@@ -24,7 +24,7 @@
         <translation>Agent is still running. Please wait for it to finish before sending.</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+80"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>Ignored %1 attached image(s) (/goal takes the text condition only)</translation>
     </message>
@@ -55,7 +55,7 @@
         <translation>Compacting the context…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+27"/>
         <source>主动压缩（/compact）</source>
         <translation>Manual compaction (/compact)</translation>
     </message>
@@ -1532,7 +1532,7 @@ No consumption recorded</translation>
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+82"/>
+        <location filename="../src/SlashCommands.h" line="+88"/>
         <source>可用命令：</source>
         <translation>Available commands:</translation>
     </message>
@@ -1550,6 +1550,11 @@ No consumption recorded</translation>
         <location line="+3"/>
         <source>显示当前版本</source>
         <translation>Show the current version</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>显示软件简介</source>
+        <translation>Show a short introduction to this app</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -1585,6 +1590,26 @@ No consumption recorded</translation>
         <location line="+4"/>
         <source>lite-harness %1</source>
         <translation>lite-harness %1</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记忆与定时任务，单个可执行文件。</source>
+        <translation>A Qt6 desktop AI coding-agent harness: LLM tool loop, sessions, memory and scheduled tasks in a single executable.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>形态：C++17 + Qt6 + FluentUI，仅 Windows；界面支持中英文与三主题。</source>
+        <translation>Built with C++17, Qt6 and FluentUI; Windows only; bilingual UI with three themes.</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>输入 %1 查看可用命令。</source>
+        <translation>Type %1 to list the available commands.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>完整介绍见设置页「关于」。</source>
+        <translation>See the About section in Settings for the full description.</translation>
     </message>
 </context>
 <context>

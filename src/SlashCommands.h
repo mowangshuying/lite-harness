@@ -53,6 +53,12 @@ inline const QString &compact()
     return name;
 }
 
+inline const QString &about()
+{
+    static const QString name = QStringLiteral("/about");
+    return name;
+}
+
 // ---- 判定与取参 ----
 // 入参一律是宿主已 trimmed 的串（GoalManager 原有 `text.trimmed()` 口径不变）。
 inline bool isBare(const QString &trimmed, const QString &command)
@@ -94,6 +100,12 @@ inline QString renderHelp()
     lines << QStringLiteral("%1 - %2").arg(
         version(),
         QCoreApplication::translate("SlashCommands", "显示当前版本"));
+    // /about 与 /help /version 同族（都是零模型调用的本地回显），故排在 /compact 之前；
+    // 插入位置会挪动 /compact 那行的下标，测试里按 value(N) 取行的断言须同步（刻意的耦合，
+    // 让「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红）。
+    lines << QStringLiteral("%1 - %2").arg(
+        about(),
+        QCoreApplication::translate("SlashCommands", "显示软件简介"));
     // /compact 与上面两条不同：它确实要调一次模型做摘要，不是零 token 回显。说明里把这件事
     // 说出来——用户若以为它和 /help 一样免费，就会在长会话里反复敲，反而多烧 token。
     lines << QStringLiteral("%1 - %2").arg(
@@ -133,6 +145,35 @@ inline QString renderVersion(const QString &appVersion)
     // 品牌名 + 版本号整串包 translate，与 SessionSidebar.cpp:468 的 tr("lite-harness %1")
     // 同形（AGENTS.md「版本号单源」条：品牌专名保留 tr 包裹、在 .ts 内以译文=源文恒等登记）。
     return QCoreApplication::translate("SlashCommands", "lite-harness %1").arg(shown);
+}
+
+// ---- /about 渲染 ----
+// 与 renderVersion 同一条纪律：版本串由宿主传入，本头不碰 `LITE_VERSION` 宏。
+// **首行直接复用 renderVersion(appVersion)**，不另拼一遍「品牌名 + 版本号」——那等于在本头
+// 里放第二个版本串拼装点，改天 renderVersion 换了形态（加平台、加构建号）这里就静默分叉。
+// 复用要求定义顺序：inline 自由函数无两阶段查找，renderAbout 必须排在 renderVersion 之后。
+//
+// 文案刻意与设置页「关于」卡（SettingsPage.cpp 的 m_infoLabel，讲「轻量级 C++ harness 应用 /
+// 动手学习项目」）分工不同：那张卡是产品自述，本串是**命令行为用户回答「这是什么软件」**，
+// 只给一句话定位 + 形态 + 技术栈，并把完整介绍指回设置页。两处若写成同一句，就成了
+// 一段文案的两个副本（改一处忘另一处即分叉），故各说各的。
+// 不写 Qt 的具体版本号（如「Qt 6.9」）：那是第三个版本字面量，CMake/工具链一改即过期，
+// 与「版本号单源」同族；只写组件名。
+inline QString renderAbout(const QString &appVersion)
+{
+    QStringList lines;
+    lines << renderVersion(appVersion);
+    lines << QCoreApplication::translate(
+        "SlashCommands",
+        "Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记忆与定时任务，单个可执行文件。");
+    lines << QCoreApplication::translate(
+        "SlashCommands",
+        "形态：C++17 + Qt6 + FluentUI，仅 Windows；界面支持中英文与三主题。");
+    lines << QCoreApplication::translate(
+        "SlashCommands", "输入 %1 查看可用命令。").arg(help());
+    lines << QCoreApplication::translate(
+        "SlashCommands", "完整介绍见设置页「关于」。");
+    return lines.join(QLatin1Char('\n'));
 }
 
 } // namespace SlashCommands

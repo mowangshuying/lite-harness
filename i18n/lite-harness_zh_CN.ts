@@ -24,7 +24,7 @@
         <translation>Agent 仍在运行中，请等待完成后再发送。</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+80"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>已忽略 %1 张附图（/goal 只取文本条件）</translation>
     </message>
@@ -55,7 +55,7 @@
         <translation>正在压缩上下文…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+27"/>
         <source>主动压缩（/compact）</source>
         <translation>主动压缩（/compact）</translation>
     </message>
@@ -1532,7 +1532,7 @@
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+82"/>
+        <location filename="../src/SlashCommands.h" line="+88"/>
         <source>可用命令：</source>
         <translation>可用命令：</translation>
     </message>
@@ -1550,6 +1550,11 @@
         <location line="+3"/>
         <source>显示当前版本</source>
         <translation>显示当前版本</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>显示软件简介</source>
+        <translation>显示软件简介</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -1585,6 +1590,26 @@
         <location line="+4"/>
         <source>lite-harness %1</source>
         <translation>lite-harness %1</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记忆与定时任务，单个可执行文件。</source>
+        <translation>Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记忆与定时任务，单个可执行文件。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>形态：C++17 + Qt6 + FluentUI，仅 Windows；界面支持中英文与三主题。</source>
+        <translation>形态：C++17 + Qt6 + FluentUI，仅 Windows；界面支持中英文与三主题。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>输入 %1 查看可用命令。</source>
+        <translation>输入 %1 查看可用命令。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>完整介绍见设置页「关于」。</source>
+        <translation>完整介绍见设置页「关于」。</translation>
     </message>
 </context>
 <context>
