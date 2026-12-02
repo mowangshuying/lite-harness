@@ -61,4 +61,23 @@ inline bool isScrolledAway(int value, int maximum, int nearBottomPx)
     return value < maximum - nearBottomPx;
 }
 
+// range 落地后该不该把视野贴到新底部（ChatSessionPage 的 QScrollBar::rangeChanged 回调
+// 直调本函数）。修的是「执行 /help /version /about /goal 后滚动条根本没动」：
+//
+// 一次性插卡的高度要等 `MessageBubbleWidget::updateSize()` 的 `setFixedSize` 落地，而
+// range 的唯一写入点 `updateScrollBars()` 由 LayoutRequest 触发（本文件头注释那五条），
+// 比 `doScrollToBottom()` 里 `m_settleTimer` 的补一拍**更晚一拍**。于是同栈贴底与补一拍
+// 拿到的都是「插卡前的旧 range」，新气泡整块留在视口下方。流式期靠后续每帧的 30ms 合并
+// 窗口把这个缺口掩盖了，一次性回显没有下一帧——缺口当场可见。
+//
+// **刻意不吃 `isScrolledAway`**：range 变大那一刻，旧 value 相对新 maximum 必然「离底」，
+// 用近底判据会把程序自己造成的位移误读成用户上翻，结果是永不补滚、还凭空冒出回底钮
+// （与本 bug 同形）。跟随态只看 `userScrolledAway` 旗标——它仅由用户真实滚动动作置位。
+inline bool shouldSettleToBottom(bool userScrolledAway, bool replaying, int value, int maximum)
+{
+    if (replaying || userScrolledAway)
+        return false;
+    return value < maximum;
+}
+
 } // namespace ScrollSettle

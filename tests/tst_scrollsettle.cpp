@@ -85,6 +85,34 @@ int tst_scrollsettle()
     check(isScrolledAway(21, 102, near) == true, "边界：value == maximum − 81 -> 离开");
     check(isScrolledAway(0, 0, near) == false, "range 为 0（内容不足视口）-> 永不判离开");
 
+    // ⑧ range 落地补滚判据（ChatSessionPage 的 QScrollBar::rangeChanged 槽直调）。
+    //    修的是「执行 /help /version /about /goal 后滚动条根本没动」：一次性插卡的 range
+    //    在 m_settleTimer 那一拍**之后**才落地，同栈与补一拍贴的都是旧底。
+    using ScrollSettle::shouldSettleToBottom;
+    check(shouldSettleToBottom(false, false, 0, 100) == true,
+          "rangeChanged: 跟随态 + range 变大 -> 必须补滚到新底");
+    check(shouldSettleToBottom(false, false, 100, 100) == false,
+          "rangeChanged: 已在新底 -> 不动（不产生无谓的 setValue）");
+    check(shouldSettleToBottom(false, false, 120, 100) == false,
+          "rangeChanged: range 收缩（摘占位泡）-> 不滚，交给 Qt 自己钳 value");
+    check(shouldSettleToBottom(false, false, 0, 0) == false,
+          "rangeChanged: 内容不足视口（range 0）-> 无底可贴，不动");
+    check(shouldSettleToBottom(true, false, 0, 100) == false,
+          "rangeChanged: 用户上翻离开 -> 不拽回视野（与评审 B1 同口径）");
+    check(shouldSettleToBottom(false, true, 0, 100) == false,
+          "rangeChanged: 回放期不逐泡补滚（replayHistory 尾部单次结算）");
+    check(shouldSettleToBottom(true, true, 0, 100) == false,
+          "rangeChanged: 两旗标同真 -> 仍不滚（任一门都能否掉）");
+    // 本组最要紧的一条：**range 变大造成的相对离底 ≠ 用户上翻**。
+    // 若拿 isScrolledAway 当补滚门，插卡后必然「判成用户离开 → 永不补滚 → 还凭空冒出回底钮」，
+    // 正是本 bug 的形态。两函数对同一组入参给出相反结论，才是各自语义正确的证据。
+    check(isScrolledAway(0, 100, near) == true
+              && shouldSettleToBottom(false, false, 0, 100) == true,
+          "rangeChanged: 同一形态下 isScrolledAway 判离开、shouldSettleToBottom 判补滚——"
+          "程序造成的位移不得当成用户上翻");
+    check(shouldSettleToBottom(false, false, 0, 47) == true,
+          "rangeChanged: 折叠卡缺口 47px 也要补滚（不受 nearBottomPx 阈值影响）");
+
     // ⑥ 补一拍落点必等于 range（value == maximum 是「贴到真底」的定义）
     check(deferredLanding(viewport, contentAfterFresh)
               == rangeFor(viewport, contentAfterFresh),

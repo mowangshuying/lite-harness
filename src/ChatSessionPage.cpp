@@ -236,6 +236,30 @@ ChatSessionPage::ChatSessionPage(const QString &sessionDataId, const QString &wo
                 return;
             evaluateFollowState();
         });
+        // range 落地补滚（修「执行 /help /version /about /goal 后滚动条根本没动」）。
+        // 一次性插卡的气泡高度**不在 addWidget 那一拍确定**：新件此刻 isHidden，
+        // `MessageBubbleWidget::updateSize()` 的 Assistant 支路整段
+        // `if (!view || view->isHidden()) continue;` 直接跳过测量，要等事件循环把它
+        // show 出来 → resizeEvent（宽度变）→ setFixedSize → LayoutRequest →
+        // `updateScrollBars()` 才把 range 写大（range 唯一写入点见 ScrollSettle.h 头注释）。
+        // 而 `doScrollToBottom()` 的同栈 setValue 与 `m_settleTimer` 的 singleShot(0) 补一拍
+        // 都跑在这之前，拿到的仍是旧 range → 贴到「插卡前的底部」，新气泡整块留在视口下方。
+        // 流式回复看着正常是假象：后续每帧 delta 都在 requestScrollToBottom，30ms 窗口反复
+        // 补滚把这个缺口掩盖了；一次性回显没有下一帧，缺口当场可见（用户实测）。
+        // 正解不是再猜几拍，而是改听 range 自己落地：rangeChanged 里贴到新 maximum。
+        // 判据走纯头 shouldSettleToBottom（回放期抑制 / 用户上翻不拽回 / 收缩不滚）。
+        // 刻意**不调 activate()**——range 已是新值，写一次值即可，避免把本回调变成
+        // 「每次 range 变化一遍全列布局 pass」（与 30ms 合并窗口同一节流意图）。
+        connect(bar, &QScrollBar::rangeChanged, this, [this, bar](int, int maximum) {
+            if (!ScrollSettle::shouldSettleToBottom(m_userScrolledAway, m_replaying,
+                                                    bar->value(), maximum))
+                return;
+            // 屏蔽本行 setValue 触发的 valueChanged → evaluateFollowState：range 变大瞬间
+            // 的相对离底是程序造成的，不是用户上翻（误判即永久停止跟随 + 凭空冒回底钮）
+            m_programmaticScroll = true;
+            bar->setValue(maximum);
+            m_programmaticScroll = false;
+        });
         m_scrollView->viewport()->installEventFilter(this);
     }
 

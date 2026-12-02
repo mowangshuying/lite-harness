@@ -485,6 +485,30 @@ void testNoticeRendersAsPlainText()
     check(bubbleCode.contains(QStringLiteral("setMarkdown(content)")),
           "slashcommands: the assistant markdown path is still wired (model replies unchanged)");
 
+    // ---- 回显后必须真的滚到底（读源码，本批修的是「文本出来了但滚动条没动」） ----
+    // 纯头那边已经保证输出是分行文本、渲染层也保证按纯文本画，但这两条全绿仍拦不住
+    // 「视野停在插卡前的旧底部」：一次性插卡的高度要等 show → updateSize → setFixedSize →
+    // LayoutRequest → updateScrollBars 才写进 range，而 doScrollToBottom 的同栈 setValue 与
+    // m_settleTimer 的 singleShot(0) 补一拍都跑在这之前。流式回复靠后续每帧补滚掩盖了它，
+    // /help /version /about /goal 这类一次性回显没有下一帧——只有真机看得见。
+    // 故把「听 range 自己落地」这条接线钉在源码层：删掉 connect 即红，不必等人再报一次。
+    check(pageCode.contains(QStringLiteral("QScrollBar::rangeChanged")),
+          "slashcommands: the page re-settles when the scrollbar range finally lands");
+    check(pageCode.contains(QStringLiteral("ScrollSettle::shouldSettleToBottom")),
+          "slashcommands: that re-settle goes through the pure-header gate (not an ad-hoc condition)");
+    // 程序化写值必须被 m_programmaticScroll 包住：range 变大造成的相对离底不是用户上翻，
+    // 误判即永久停止跟随 + 凭空冒出回底钮（与本 bug 同形，且比它更难查）。
+    const int rangeAt = pageCode.indexOf(QStringLiteral("QScrollBar::rangeChanged"));
+    const QString rangeBody = rangeAt >= 0 ? pageCode.mid(rangeAt, 700) : QString();
+    const int guardAt = rangeBody.indexOf(QStringLiteral("m_programmaticScroll = true"));
+    const int writeAt = rangeBody.indexOf(QStringLiteral("bar->setValue(maximum)"));
+    check(guardAt >= 0 && writeAt >= 0 && guardAt < writeAt,
+          "slashcommands: the deferred settle wraps its setValue in the programmatic-scroll guard");
+    // 否定式：本回调只写一次值，绝不再跑一遍全列 activate——那会把「每次 range 变化」
+    // 变成一次完整布局 pass，与 30ms 合并窗口的节流意图正面冲突。
+    check(!rangeBody.contains(QStringLiteral("activate()")),
+          "slashcommands: the range-settle path must not re-run a full layout pass");
+
     // 回显这条通道显式关掉 markdown，且页面侧必须把开关透传到气泡而非只挂在签名上
     check(pageCode.contains(
               QStringLiteral("addMessage(MessageBubbleWidget::Role::Assistant, text, false)")),

@@ -289,7 +289,10 @@ jobs:
           # 3245 = 当轮带夹具实跑 3606×0.9≈3245.4 取整（口径见上块注释）。上一登记 3229 系 /compact
           # 批（3588×0.9≈3229）；本批 +18 条（tst_slashcommands 79→97，新增 /about 简介判据，
           # 零夹具恒跑故带/不带夹具两形态等量上浮：无夹具 2572→2590 与实跑逐条对上）。
-          $env:LITE_TEST_MIN_PASS = '3245'
+          # 3257 = 当轮带夹具实跑 3619×0.9≈3257.1 取整。上一登记 3245 系 /about 批；本批 +13 条
+          # （tst_scrollsettle 32→41 守 range 落地补滚判据、tst_slashcommands 97→101 读源码钉
+          # rangeChanged 接线，两套件皆零夹具恒跑故两形态等量上浮：无夹具 2590→2603 逐条对上）。
+          $env:LITE_TEST_MIN_PASS = '3257'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure

@@ -189,7 +189,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"projectinstructions", 49},
     {"updaterules", 198},
     {"contexttrim", 48},         {"providerspec", 110},
-    {"scrollsettle", 32},
+    {"scrollsettle", 41},
     {"modelprefs", 73},
     {"toolcallacc", 25},
     {"pastetext", 51},
@@ -200,7 +200,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"bubbleledger", 21},
     {"webrules", 304},
     {"weboffload", 37},
-    {"slashcommands", 97},
+    {"slashcommands", 101},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
