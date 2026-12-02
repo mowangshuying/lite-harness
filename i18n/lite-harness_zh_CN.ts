@@ -24,7 +24,7 @@
         <translation>Agent 仍在运行中，请等待完成后再发送。</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+70"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>已忽略 %1 张附图（/goal 只取文本条件）</translation>
     </message>
@@ -45,7 +45,22 @@
         <translation>自动压缩（上下文超限）</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+40"/>
+        <source>当前会话还没有可压缩的历史。</source>
+        <translation>当前会话还没有可压缩的历史。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>正在压缩上下文…</source>
+        <translation>正在压缩上下文…</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>主动压缩（/compact）</source>
+        <translation>主动压缩（/compact）</translation>
+    </message>
+    <message>
+        <location line="+164"/>
         <source>主动压缩（compact 工具）</source>
         <translation>主动压缩（compact 工具）</translation>
     </message>
@@ -209,7 +224,7 @@
         <translation>服务端过载，本轮改用 %1 继续。</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+120"/>
         <location line="+76"/>
         <location line="+19"/>
         <source>处理中…</source>
@@ -527,7 +542,7 @@
         <translation>全选</translation>
     </message>
     <message>
-        <location line="+142"/>
+        <location line="+144"/>
         <source>[图片未能显示]</source>
         <translation>[图片未能显示]</translation>
     </message>
@@ -1517,7 +1532,7 @@
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+76"/>
+        <location filename="../src/SlashCommands.h" line="+82"/>
         <source>可用命令：</source>
         <translation>可用命令：</translation>
     </message>
@@ -1537,7 +1552,12 @@
         <translation>显示当前版本</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
+        <source>立即压缩当前上下文（会调用一次模型做摘要）</source>
+        <translation>立即压缩当前上下文（会调用一次模型做摘要）</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>查看当前目标状态</source>
         <translation>查看当前目标状态</translation>
     </message>

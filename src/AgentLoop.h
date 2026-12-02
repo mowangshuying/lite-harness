@@ -457,6 +457,8 @@ private:
                                    std::function<void(const QJsonArray &requestMessages)> next);
     // 用压缩后的会话（不含 system）替换 m_messages：[system] + conversation 重新拼接
     void applyCompressedConversation(const QVector<QJsonObject> &conversation);
+    // /compact 用户主动压缩：只压缩、不续跑回合。与批尾 compact 工具路径的唯一区别见定义处注释。
+    void compactNow(const QString &focus);
     // 文件类工具（本地 IO，同步执行；经 handler 表路由，参数取自解析后的 arguments JSON）。
     // s06 起为静态并以 workDir 为沙箱根参数：宿主与子代理共用同一实现、各传各的目录。
     // 存储根统一到 exe 同级 config/ 后，沙箱参数从「单根 workDir」升为「根集合 roots」：

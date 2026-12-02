@@ -24,7 +24,7 @@
         <translation>Agent is still running. Please wait for it to finish before sending.</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+70"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>Ignored %1 attached image(s) (/goal takes the text condition only)</translation>
     </message>
@@ -45,7 +45,22 @@
         <translation>Automatic compaction (context overflow)</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+40"/>
+        <source>当前会话还没有可压缩的历史。</source>
+        <translation>There is no compactable history in this session yet.</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>正在压缩上下文…</source>
+        <translation>Compacting the context…</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>主动压缩（/compact）</source>
+        <translation>Manual compaction (/compact)</translation>
+    </message>
+    <message>
+        <location line="+164"/>
         <source>主动压缩（compact 工具）</source>
         <translation>Manual compaction (compact tool)</translation>
     </message>
@@ -209,7 +224,7 @@ Output:
         <translation>The server is overloaded; this turn continues with %1.</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+120"/>
         <location line="+76"/>
         <location line="+19"/>
         <source>处理中…</source>
@@ -527,7 +542,7 @@ No consumption recorded</translation>
         <translation>Select All</translation>
     </message>
     <message>
-        <location line="+142"/>
+        <location line="+144"/>
         <source>[图片未能显示]</source>
         <translation>[image not displayed]</translation>
     </message>
@@ -1517,7 +1532,7 @@ No consumption recorded</translation>
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+76"/>
+        <location filename="../src/SlashCommands.h" line="+82"/>
         <source>可用命令：</source>
         <translation>Available commands:</translation>
     </message>
@@ -1537,7 +1552,12 @@ No consumption recorded</translation>
         <translation>Show the current version</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
+        <source>立即压缩当前上下文（会调用一次模型做摘要）</source>
+        <translation>Compact the current context now (costs one model call to summarize)</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>查看当前目标状态</source>
         <translation>Show the current goal status</translation>
     </message>

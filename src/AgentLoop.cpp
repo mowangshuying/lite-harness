@@ -331,6 +331,24 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
         return;
     }
 
+    // /compact：用户主动压缩整段上下文。与前两条**不是同一种命令**——/help /version 是零模型
+    // 调用的纯本地回显，而压缩必须调一次模型做摘要（`compactHistoryAsync`），它花一次摘要换掉
+    // 后续每轮重发的历史，净省但要花钱，故 /help 清单里把这件事写明了。
+    // 位置有两条硬约束：① 必须在上面的 m_running 卫兵之后——回合进行中改写历史会让在途请求
+    // 与批尾回填互相踩，卫兵已经把这种情况挡成「仍在运行中」，本分支不必重复设防；
+    // ② 必须在 m_goal.parseInput 之前——/compact 不是 goal 的别名，两者互斥无耦合，
+    // 放前面让 GoalManager 的四类 Kind 完全不受本批影响（与 /help /version 同型纪律）。
+    // 带参形态 `/compact <焦点>`：参数交作摘要的 "Current user request"，让用户能指定
+    // 「压缩时保住什么」（如「保留所有文件路径」）；裸形态回落上一轮的真实请求。
+    if (SlashCommands::isBare(trimmed, SlashCommands::compact())) {
+        compactNow(QString());
+        return;
+    }
+    if (SlashCommands::hasArgument(trimmed, SlashCommands::compact())) {
+        compactNow(SlashCommands::argumentOf(trimmed, SlashCommands::compact()));
+        return;
+    }
+
     const GoalManager::GoalInput goalInput = m_goal.parseInput(userMessage);
     switch (goalInput.kind)
     {

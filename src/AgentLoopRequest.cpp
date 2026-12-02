@@ -506,6 +506,64 @@ void AgentLoop::applyCompressedConversation(const QVector<QJsonObject> &conversa
     m_historyRewrittenSinceAnchor = true;
 }
 
+void AgentLoop::compactNow(const QString &focus)
+{
+    // 空会话短路（本路径独有的卫兵）：`compactHistoryAsync` 没有 `reactiveCompactAsync`
+    // 那样的空 conversation 短路，空历史会白白发一次摘要请求、再把会话替换成一条无信息量
+    // 的摘要——越压越亏。m_messages[0] 恒为 system，故 size()<=1 即"除 system 外没东西"。
+    if (m_messages.size() <= 1) {
+        emit commandNotice(tr("当前会话还没有可压缩的历史。"));
+        return;
+    }
+
+    // 顺序红线：**必须**先发回显再 setRunning(true)。showLocalNotice 摘「处理中…」占位泡的
+    // 判据是 `!isRunning() && m_currentBubble`（s17 Gate2 MAJOR-A），反过来写占位泡不会被摘，
+    // 而它又没人 finishStreaming（finished 处理器只做 `if (!m_currentBubble) addMessage`，
+    // 收口散在 :343/:525/:809/:827 四处，无一覆盖本路径）→ 界面永久悬在转圈。
+    // 先发回显把 m_currentBubble 置空，后续压缩卡片即走 ChatSessionPage.cpp:407-412 的
+    // 独立气泡兜底正常落地（卡片正文在 ``` 代码块内，markdown 不会折叠它的换行）。
+    emit commandNotice(tr("正在压缩上下文…"));
+    setRunning(true); // 红线：同步置位先于异步发起（同 run() 头部纪律）
+
+    // 摘要里的 "Current user request" 是压缩完接着干活的锚点，取值三级回落：
+    //   ① `/compact <焦点>` 的参数（用户显式指定，优先级最高）；
+    //   ② m_activeRequest——但它赋值在 run() 里、位置**晚于**本命令的早退分支，故只有
+    //      「刚跑完一轮就敲」才有值；重启/切进旧会话后敲，它是空串（真机实测踩过：
+    //      摘要该字段整个空着，压缩等于把「我在忙什么」这个信息丢了）；
+    //   ③ 历史里最后一条 user 消息（从尾往前找，跳过 [0] system）。
+    // ③ 取 displayTextOf 而非 textOf：后者带 `[image]` 结构标记，那是喂 goal 评估器与
+    // 记忆抽取器的，不该出现在给用户看的摘要里（两式分工见 MessageContent.h:186）。
+    QString request = focus;
+    if (request.isEmpty())
+        request = m_activeRequest;
+    if (request.isEmpty()) {
+        for (qsizetype i = m_messages.size() - 1; i >= 1; --i) {
+            if (m_messages.at(i).value(QStringLiteral("role")).toString()
+                != QStringLiteral("user"))
+                continue;
+            request = MessageContent::displayTextOf(
+                m_messages.at(i).value(QStringLiteral("content")));
+            break;
+        }
+    }
+
+    auto *req = m_compact.compactHistoryAsync(
+        m_messages.mid(1), request,
+        tr("主动压缩（/compact）"), this,
+        [this](const QVector<QJsonObject> &replaced) {
+            // 防御复验：stop() 已 cancel m_sideRequest 使 done 永久静默，正常到不了这里；
+            // 真到了说明回合已被别的路径收口，不再回写历史（与批尾路径同款卫兵）
+            if (!m_running)
+                return;
+            applyCompressedConversation(replaced);
+            persistHistory();
+            setRunning(false);
+        });
+    // 挂 m_sideRequest 槽：用户按停止 → stop() cancel 本请求 → done 静默 → 历史不被替换
+    if (req)
+        m_sideRequest = req;
+}
+
 void AgentLoop::setRunning(bool running)
 {
     // m_running 单点收口（异步化 P2，设计文档 §3.4）：翻转与 runningChanged 发射同点，

@@ -47,6 +47,12 @@ inline const QString &version()
     return name;
 }
 
+inline const QString &compact()
+{
+    static const QString name = QStringLiteral("/compact");
+    return name;
+}
+
 // ---- 判定与取参 ----
 // 入参一律是宿主已 trimmed 的串（GoalManager 原有 `text.trimmed()` 口径不变）。
 inline bool isBare(const QString &trimmed, const QString &command)
@@ -88,6 +94,12 @@ inline QString renderHelp()
     lines << QStringLiteral("%1 - %2").arg(
         version(),
         QCoreApplication::translate("SlashCommands", "显示当前版本"));
+    // /compact 与上面两条不同：它确实要调一次模型做摘要，不是零 token 回显。说明里把这件事
+    // 说出来——用户若以为它和 /help 一样免费，就会在长会话里反复敲，反而多烧 token。
+    lines << QStringLiteral("%1 - %2").arg(
+        compact(),
+        QCoreApplication::translate("SlashCommands",
+                                    "立即压缩当前上下文（会调用一次模型做摘要）"));
     lines << QStringLiteral("%1 - %2").arg(
         goal(),
         QCoreApplication::translate("SlashCommands", "查看当前目标状态"));

@@ -106,11 +106,16 @@ void testCommandNames()
           "slashcommands: help command name keeps its exact literal");
     check(SlashCommands::version() == QStringLiteral("/version"),
           "slashcommands: version command name keeps its exact literal");
-    // 三条命令两两互不相同：若有人把两个名字改成同值，宿主分支会互相遮蔽（先判者吞掉后者）
+    check(SlashCommands::compact() == QStringLiteral("/compact"),
+          "slashcommands: compact command name keeps its exact literal");
+    // 四条命令两两互不相同：若有人把两个名字改成同值，宿主分支会互相遮蔽（先判者吞掉后者）
     check(SlashCommands::goal() != SlashCommands::help()
               && SlashCommands::goal() != SlashCommands::version()
-              && SlashCommands::help() != SlashCommands::version(),
-          "slashcommands: the three commands are pairwise distinct");
+              && SlashCommands::goal() != SlashCommands::compact()
+              && SlashCommands::help() != SlashCommands::version()
+              && SlashCommands::help() != SlashCommands::compact()
+              && SlashCommands::version() != SlashCommands::compact(),
+          "slashcommands: the four commands are pairwise distinct");
 }
 
 // ---- /version 渲染：版本串由宿主传入，本头不碰 LITE_VERSION 宏 ----
@@ -215,10 +220,21 @@ void testRenderHelpCoversCommands()
     // 无 QCoreApplication 实例时 translate 返回源文：本套件断言的中文源文在此可见
     check(help.contains(QStringLiteral("可用命令")),
           "slashcommands: help renders the Chinese source text without an app instance");
-    // 行数有界：标题 + 5 条命令行 + 尾注 = 7。上一批钉的是 6，本批加 /version 必须同步改这里——
+    // 行数有界：标题 + 6 条命令行 + 尾注 = 8。此前依次钉过 6→7，本批加 /compact 必须同步——
     // 这条断言的存在意义就是「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红。
-    check(help.split(QLatin1Char('\n')).size() == 7,
+    check(help.split(QLatin1Char('\n')).size() == 8,
           "slashcommands: help listing has the pinned line count (add a case when a command lands)");
+    // 清单必须覆盖 /compact：这条与前两条不同，它**会**调模型，漏行即「命令能用但清单没教」
+    check(help.contains(SlashCommands::compact()),
+          "slashcommands: the listing mentions /compact");
+    // 代价必须在清单里说出来：/help /version 是零模型调用，/compact 不是。用户若以为三条
+    // 一样免费，就会在长会话里反复敲它，反而多烧 token。措辞改动即断言变红（刻意绑「模型」
+    // 与「摘要」两个词，而不是绑整句译文——译文本身不在 ctest 覆盖面内）。
+    const QString compactLine = help.split(QLatin1Char('\n')).value(3);
+    check(compactLine.contains(SlashCommands::compact())
+              && compactLine.contains(QStringLiteral("模型"))
+              && compactLine.contains(QStringLiteral("摘要")),
+          "slashcommands: the /compact listing line states it costs one model call");
     // 清单必须覆盖 /version：漏一行即「命令能用但清单没教」，与 /help 自身那条同源风险
     check(help.contains(SlashCommands::version()),
           "slashcommands: the listing mentions /version");
@@ -234,11 +250,13 @@ void testWiringAndIsolation()
     bool okGoal = false;
     bool okLoop = false;
     bool okPage = false;
+    bool okReq = false;
     const QString header = readRepoFile(QStringLiteral("src/SlashCommands.h"), &okHeader);
     const QString goalMgr = readRepoFile(QStringLiteral("src/GoalManager.cpp"), &okGoal);
     const QString loop = readRepoFile(QStringLiteral("src/AgentLoop.cpp"), &okLoop);
     const QString page = readRepoFile(QStringLiteral("src/ChatSessionPage.cpp"), &okPage);
-    if (!okHeader || !okGoal || !okLoop || !okPage)
+    const QString req = readRepoFile(QStringLiteral("src/AgentLoopRequest.cpp"), &okReq);
+    if (!okHeader || !okGoal || !okLoop || !okPage || !okReq)
     {
         TestHarness::skip("slashcommands: SKIP (repo sources unreadable at this path)\n");
         return;
@@ -303,6 +321,57 @@ void testWiringAndIsolation()
         ++occurrences;
     check(occurrences == 1,
           "slashcommands: exactly one showLocalNotice definition (no duplicated running/idle logic)");
+
+    // ---- /compact 接线（本批新增，两条否定式是重点） ----
+    // 手动压缩与批尾那条 compact 工具路径共用同一个引擎口 compactHistoryAsync（复用而非
+    // 再造第二套压缩机器），但**绝不能**带上批尾路径的续跑副作用：批尾压缩完必须
+    // startChatRequest 把本轮跑完（那是模型自己调的工具、回合还没结束），而用户敲 /compact
+    // 时回合早已结束，续跑等于凭空多烧一整轮 token——正好背离本命令「省 token」的目的。
+    const QString reqCode = stripComments(req);
+    const qsizetype compactAt = reqCode.indexOf(QStringLiteral("void AgentLoop::compactNow("));
+    check(compactAt >= 0,
+          "slashcommands: compactNow is defined in AgentLoopRequest.cpp (next to the other compact paths)");
+    const QString compactBody = reqCode.mid(
+        compactAt, reqCode.indexOf(QStringLiteral("void AgentLoop::setRunning("), compactAt) - compactAt);
+
+    check(compactBody.contains(QStringLiteral("compactHistoryAsync")),
+          "slashcommands: /compact reuses the compact engine's single entry, no second pipeline");
+    check(!compactBody.contains(QStringLiteral("startChatRequest")),
+          "slashcommands: manual compaction must NOT continue the turn (that would burn a whole extra round)");
+
+    // 空会话卫兵：compactHistoryAsync 没有 reactiveCompactAsync 那样的空 conversation 短路，
+    // 缺这道卫兵则空历史白烧一次摘要、还把会话替换成一条无信息量的摘要（越压越亏）。
+    check(compactBody.contains(QStringLiteral("m_messages.size() <= 1")),
+          "slashcommands: /compact short-circuits on an empty conversation (no wasted summary call)");
+
+    // 顺序红线：回显必须**先于** setRunning(true)。showLocalNotice 摘「处理中…」占位泡的判据
+    // 是 `!isRunning() && m_currentBubble`（s17 Gate2 MAJOR-A），反过来写占位泡不会被摘、
+    // 且本路径无人 finishStreaming → 界面永久悬在转圈。
+    const qsizetype noticeAt = compactBody.indexOf(QStringLiteral("emit commandNotice"));
+    const qsizetype runAt = compactBody.indexOf(QStringLiteral("setRunning(true)"));
+    check(noticeAt >= 0 && runAt >= 0 && noticeAt < runAt,
+          "slashcommands: /compact echoes before taking the running flag (placeholder bubble must be removed)");
+
+    // 在途句柄必须挂 m_sideRequest：否则用户按停止无法取消这次摘要请求。
+    check(compactBody.contains(QStringLiteral("m_sideRequest = req")),
+          "slashcommands: /compact parks its in-flight request so stop() can cancel it");
+
+    // 焦点三级回落的第三级必须在：m_activeRequest 赋值点晚于本命令的早退分支，重启/切会话后
+    // 敲裸 /compact 时它是空串，摘要的 "Current user request" 会整个空掉（真机实测踩过）。
+    // 缺这级回落时前两级看起来"也还行"，只有换会话重启才暴露，故必须钉住。
+    check(compactBody.contains(QStringLiteral("displayTextOf")),
+          "slashcommands: bare /compact recovers the anchor request from the last user message");
+    check(compactBody.contains(QStringLiteral("applyCompressedConversation"))
+              && compactBody.contains(QStringLiteral("persistHistory")),
+          "slashcommands: /compact writes the compressed history back and persists it");
+
+    // 宿主确实早退（不把 /compact 发给模型），且位置在 goal 分流之前（与 /help /version 同型）
+    check(loopCode.contains(QStringLiteral("SlashCommands::compact()"))
+              && loopCode.contains(QStringLiteral("compactNow(")),
+          "slashcommands: the host routes /compact to compactNow instead of the model");
+    check(loopCode.indexOf(QStringLiteral("SlashCommands::compact()"))
+              < loopCode.indexOf(QStringLiteral("m_goal.parseInput")),
+          "slashcommands: the /compact branch precedes goal routing");
 }
 
 // ---- ④ 本地回显按纯文本渲染（读源码，tst_bubbleledger 同型） ----

@@ -454,3 +454,25 @@ s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节�
 - **门禁联动:** 本批不新增套件（三口径仍 **51/51/51**），但断言数变了，同步三处——`kSuiteFloors` 的 `slashcommands` **59→66**、表项求和 **2552→2559**、CI `LITE_TEST_MIN_PASS` **3211→3217**（当轮实跑 3575×0.9）。
 - **文档口径:** `AGENTS.md`「覆盖现状」条数 59→66 并加一条判据短语「回显走纯文本渲染」；改后体量 **122898** 字符 < 棘轮 `kAgentsSizeRatchet=123000`（余 102），改后重跑 `tst_agentsize` 仍 `15/0`。
 - **本批未发布:** 未 bump `project VERSION`、未打 tag、未 cpack。
+
+
+## 十七、/compact 主动压缩命令批（本机实测，2026-12-02，非发布物）
+
+- **动机:** 用户要求「提供命令 /compact 压缩上下文」。这是本会话「缩减 token 消耗」主线里收益最大的一项——压缩一次，后续每一轮重发的历史都变短。
+- **与前两批斜杠命令的本质区别（必须写清，否则口径会被误读）:** `/help`、`/version` 是零模型调用的纯本地回显；**`/compact` 不是**——它必须调一次模型做摘要（`compactHistoryAsync` → `summarizeHistoryAsync`）。它是「花一次摘要换掉后续每轮重发」的净省，不是免费。故 `/help` 清单里把这件事写进说明（`立即压缩当前上下文（会调用一次模型做摘要）`），并钉一条断言绑住「模型」「摘要」两个词——用户若以为三条命令一样免费，会在长会话里反复敲它反而多烧。
+- **改动面:** ① `SlashCommands.h` 加 `compact()` 命令名 + `renderHelp()` 追加一行（清单 7→8 行）；② `AgentLoop.h` 声明 `compactNow(focus)`；③ `AgentLoopRequest.cpp` 实现（紧邻 `applyCompressedConversation`，与其余压缩路径同文件）；④ `AgentLoop.cpp` 在 `run()` 加早退分支；⑤ i18n 两支 `.ts` 成对刷 + 补译；⑥ 测试 +13 条。
+- **复用而非再造:** 直接调既有引擎口 `CompactManager::compactHistoryAsync`。仓里已有 `compact` 工具（模型侧）与批尾替换路径，再造一套压缩会漂移出第二套阈值/顺序。
+- **三条设计硬约束（逐条钉断言）:**
+  1. **不得续跑回合。** 批尾那条路径压缩完必须 `startChatRequest` 把本轮跑完（那是模型自己调的工具、回合未结束）；用户敲 `/compact` 时回合早已结束，续跑等于凭空多烧一整轮——正好背离本命令省 token 的目的。钉成否定式断言 `!compactBody.contains("startChatRequest")`。
+  2. **空历史必须本地短路。** 实测 `compactHistoryAsync` **没有** `reactiveCompactAsync` 那样的空 conversation 短路（后者头注释明写「空 conversation 短路零请求」，前者没有），空历史直接调会白烧一次摘要、还把会话替换成一条无信息量摘要——越压越亏。故加 `m_messages.size() <= 1` 卫兵，只回显不发请求。
+  3. **回显必须早于 `setRunning(true)`。** 页面发送链 `startConversation:1005` 会先建「处理中…」占位泡，而 `showLocalNotice` 摘泡判据是 `!isRunning() && m_currentBubble`（s17 Gate2 MAJOR-A）；顺序反了占位泡不会被摘，而本路径又无人 `finishStreaming`（收口散在 `:343/:525/:809/:827` 四处，无一覆盖本路径）→ 界面永久悬在转圈。钉成「两 indexOf 比先后」的顺序断言。
+  4. 在途句柄挂 `m_sideRequest`（与召回/prepare/反应式同槽，§6-9 并发论证成立）：用户按停止 → cancel → done 永久静默 → 历史不被替换，取消语义白捡。
+- **真机暴露并修复的一个真实缺陷（本批最有价值的一处）:** 首版锚点取 `focus.isEmpty() ? m_activeRequest : focus`，真机冷启动跑完读 `history.json` 发现摘要里 **`Current user request:` 整段是空的**。根因：`m_activeRequest` 赋值在 `AgentLoop.cpp:388`，位置**晚于**本命令的早退分支，故只有「刚跑完一轮就敲」才有值；重启/切进旧会话后敲必为空。而该字段正是压缩后续跑的锚点，空着等于把「我在忙什么」丢掉。修为三级回落：焦点参数 → `m_activeRequest` → **历史末条 user 消息**（取 `MessageContent::displayTextOf` 而非 `textOf`，后者带 `[image]` 结构标记、是喂评估器的，不该出现在用户可见摘要里；两式分工见 `MessageContent.h:186`）。这条也钉了断言——前两级看起来「也还行」，只有换会话/重启才暴露。
+- **真机复验（本批全部三条路径都跑到）:** 起 `build/bin` 实例（`Process.Start` + `UseShellExecute=$false` + Qt bin 入 PATH）。① 空历史会话敲 `/compact` → 只回显「当前会话还没有可压缩的历史。」、零请求；② 冷启动切进有历史会话（`f03738a6`，16887 字节）敲 `/compact` → 回显「正在压缩上下文…」→ 独立气泡落「已压缩」卡含 `Transcript:` 路径与前后 ≈tokens，`history.json` 整段替换为**单条** `[Compacted]` 摘要、`Full transcript:` 行在、**`ANCHOR=[3090 24g 价格都12000了]` 非空**（即第③级回落生效，冷启动下只可能来自它）；③ 关窗 `WindowPattern.Close()` → `CLOSED_CLEAN`，状态灯回「空闲」无卡死。宿主实例全程未受影响（按 PID 操作，未按名杀）。
+- **两处自我纠正（取证口径）:** ① 首验时 `has_Transcript=False` 是**假阴性**——模板写的是小写 `Full transcript:`（`CompactManager.cpp:687`），我按大写 `Transcript` 搜；改小写重测为 True。② 首验锚点为空用的是**改 fallback 之前的旧二进制**，重编后才验对。教训：改完必须确认 exe 时间戳晚于改动，否则验的是旧行为。
+- **i18n:** `scripts/update-i18n.ps1` 成对刷 → 两支 `.ts` 各 **401→405**（4 new）。补译：`当前会话还没有可压缩的历史。`→`There is no compactable history in this session yet.`、`正在压缩上下文…`→`Compacting the context…`、`主动压缩（/compact）`→`Manual compaction (/compact)`、`立即压缩当前上下文（会调用一次模型做摘要）`→`Compact the current context now (costs one model call to summarize)`。终态两支各 `message=405 unfinished=0`。
+- **当轮实测:** 测试目标与主程序全量构建（未加 `--target`）均 `EXIT=0`；直跑 exe `EXE_EXIT=0`、`pass=3588 fail=0 skip=1`（上一登记 3575，+13 自洽），`slashcommands 79/0`；`ctest --test-dir build` `CTEST_EXIT=0`、`1/1 Test #1 Passed`、`100% tests passed`。告警：本轮增量重编范围小，`warning C` 总计 **0**（含 `src/` 0）——**注意该数字与上一批的 33 不可直接比**，上一批改公共头触发大范围重编才把 3rdparty 既有告警吐出来，见台账第十六节告警口径条。
+- **门禁联动:** 不新增套件（三口径仍 **51/51/51**），同步三处——`kSuiteFloors` 的 `slashcommands` **66→79**、表项求和 **2559→2572**、CI `LITE_TEST_MIN_PASS` **3217→3229**（当轮实跑 3588×0.9）。
+- **文档口径:** `AGENTS.md`「覆盖现状」条数 66→79 并加判据短语「/compact 不续跑回合」，改后体量 **122915** 字符 < 棘轮 123000（余 85），改后重跑 `tst_agentsize` 仍 `15/0`。`docs/doc.md` 冒烟清单补一条 `/compact` 场景。
+- **一处欠账登记:** 清单里 `/help`、`/version` **没有**对应冒烟条目（那两批只落了代码与测试，未沉淀到 `docs/doc.md`）。本批只补 `/compact` 一条，另两条待后续批次一并回填，避免在本批里悄悄扩大改动面。
+- **本批未发布:** 未 bump `project VERSION`、未打 tag、未 cpack。
