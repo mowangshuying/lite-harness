@@ -289,6 +289,24 @@ constexpr int kWebMaxCharsDefault = 20000;
 constexpr int kWebMaxCharsMin = 200;      // below this the receipt is noise, refuse it
 constexpr int kWebMaxCharsMax = 100000;   // cap the arg: a model asking for 10 M chars can be denied
 
+// web_fetch 交付侧卸载阈值（token 估算域，消费点 WebOffload::shouldOffload）。
+// 为什么管线自带的阈值不管用：toolResultBudget 的 large 档是 0.6×T'（T'=会话体预算
+// =全局窗口−overhead，默认窗口下 ≈120k token），而 web_fetch 满额正文才
+// kWebMaxCharsDefault=20000 字符（英文 ≈5000 token、中文 ≈20000 token），差一到两个
+// 数量级，**该档对网页正文恒不触发**。于是整段 receipt 自交付起滞留 history.json，
+// 此后每一轮请求都重发——一次抓取的成本按轮数倍乘。管线是全局兜底，管不了
+// 「单条结果相对对话本身太大」这一层，故交付侧另设一档。
+// 取 2000：满额页必落盘（英文 5000 > 2000），显式传小 max_chars 的中等结果直通
+// （2000 字符英文 ≈500 token < 2000，不打扰）；红线由 tst_weboffload 钉住
+// 「默认满额必然触发」——kWebMaxCharsDefault 若被调到阈值以下，本功能静默失效。
+constexpr qsizetype kWebOffloadTokenThreshold = 2000;
+// 卸载后留在历史里的预览长度（字符域，与 kBudgetPreviewChars/kFitPreviewChars 同域）。
+// 取 1500 而非沿用 budget 档的 2000：交付侧这条会在**每一轮**重复计费，预览越短省得越多，
+// 但短到看不见正文首段就只剩「有个文件」的信息量，模型会去 read_file 回读（白多一轮）。
+// 1500 字符够装下 receipt 头部（Fetched/Status/Kind/Title/Extracted 约 150~250 字符）
+// 加正文首段，让模型据此判断要不要读全文。
+constexpr qsizetype kWebOffloadPreviewChars = 1500;
+
 // URL length ceiling. Not a browser compatibility number - a 100 KB "URL" is a pasted
 // document or an exploit payload, and it would be written into history.json and resent on
 // every turn if we accepted it. 4 KB is generous for a query-heavy real-world link.

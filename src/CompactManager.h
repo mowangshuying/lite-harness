@@ -106,6 +106,14 @@ public:
     /// AgentConst::estimateTokens 求和）。公开供宿主计量/锚点组合复用，防第二套口径漂移。
     static qsizetype estimateTokens(const QVector<QJsonObject> &conversation);
 
+    /** web_fetch 交付侧卸载（判据单源 WebOffload::shouldOffload，为何另设一档见该头注释）：
+     *  正文超 AgentConst::kWebOffloadTokenThreshold 时落盘换 Format A 预览，否则原样交回。
+     *  与管线内 toolResultBudget 共用 saveOutput/persistedPreview，同一 tool_use id 只落一份，
+     *  后续 snip/fit 再触到它会经 persistedOutputPath 复用既有文件、不重写。
+     *  红线（WebOffload.h 陷阱②）：落盘失败退回**原样正文**，绝不交回 persistedPreview 的
+     *  `Error: failed to persist...`——那会让 isToolFailureText 把一次成功的抓取判成失败卡。 */
+    QString offloadWebFetch(const QString &toolUseId, const QString &output) const;
+
 private:
     // ---- lcc 六方法在 OpenAI 形态下的等价实现（均原地修改 conversation） ----
     /** 修4：batch/large 判定切 token 域，比例不变（batch=4×会话体预算、large=0.6×会话体预算），

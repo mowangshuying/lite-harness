@@ -71,6 +71,7 @@ int tst_toolcallacc();         // SSE tool_calls 增量累加器纯头（ToolCal
 int tst_pastetext();           // 粘贴文本归一纯头（PasteText.h）：行尾归一/C0 与隐形字符剥离/空白族折叠/三类保留项/幂等/代理对不拆，零夹具恒跑
 int tst_messagecontent();      // s18.6 图片输入批消息 content 形态纯头（MessageContent.h）：纯串/parts 两形态组装/摊平带标记/拼接不丢图/张数去重/发送末段展开与三降级/历史往返，零夹具恒跑
 int tst_bubbleledger();      // s18.8 流式气泡账本守卫（读 src/MessageBubbleWidget.cpp 剥注释后断言）：ensureLiveView 绝不碰 m_liveText、appendText 取视图先于写账本、每个 m_liveView=nullptr 必配 m_liveText.clear()——用户报「AI 回复开头被吞几个字」的回归守卫，零夹具恒跑
+int tst_weboffload();          // web_fetch 交付侧卸载判据纯头（WebOffload.h，零 IO）：阈值三态/失败串绝不落盘（防 Error: 前缀被换形洗白）/已卸载形态幂等/落盘失败退回原样（防成功抓取被误判失败）/默认满额必触发/盘形字面量单源，零夹具恒跑
 int tst_webrules();            // web_fetch 判据纯头（WebRules.h，零 IO）：URL 归一与校验/SSRF 字面 IP 门（含十进制与 IPv6 形态）/重定向逐跳再判/字节与字符双闸门/内容类型分派/HTML→正文抽取与实体解码/失败文案前缀/回执截断标注，零夹具恒跑，不发任何真实网络请求
 int tst_agentsize();           // s18.7 文档分层批闸门：AGENTS.md 注入窗口锚点在窗 + 体量棘轮 + 台账落点存在且与正文不双写（读仓库根两文件，仅 QtCore，LITE_REPO_ROOT 编译期注入）
 int tst_bashrunner();          // s18.7 bash 执行链判据（BashRunner.cpp，首个「零改动即可入表却漏着」的 QtCore 引擎 TU）：dangerWarning 匹配语义与 Error: 承重前缀 / 空条目等于全拦 / truncateOutput 上限判据 > 非 >= 与 isEmpty 兜底 / finalizeOutput 超时分支先于读缓冲，零夹具恒跑
@@ -197,6 +198,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"agentsize", 15},
     {"bubbleledger", 21},
     {"webrules", 304},
+    {"weboffload", 37},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -291,6 +293,9 @@ int main()
     failed += runSuite("agentsize", tst_agentsize);
     // web_fetch 判据批：URL/SSRF/重定向/闸门/内容分派/HTML 抽取/实体/回执形态，零夹具恒跑
     failed += runSuite("webrules", tst_webrules);
+    // web_fetch 交付侧卸载批：判据抽纯头（落盘 IO 在 CompactManager.cpp 链 Network 进不了本目标），
+    // 钉住「双向伪装」两条红线——失败串不得被洗成成功、落盘失败不得把成功抹成失败
+    failed += runSuite("weboffload", tst_weboffload);
     // s18.8 流式气泡账本守卫：钉住「视图分配绝不碰账本 + 取视图先于写账本 + 冻结成对」，
     // 用户报「AI 回复开头被吞几个字」的根因即 ensureLiveView 新建段视图时顺手 clear 账本
     failed += runSuite("bubbleledger", tst_bubbleledger);

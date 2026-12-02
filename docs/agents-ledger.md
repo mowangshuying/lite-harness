@@ -378,3 +378,27 @@ s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节�
   取绝对盘路径 → `pass=3472 fail=0 skip=1`，`EXE_EXIT=0`。逐套件抽验：`agentsize 15/0`（棘轮与六锚点
   全过）、`toolschema 55/0`、`webrules 304/0`、`toolnames 16/0`、`tooltagkind 26/0`。
 - **本批未发布**：未 bump 版本、未打 tag、未 cpack。
+
+
+## 十二、清理批后打包复测（本机实测，2026-12-01，非发布物）
+
+- **对应提交:** HEAD `3aed465`（批次标签清理与提交信息规矩批）之上打包；`project VERSION` 保持 18.6，**未 bump、未打 tag**，本包是打包链复测产物而非发布物，包名沿用 `lite-harness-s18.6-win64.zip`。
+- **出包前置门禁（当轮实测）:** 清理批落盘后全量 Release 增量构建（`cmake --build build --config Release`，勿加 `--target`——AGENTS.md 硬规矩）收敛：`pkg-build.log` 323 行、`error C`/`LNK`/`fatal` 计数 **0**；`warning C` 65 条逐条按归属分类 **own-code=0**（65 条全属 3rdparty/FluentUI，豁免口径同历轮）；`build/bin/lite-harness.exe` mtime 16:10:16（36,067,840 字节）、`build/tests/lite-harness-tests.exe` mtime 16:11:49 均已更新到本轮——清理批动了被广泛 include 的注释头触发级联重编，非旧产物。
+- **ctest:** `ctest --test-dir build -C Release --output-on-failure` → `1/1 Test #1: lite-harness-tests ... Passed 5.78 sec`、`100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`；`TMPROOT` 给绝对盘路径（同第十一节判据）。
+- **cpack 出包（当轮权威数字，每次重记勿沿用）:** `build/lite-harness-s18.6-win64.zip`，mtime 16:14:18，**57,210,148 字节**，sha256 `0684A41288A458826FC0C28BDED31B4FB6AEF1F3BD0B56EA0B4EDCEE27D357D8`。条目数 **75 = 10 目录 + 65 文件**；文件分计 `bin/` 19 + `plugins/` 16 + `translations/` 30 = 65 自洽；顶层唯一段 `lite-harness-s18.6-win64`；`bin/qt.conf` 22 字节在位、`bin/lite-harness.exe` 与构建树产物逐字节等值（36,067,840）。对照 AGENTS.md 历史登记的 s17.12 本地包（74 条目/10 目录+64 文件、bin 19+plugins 24+translations 31——该分计与其总数本就不自洽，属历史混乱原样保留），本轮形态当轮自洽；按「本地包数字每次打包按当轮实测重记」口径登记，不断言与历史差异原因。
+- **exe 二进制版本取证:** UTF-16 形态命中 `s18.6` = 1、`s18.5` = 0、`s18.4` = 0（旧版本零残留）；ASCII 形态 `s18.6` = 0 属预期（`QStringLiteral` 存 UTF-16，只搜 ASCII 会假报未找到——AGENTS.md 发布节既有判据）。取证脚本走 latin1 大串 `String.IndexOf` 计数 + UTF-16LE 偶偏移对齐命中（逐字节 PS 循环对 36MB 必超时，本轮改法生效）。
+- **冒烟实例环境:** 打包全程未动桌面安装版宿主（pid 21056，`C:\Users\admin\Desktop\lite-harness-s18-win64\`）；`BUILD_BIN_LOCKERS=0` 无占用。
+
+
+## 十三、web_fetch 交付侧落盘卸载批（本机实测，2026-12-02，非发布物）
+
+- **动机:** 承「缩减 token 消耗」讨论的第 3 项。`web_fetch` 是当时唯一「模型自己能声明预算、但默认不声明」的工具，而它拿到的整段正文会滞留历史逐轮重发。
+- **根因（管线档为何恒不触发）:** `toolResultBudget` 的 large 档是 `0.6×T'`（`T'`=会话体预算=全局窗口−overhead，默认窗口下 ≈120k token），而 `kWebMaxCharsDefault=20000` 字符满额正文按 `AgentConst::estimateTokens` 折算只有英文 ≈5000 token、中文 ≈20000 token，差一到两个数量级，**该档对网页正文恒不触发**；且 `kLargeOutputThreshold=100000` 是 PostToolUse 提醒门槛（截断实际发生在 BashRunner/工具侧），不是落盘阈值——此前文档口径曾把两者混为一谈，本批按实测分开登记。
+- **改动面:** ① 新增判据纯头 `src/WebOffload.h`（纪律同 `ContextTrim.h`：落盘要 IO、长在链 `Qt6::Network` 的 `CompactManager.cpp` 进不了 QtCore-only 测试目标，判据抽头才可直测）；② `AgentConstants.h` 新增 `kWebOffloadTokenThreshold=2000` / `kWebOffloadPreviewChars=1500`；③ `CompactManager` 新增 public `offloadWebFetch`，复用既有 `saveOutput`/`persistedPreview` 盘形（同一 tool_use id 只落一份，后续 snip/fit 经 `persistedOutputPath` 复用、不重写）；④ `AgentLoopWeb.cpp` 交付点接线；⑤ 开标签字面量收进 `WebOffload::persistedOpenTag()` 单源，`CompactManager.cpp` 的 `extractPersistedCandidate` 与 `persistedPreview` 两处改引它（逐字节等价重构，管线语义零改动）。
+- **双向伪装陷阱（本批承重红线，两条方向相反、不可合并）:** ① 失败串绝不落盘——`Error:` 前缀是宿主唯一的失败信号（`RecoveryRules::isToolFailureText` 四前缀），一旦被 `<persisted-output>` 换形裹掉，失败的抓取就伪装成成功，模型会当正文读；② 落盘失败不得改判成功——`persistedPreview` 在 `saveOutput` 失败时交回 `Error: failed to persist tool output: <id>`，交付侧若原样下发，一次成功的抓取会被判成失败卡、诱发重试白烧一次网络请求，故失败一律退回原样正文；③ 附带修正：`keepOriginalOnFailure` 对空串同样退回原文（空串意味着上游没产出有效卸载结果，原样交回否则正文凭空消失且无痕迹）。
+- **落盘可读回（决定本批是否等于丢数据的前提）:** 落盘目录是 `sessionDataRoot()/.task_outputs/tool-results/`，而 `AgentLoop::sandboxRoots()`（`AgentLoop.cpp:220-234`）已把 `sessionDataRoot()` 并入 `read_file` 围栏根，故模型能用 `read_file` 读回全文；`baseFileToolHandlers` 保持单根（子代理无会话数据根），但 `web_fetch` 是 Lead-only，不受该收窄影响。
+- **当轮实测（勿沿用历史值）:** 测试目标 `--target lite-harness-tests` 编译 `EXIT=0`；`ctest --test-dir build -C Release --output-on-failure` → `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`；直跑 exe 取权威数字 `EXE_EXIT=0`、`pass=3509 fail=0 skip=1`（上一登记带夹具实跑 3472，本批 +37 自洽），逐套件 `weboffload 37/0`、`webrules 304/0`、`agentsize 15/0`。三口径互校 **50/50/50**（`tests/main.cpp` 的 `runSuite` 调用行 50、`kSuiteFloors` 表项 50、`tests/tst_*.cpp` 文件 50），`kSuiteFloors` 求和 **2493**。
+- **主程序全量构建:** 改了被广泛 include 的 `AgentConstants.h` 触发级联重编，同命令跨轮续跑第四轮收敛 `MAIN_EXIT=0`，`error C`/`LNK`/`fatal` 计数 **0**、`warning C` 计数 **0**（`build/rel-main-weboffload2.log` 43 行）——IO 侧 `CompactManager.cpp`/`AgentLoopWeb.cpp` 编译验证通过（测试目标不含这两个 TU，故这一步不可省）。
+- **文档口径:** `AGENTS.md`「覆盖现状」计数句四十九→五十个套件、三口径 49/49/49→50/50/50，本批详细登记落本节（正文只留当轮判据）；改后体量 **122927** 字符 < 棘轮 `kAgentsSizeRatchet=123000`（余 73），`tst_agentsize` 重跑仍 `15/0`。CI `LITE_TEST_MIN_PASS` **2851→3158**（当轮带夹具实跑 3509×0.9，同批写注释）。
+- **一处遗留改动的归属说明:** 工作区在本批开始前已带有一处未提交改动——上一节「清理批后打包复测」（登记 HEAD `3aed465` 之上的打包复测，非发布物）。它属上一轮该登记而漏落的内容，与本批代码无关，本批提交时一并落盘但不并入本批改动叙述，归属以上句区分。
+- **本批未发布:** 未 bump `project VERSION`、未打 tag、未 cpack。

@@ -65,7 +65,14 @@ void AgentLoop::startWebFetch(const QJsonObject &toolCall, const QJsonObject &ar
             // and a follow-up tool call in the same batch must see a free slot.
             m_activeWeb.clear();
             m_pendingWebCall = QJsonObject();
-            onToolFinished(toolCall, ToolNames::WEB_FETCH, summary, result.text);
+            // 交付侧卸载（判据单源 WebOffload::shouldOffload）：正文超阈值时落盘换预览。
+            // 管线自带的 0.6×T' 档对网页正文恒不触发（差一到两个数量级），receipt 于是
+            // 自交付起滞留 history.json、此后每轮重发——一次抓取按轮数倍乘。
+            // 失败串在这里天然直通：shouldOffload 先挡 isToolFailureText，`Error:` 前缀
+            // 绝不能被 <persisted-output> 裹掉（那会把一次失败的抓取洗成成功）。
+            const QString delivered = m_compact.offloadWebFetch(
+                toolCall.value(QStringLiteral("id")).toString(), result.text);
+            onToolFinished(toolCall, ToolNames::WEB_FETCH, summary, delivered);
         });
 
     m_activeWeb = request;

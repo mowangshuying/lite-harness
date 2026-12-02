@@ -6,6 +6,7 @@
 
 #include "AgentConstants.h" // 会话数据根下中间目录名单源（拼法涉既有落盘兼容，禁止字面量漂移）
 #include "QOpenAi.h"
+#include "WebOffload.h" // web_fetch 交付侧卸载判据单源（纯头，落盘 IO 复用本类的 saveOutput）
 
 #include <QDebug>
 #include <QDir>
@@ -88,7 +89,7 @@ bool extractPersistedCandidate(const QString &content, QString *candidate)
 {
     static const QString prefixA = QStringLiteral("Full output: ");
     static const QString prefixB = QStringLiteral("[Earlier tool result saved at ");
-    if (content.startsWith(QStringLiteral("<persisted-output>\n"))) {
+    if (content.startsWith(WebOffload::persistedOpenTag())) {
         const QStringList lines = content.split(QLatin1Char('\n'));
         for (const QString &rawLine : lines) {
             if (rawLine.startsWith(prefixA)) {
@@ -324,8 +325,11 @@ QString CompactManager::persistedPreview(const QString &toolUseId, const QString
         path = saved;
         preview = output.left(previewChars);
     }
-    return QStringLiteral("<persisted-output>\nFull output: %1\nPreview:\n%2\n</persisted-output>")
-        .arg(path, preview);
+    // 开标签引 WebOffload::persistedOpenTag()（盘形单源）：交付侧识别式与本处组装式
+    // 必须逐字符同形，各写一份字面量即埋下「落盘了但认不出」的静默二次落盘。
+    // 拆分点无 % 占位符，arg 只作用于后半段，产物与改写前逐字节等价。
+    return WebOffload::persistedOpenTag()
+        + QStringLiteral("Full output: %1\nPreview:\n%2\n</persisted-output>").arg(path, preview);
 }
 
 // lcc persist_large_output：小结果直通，否则落盘 + 2000 字符预览（Format A）。
@@ -337,6 +341,21 @@ QString CompactManager::persistLargeOutput(const QString &toolUseId, const QStri
     if (AgentConst::estimateTokens(output) <= largeTokenLimit)
         return output;
     return persistedPreview(toolUseId, output, kBudgetPreviewChars);
+}
+
+// web_fetch 交付侧卸载：判据全在 WebOffload.h（纯头、tst_weboffload 直测），本处只加 IO。
+// 不复用 persistLargeOutput——它的阈值由管线按 0.6×T' 现算注入（对网页正文恒不触发），
+// 且它对落盘失败交回 Error: 串；交付侧的阈值是固定小档，失败必须退回原样正文。
+// unknown 兜底与 toolResultBudget 调用点同口径（safeOutputId 也会把空串折成 unknown，
+// 但 Error: 串里的 id 走的是入参原值，显式折一次两侧文案才一致）。
+QString CompactManager::offloadWebFetch(const QString &toolUseId, const QString &output) const
+{
+    if (!WebOffload::shouldOffload(output))
+        return output;
+    const QString persisted = persistedPreview(
+        toolUseId.isEmpty() ? QStringLiteral("unknown") : toolUseId,
+        output, AgentConst::kWebOffloadPreviewChars);
+    return WebOffload::keepOriginalOnFailure(output, persisted);
 }
 
 // ---- 六方法（OpenAI 形态等价实现，均原地修改 conversation） ---------------------
