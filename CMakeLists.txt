@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s18.6）：CMake project VERSION 只收数字点分，故存数字段 18.6，
+# 版本号与阶段 tag 对齐（当前 s18.7）：CMake project VERSION 只收数字点分，故存数字段 18.7，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -20,7 +20,15 @@ cmake_minimum_required(VERSION 3.20)
 # s18.6 是阶段 s18 内第五个补丁发布版（仍两段形，parseVersion 判据无需再放宽——tst_updaterules 那三处
 # s18.1 两段形断言同样覆盖本形态）；s18.7 优化批与 s18.8 气泡账本批的改动按同一先例（批次标签折叠进
 # 下一个连号版本发布）一并折叠进本次发布。
-project(lite-harness VERSION 18.6)
+# s18.7 是阶段 s18 内第六个补丁发布版（仍两段形，parseVersion 判据无需再放宽——tst_updaterules 那三处
+# s18.1 两段形断言同样覆盖本形态）；web_fetch 一等工具批、其交付侧落盘卸载批、/help 与 /version 两条
+# 斜杠命令批、本地回显纯文本渲染修复批与 /compact 主动压缩批，按同一先例（批次标签折叠进下一个连号
+# 版本发布）一并折叠进本次发布。
+# ⚠ 同号不同物，勿混：上条历史里的「s18.7 优化批」与「s18.8 气泡账本批」是**未发布的批次标签**（其
+# 改动已折叠进 s18.6），只出现在 docs/agents-ledger.md 的批次索引里；本次的 s18.7 是**发布号**、进
+# project VERSION 并打 tag。AGENTS.md「提交信息里禁止出现未发布的版本号与批次标签」正是为防这两类
+# 串台而立的规矩，读到 s18.7 先分辨语境。
+project(lite-harness VERSION 18.7)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -101,7 +109,7 @@ target_include_directories(${TGT} PRIVATE
 # 不加 /WX：第三方/存量警告不致中断构建
 target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s18.6）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s18.7）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
