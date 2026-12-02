@@ -432,3 +432,25 @@ s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节�
 - **当轮实测（勿沿用历史值）:** 测试目标编译 `BUILD_EXIT=0`；直跑 exe `EXE_EXIT=0`、`pass=3568 fail=0 skip=1`（上一登记 3555，本批 +13 自洽），逐套件 `slashcommands 59/0`、`agentsize 15/0`。主程序全量构建（未加 `--target`）`MAIN_EXIT=0`，`error C`/`LNK`/`fatal` 与 `warning C` 计数 **0**。
 - **文档口径:** `AGENTS.md`「覆盖现状」里 `tst_slashcommands` 条数 46→59 并补两条判据短语（版本串由宿主传入不碰宏 / 空版本兜底）；改后体量 **122887** 字符 < 棘轮 `kAgentsSizeRatchet=123000`（余 113），改后重跑 `tst_agentsize` 仍 `15/0`。
 - **本批未发布:** 未 bump `project VERSION`、未打 tag、未 cpack。真机冒烟（起 GUI 分别在中英文下敲 `/version` 看气泡）未做，属已知边界，由 59 条断言 + `lconvert` 取证覆盖。
+
+
+## 十六、/help 清单换行修复批（本机实测，2026-12-02，非发布物）
+
+- **动机:** 用户实测反馈「输入 /help 后输出没有换行，肉眼无法很好区分」。上一批已把真机冒烟列为边界，本批正是那条边界暴露出来的缺陷——**ctest 全绿也拦不住它**，因为纯头产出的串一直是对的。
+- **根因（在渲染层，不在纯头）:** `renderHelp()` 确实 `lines.join(QLatin1Char('\n'))`，但 `MessageBubbleWidget::setContent` 对 Assistant 角色无条件 `m_content->setMarkdown(content)`（原 L268-273，User 支路才 `setPlainText`）。而 `showLocalNotice` 用的正是 `Role::Assistant`。CommonMark 把**单个 `\n` 判为软换行、渲染时折叠成空格**，七行清单于是挤成一段。
+- **为什么不能改纯头:** `'\n'` 本身没错，错的是「把程序生成的分行文本喂给 Markdown 解析器」。若为迁就解析器去改成 `"  \n"`（硬换行）或 `"\n\n"`（段落距），等于让内容层替渲染层背锅，且 `renderHelp` 的行数门禁断言（`split('\n').size()==7`）语义会被破坏。**同类缺陷的通用教训：内容与呈现冲突时，先确认哪一层说了假话。**
+- **改动面:** ① `MessageBubbleWidget.h/.cpp`：`setContent(const QString&, bool asMarkdown = true)`，分流条件改 `if (m_role == User || !asMarkdown)`；② `ChatSessionPage.h/.cpp`：`addMessage` 加同名默认参并透传；③ `showLocalNotice` 传 `false`。默认 `true` 使既有十余个 `addMessage` 调用点零改动。
+- **刻意没有一刀切（本批最容易改错处）:** `ChatSessionPage.cpp:347` 的 `addMessage(Assistant, tr("*Error:* %1").arg(err))` 要的就是 markdown 加粗，若把 Assistant 全降纯文本，用户会看到字面星号。故只改 `showLocalNotice` 一条通道，并钉一条**否定式**断言（按行相邻判、容忍折行）守它不被顺手改。真机反向取证：错误气泡读回是 `Error: Connection refused`、星号已消失 → markdown 支路仍在。
+- **同源危害（不止换行）:** `/goal` 回显原样带上用户写的目标条件，走 markdown 会把其中的 `*` `_` `` ` `` 当强调语法静默改写——用户看到的不是自己写的那句话。裸 `/goal` 的 `GoalManager::status()` 四行形态同受此惠。
+- **测试:** `tst_slashcommands` 新增 `testNoticeRendersAsPlainText()`（+7 条，59→66）。渲染层行为无法直测（测试目标只链 `Qt6::Core`、无 moc、起不了 QWidget），沿用本仓既有「读源码剥注释后断言」口径（`tst_bubbleledger` / `tst_weboffload` 同型先例）。文件头注释同步「钉三件事」→「钉四件事」。
+- **当轮实测:** 测试目标 `BUILD_EXIT=0`；直跑 exe `EXE_EXIT=0`、`pass=3575 fail=0 skip=1`（上一登记 3568，+7 自洽），逐套件 `slashcommands 66/0`、`bubbleledger 21/0`、`agentsize 15/0`；`ctest --test-dir build` `CTEST_EXIT=0`、`1/1 Test #1 Passed`、`100% tests passed`。主程序全量构建（未加 `--target`）`MAIN_EXIT=0`。
+- **告警口径（本批与上一批数字不同，须分开读）:** `warning C` 计数 **33**，但逐条归类后 **`src/` 内 0 条**，33 条全在 `3rdparty/FluentUI/{FluPPUtils,FluStyleSheetUtils,FluThemeButton,FluVNavigationIconTextItem}.h`（C4100 未引用参数 / C4505 未引用内部函数）。成因：本批改了 `MessageBubbleWidget.h` 与 `ChatSessionPage.h` 两个被大量 TU 包含的头，触发重编才把这些**既有**第三方告警重新吐了一遍——不是本批引入。上一批登记「0 告警」是增量构建没重编那些 TU 的结果。**教训：告警计数只在同等重编范围下可比，改公共头后必须按「我方目录」过滤再报。**
+- **真机复验（本批唯一验收点，上一批列为边界、这次补上）:** 起 `build/bin` 实例（`Process.Start` + `UseShellExecute=$false` + Qt bin 入 PATH，pid 10448），按 Y 序 dump 消息列并用 `<NL>` 显式化换行：`/help` → `NEWLINES=6 / LINES_TOTAL=7` 七行各自成行；裸 `/goal` → `NEWLINES=3 / LINES_TOTAL=4`；`/goal clear` → 单行。关窗走 `WindowPattern.Close()`（`CLOSED_CLEAN`），宿主实例全程未受影响（按 PID 操作，未按名杀）。
+- **UIA 取证口径（本批踩实并纠正上一批误判）:** Qt 把气泡正文放在 **TextPattern**，`Current.Name` 恒空、`ValuePattern.Current.Value` 亦空。上一批据此判「消息区没渲染」是**错的**——按 Name 过滤的 walk 必然漏。正解：`$e.GetCurrentPattern(TextPattern).DocumentRange.GetText(-1)`。另：发送键须按名匹配（真键在 `(1032,914,30,30)`），按几何找会命中相邻图标键；`/` 的 VK 是 `VK_OEM_2 0xBF` 不是 `0x2F`（小键盘除号）。
+- **一条被推翻的旧证据（重要）:** 上一批用「当轮日志 `size=0` ⇒ 无模型请求」作零 token 证据，**无效**——`FluLogUtils` 底层是 QFile，**关闭才 flush**（本文件「日志单源」条早已明写「缺它丢末段」，是我没套用）。进程在跑时读到 0 字节是缓冲假象；关窗后同一文件涨到 710/1271 字节。改用**内容判据**后结论仍成立但依据换了：只跑 `/help` `/version` 的那份日志里只有 i18n 装载与动画/导航告警、**零请求行**。
+- **顺带查清的一条口径纠正:** `/goal <条件>` **不是**本地回显零模型调用——`AgentLoop.cpp:344-350` 的 `case Kind::Set` 是 `break` 而非 `return`，它把消息本体换成条件继续真实回合（日志实证 `[hook] UserPromptSubmit` + `[compact] prepare 入口 conv=12`）。只有 `Status` / `Cleared` / `Error` 三形早退回显。此前把「/goal 零模型调用」当通用结论是**以偏概全**，已在「测试」相关表述中收敛口径。
+- **冒烟副作用（均不污染仓库）:** 那次 `/goal <条件>` 真实回合在 `build/config/.lite-harness/sessions` 下新建了一个会话目录（11→12 个），`build/` 整体被 `.gitignore:366` 忽略、`git check-ignore` 实证不入库；测试目标已 `/goal clear` 清掉，无残留 active goal。
+- **i18n:** 本批**零新增 `tr()` 串**（`git diff` 过滤 `tr(|translate(` 命中 0），两支 `.ts` 维持 `message=401 / unfinished=0`，未跑 `update-i18n.ps1`——无源文可变即不成对刷，避免制造空 diff。
+- **门禁联动:** 本批不新增套件（三口径仍 **51/51/51**），但断言数变了，同步三处——`kSuiteFloors` 的 `slashcommands` **59→66**、表项求和 **2552→2559**、CI `LITE_TEST_MIN_PASS` **3211→3217**（当轮实跑 3575×0.9）。
+- **文档口径:** `AGENTS.md`「覆盖现状」条数 59→66 并加一条判据短语「回显走纯文本渲染」；改后体量 **122898** 字符 < 棘轮 `kAgentsSizeRatchet=123000`（余 102），改后重跑 `tst_agentsize` 仍 `15/0`。
+- **本批未发布:** 未 bump `project VERSION`、未打 tag、未 cpack。

@@ -25,7 +25,13 @@ public:
     void setRole(Role role);
     Role role() const { return m_role; }
 
-    void setContent(const QString &markdown);
+    // asMarkdown=false → 按纯文本渲染，保留串里的每一个 \n。
+    // 为什么需要这个开关：本地回显（/help 清单、/goal 状态、/version）是程序生成的
+    // 分行文本，不是模型写的 markdown。喂给 setMarkdown 有两个后果：① CommonMark 把
+    // 单个换行判为软换行、渲染时折叠成空格，/help 的七行清单会挤成一行（用户实测反馈
+    // 「肉眼无法区分」）；② /goal 会把用户目标条件里的 * _ ` 当强调语法静默改写，
+    // 用户看到的不是自己写的那句话。默认 true 保持模型回复与 `*Error:*` 气泡的既有行为。
+    void setContent(const QString &content, bool asMarkdown = true);
     QString content() const;
     void refreshSize();
 

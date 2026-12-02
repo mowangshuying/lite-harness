@@ -259,13 +259,15 @@ void MessageBubbleWidget::setRole(Role role)
     updateSize();
 }
 
-void MessageBubbleWidget::setContent(const QString &content)
+void MessageBubbleWidget::setContent(const QString &content, bool asMarkdown)
 {
     // 正文写入即令测量缓存失效（updateSize 的「可用宽+字体」键只看宽度与字体，
     // 不看文本；文本是唯一另一维输入，必须在此显式作废）
     m_lastMeasuredW = -1;
 
-    if (m_role == User)
+    // User 支路本就纯文本；Assistant 只在 asMarkdown 时才过 markdown 解析器。
+    // 本地回显走 !asMarkdown：见 .h 声明处（软换行折叠 + 强调语法误改写）。
+    if (m_role == User || !asMarkdown)
         m_content->setPlainText(content);
     else
     {

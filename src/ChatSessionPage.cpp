@@ -741,7 +741,11 @@ void ChatSessionPage::showLocalNotice(const QString &text)
         m_currentBubble->deleteLater();
         m_currentBubble = nullptr;
     }
-    addMessage(MessageBubbleWidget::Role::Assistant, text);
+    // 本地回显按纯文本渲染（asMarkdown=false）：/help 清单与 /goal 状态都是程序生成的
+    // 分行文本，走默认 markdown 通道会被 CommonMark 把软换行折叠成空格——七行清单挤成
+    // 一行（用户实测「肉眼无法区分」），且 /goal 会把用户目标条件里的 * _ ` 当语法吃掉。
+    // 刻意只改这一条通道：同角色的模型回复与上面 `*Error:*` 那类通知要的就是 markdown。
+    addMessage(MessageBubbleWidget::Role::Assistant, text, false);
     flushPendingScroll();
 }
 
@@ -780,14 +784,15 @@ void ChatSessionPage::dismissEmptyHint()
 }
 
 MessageBubbleWidget *ChatSessionPage::addMessage(MessageBubbleWidget::Role role,
-                                                 const QString &content)
+                                                 const QString &content,
+                                                 bool asMarkdown)
 {
     // 会话标题单点捕获：startConversation/定时送达/历史重放的用户消息全部经过本函数
     if (role == MessageBubbleWidget::Role::User)
         maybeCaptureSessionTitle(content);
     dismissEmptyHint(); // P1-9 空态引导：任何内容入列即收起引导卡
     auto bubble = new MessageBubbleWidget(role, this);
-    bubble->setContent(content);
+    bubble->setContent(content, asMarkdown);
     m_scrollView->getMainLayout()->addWidget(bubble);
     scrollToBottom();
     return bubble;

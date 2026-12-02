@@ -39,7 +39,12 @@ public:
 
     // 返回新建的气泡：s18.6 带图消息要在建泡之后追加图片段，而「取列表末位」这种找法
     // 会被布局里的 stretch/非气泡件打断。改返回值对既有十余个忽略返回的调用点零影响。
-    MessageBubbleWidget *addMessage(MessageBubbleWidget::Role role, const QString &content);
+    // asMarkdown=false：气泡按纯文本渲染，保留串里的每一个 \n。只给本地回显用
+    // （/help 清单、/goal 状态、/version）——那些是程序生成的分行文本，不是模型写的
+    // markdown，过解析器会把软换行折叠成空格、还会把用户目标条件里的 * _ ` 当语法吃掉。
+    // 默认 true，模型回复与 `*Error:*` 那类刻意加粗的通知行为不变。
+    MessageBubbleWidget *addMessage(MessageBubbleWidget::Role role, const QString &content,
+                                    bool asMarkdown = true);
     // s18.6 图片输入批：带图用户消息的呈现口。传**已解好的缩略图**而不是字节/附件名——
     // 活发路径手里只有内存里的字节（文件要等 AgentLoop 落盘），回放路径手里只有盘上的文件，
     // 两条路在「画什么」这一层汇合，气泡就不必知道字节从哪来、也不必替 UI 持有 4MB 原图。

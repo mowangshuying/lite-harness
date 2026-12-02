@@ -3,13 +3,16 @@
 // 为什么这个套件存在：本批之前全仓没有命令注册表，`/goal` 是散在 GoalManager.cpp 里的字面量
 // （`== "/goal"`、`startsWith("/goal ")` 以及与之长度耦合的 `mid(6)`）。加 `/help` 若直接再写
 // 一份字面量，就成了第四处独立副本——命令名一改即静默错位（mid(6) 截掉真实参数首字符）。
-// 本头收为单源后，本套件钉三件事：
+// 本头收为单源后，本套件钉四件事：
 //   ① 判定语义与改造前**逐字节等价**（GoalManager 回归面必须为零，尤其 argumentOf ≡ mid(6)）；
 //   ② /help 渲染出的清单真的覆盖每条命令（漏一行即「有命令但清单里没有」）；
 //   ③ 接线与隔离（读源码断言，tst_bubbleledger / tst_weboffload 同型先例）：
 //      GoalManager 不再持字面量、宿主确实早退回显、两个信号共用同一个槽、
 //      且本头绝不 include AgentLoop.h——后者一旦破防，moc + Qt6::Network 会被拖进
 //      只链 Qt6::Core 的测试目标，整套判据从「可直测」退化为「零直测」。
+//   ④ 回显走纯文本渲染（读源码）：清单的 '\n' 在纯头里是对的（②的 split==7 已钉），但气泡
+//      默认 setMarkdown 会把软换行折叠成空格——「清单正确而界面挤成一行」两头都绿、只有
+//      用户看得见，故必须在渲染层单独钉。
 //
 // i18n 口径：测试 exe 不建 QCoreApplication 实例（见 tst_worktree.cpp 的条件创建先例），
 // 而 QCoreApplication::translate 在无实例时直接返回源文，故本套件断言的是**中文源文**——
@@ -302,6 +305,60 @@ void testWiringAndIsolation()
           "slashcommands: exactly one showLocalNotice definition (no duplicated running/idle logic)");
 }
 
+// ---- ④ 本地回显按纯文本渲染（读源码，tst_bubbleledger 同型） ----
+// 为什么必须钉在渲染层：②已经保证纯头产出的是 7 行 '\n' 文本，但 `setContent` 对
+// Assistant 角色无条件走 setMarkdown，而 CommonMark 把单个换行判为**软换行**、渲染时折叠成
+// 空格——用户实测 /help 七行清单在界面上挤成一行「肉眼无法区分」。纯头那边没得改（'\n'
+// 本来就是对的），能改的只有渲染通道，所以 ② 全绿也拦不住这个 bug，必须另设断言。
+// 顺带一条同源危害：/goal 回显原样带上用户写的目标条件，走 markdown 会把其中的 * _ `
+// 当强调语法静默改写，用户看到的不是自己写的那句话。
+void testNoticeRendersAsPlainText()
+{
+    bool okBubble = false;
+    bool okBubbleHdr = false;
+    bool okPage = false;
+    const QString bubble = readRepoFile(QStringLiteral("src/MessageBubbleWidget.cpp"), &okBubble);
+    const QString bubbleHdr = readRepoFile(QStringLiteral("src/MessageBubbleWidget.h"), &okBubbleHdr);
+    const QString page = readRepoFile(QStringLiteral("src/ChatSessionPage.cpp"), &okPage);
+    if (!okBubble || !okBubbleHdr || !okPage)
+    {
+        TestHarness::skip("slashcommands: SKIP (repo sources unreadable at this path)\n");
+        return;
+    }
+
+    const QString bubbleCode = stripComments(bubble);
+    const QString hdrCode = stripComments(bubbleHdr);
+    const QString pageCode = stripComments(page);
+
+    // 开关存在且默认 true：既有十余个 addMessage 调用点（模型回复、通知气泡）行为不变
+    check(hdrCode.contains(QStringLiteral("bool asMarkdown = true")),
+          "slashcommands: setContent gains an asMarkdown switch defaulting to markdown");
+
+    // 纯文本支路真的按开关分流，不是无条件 setMarkdown
+    check(bubbleCode.contains(QStringLiteral("m_role == User || !asMarkdown")),
+          "slashcommands: the plain-text branch honors the switch");
+    check(bubbleCode.contains(QStringLiteral("setPlainText(content)")),
+          "slashcommands: notices reach setPlainText so newlines survive rendering");
+
+    // 反向：Assistant 的 markdown 支路必须还在，否则等于把模型回复一起降级了
+    check(bubbleCode.contains(QStringLiteral("setMarkdown(content)")),
+          "slashcommands: the assistant markdown path is still wired (model replies unchanged)");
+
+    // 回显这条通道显式关掉 markdown，且页面侧必须把开关透传到气泡而非只挂在签名上
+    check(pageCode.contains(
+              QStringLiteral("addMessage(MessageBubbleWidget::Role::Assistant, text, false)")),
+          "slashcommands: showLocalNotice asks for plain-text rendering");
+    check(pageCode.contains(QStringLiteral("setContent(content, asMarkdown)")),
+          "slashcommands: addMessage forwards the switch down to the bubble");
+
+    // 否定式（本批最容易改错的一处）：`*Error:*` 那条通知要的就是 markdown 加粗，
+    // 一刀切把 Assistant 全降纯文本会让它变成字面星号。按行相邻判，容忍换行折行。
+    const QString errAnchor = QStringLiteral("tr(\"*Error:* %1\")");
+    const int at = pageCode.indexOf(errAnchor);
+    check(at >= 0 && !pageCode.mid(at, errAnchor.size() + 40).contains(QStringLiteral(", false")),
+          "slashcommands: the markdown-styled error bubble is not downgraded to plain text");
+}
+
 } // namespace
 
 int tst_slashcommands()
@@ -314,6 +371,7 @@ int tst_slashcommands()
     testArgumentOfMatchesLegacyMid();
     testRenderHelpCoversCommands();
     testWiringAndIsolation();
+    testNoticeRendersAsPlainText();
 
     return TestHarness::failCount() - before;
 }
