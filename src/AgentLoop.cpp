@@ -24,6 +24,7 @@
 #include "AgentLoopInternal.h"
 #include "SubAgent.h"
 #include "ToolNames.h"
+#include "SlashCommands.h" // 斜杠命令单源与 /help 清单渲染（纯头，零 UI 字面量外泄）
 #include "AgentConstants.h"
 #include "CompactTokens.h" // 会话体 token 估算单源（锚后增量必须走这里，见 estimatedContextTokens）
 #include "LitePaths.h" // 存储根单源：会话数据根锚 <exeDir>/../config，不再随 m_workDir 漂移
@@ -303,6 +304,20 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
     // parseInput 无该注入口且引擎零改动红线，缺口已登记回报），宿主只把消息本体换成
     // 条件继续既有回合链（lcc：condition 即 prompt，UserPromptSubmit/历史入账照常）。
     // None（绝大多数输入）短路落原路径，逐字节等价红线不变
+    // /help：本地回显命令清单，零模型调用、不进 m_messages/history.json（同 goalNotice 口径，
+    // 这是它比「问模型你能干啥」省 token 的全部来源——后者那轮开销按后续每轮重发）。
+    // 判定放在 goal 分流**之前**：两者互斥（/help 不是 goal 的别名），顺序无耦合，
+    // 放前面让 GoalManager 的四类 Kind 完全不受本批影响（回归面为零）。
+    // 带参形态（/help xxx）同样回显全清单：用户敲 /help 就是想看命令表，参数当噪音忽略，
+    // 比「发给模型解释」省一整轮；`/helpfoo` 不命中（hasArgument 要求命令后紧跟空白）。
+    const QString trimmed = userMessage.trimmed();
+    if (SlashCommands::isBare(trimmed, SlashCommands::help())
+        || SlashCommands::hasArgument(trimmed, SlashCommands::help()))
+    {
+        emit commandNotice(SlashCommands::renderHelp());
+        return;
+    }
+
     const GoalManager::GoalInput goalInput = m_goal.parseInput(userMessage);
     switch (goalInput.kind)
     {

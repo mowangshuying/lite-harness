@@ -1,6 +1,7 @@
 #include "GoalManager.h"
 
 #include "LiteLog.h"
+#include "SlashCommands.h" // 斜杠命令名单源（本文件原先是 "/goal" 字面量唯一持有者）
 #include "UsageTokens.h"
 
 #include <QDateTime>
@@ -68,15 +69,18 @@ GoalManager::GoalInput GoalManager::parseInput(const QString &text)
     GoalInput input;
     const QString stripped = text.trimmed();
 
-    if (stripped == QLatin1String("/goal"))
+    // 命令名与取参口径改引 SlashCommands（单源）：三处判定与旧字面量逐字节等价——
+    // isBare ≡ `== "/goal"`；hasArgument ≡ `startsWith("/goal ")`（要求后跟空白，"/goalx" 不命中）；
+    // argumentOf ≡ `mid(6)`，6 由 goal().size()+1 现算，命令名一改不再静默错位。
+    if (SlashCommands::isBare(stripped, SlashCommands::goal()))
     {
         input.kind = GoalInput::Kind::Status;
         input.text = status();
         return input;
     }
-    if (stripped.startsWith(QLatin1String("/goal ")))
+    if (SlashCommands::hasArgument(stripped, SlashCommands::goal()))
     {
-        const QString argument = stripped.mid(6).trimmed();
+        const QString argument = SlashCommands::argumentOf(stripped, SlashCommands::goal());
         if (GoalRules::isClearAlias(argument))
         {
             input.kind = GoalInput::Kind::Cleared;

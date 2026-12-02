@@ -98,6 +98,12 @@ private:
     // 故不留默认值，强制每个调用点显式表态。
     void showNotice(NoticeLevel level, const QString &title, const QString &message,
                     int autoDismissMs);
+    // 本地回显气泡（goalNotice 与 commandNotice **共用**同一个槽）：与上面的 showNotice 是两回事
+    // ——那条是 FluInfoBarMgr 浮动横幅、本页不持句柄；本条落会话时间线的临时助手气泡。
+    // 抽成方法而非在两个 connect 里各写一份，守的是 isRunning() 两形态那段：
+    // false=零模型回显形（先 deleteLater 移除「处理中…」占位、禁 finishStreaming），
+    // true=终局回显形（不碰真回复气泡，否则 finished 兜底把回复发双份）。
+    void showLocalNotice(const QString &text);
     // P1-9 空态引导：消息列里除引导件本身外没有任何内容时显示，任何内容入列即永久收起
     // （气泡一旦产生就不会再全部消失——goalNotice 路径删的是占位泡，同批必有用户气泡），
     // 故用「首次入列即 hide」的 O(1) 口径，不在每次 addMessage 上扫全列（那是 O(n2)）

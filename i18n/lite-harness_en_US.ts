@@ -19,12 +19,12 @@
         <translation>Failed to parse history file: %1</translation>
     </message>
     <message>
-        <location filename="../src/AgentLoop.cpp" line="+290"/>
+        <location filename="../src/AgentLoop.cpp" line="+296"/>
         <source>Agent 仍在运行中，请等待完成后再发送。</source>
         <translation>Agent is still running. Please wait for it to finish before sending.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+40"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>Ignored %1 attached image(s) (/goal takes the text condition only)</translation>
     </message>
@@ -50,7 +50,7 @@
         <translation>Manual compaction (compact tool)</translation>
     </message>
     <message>
-        <location filename="../src/AgentLoop.cpp" line="+234"/>
+        <location filename="../src/AgentLoop.cpp" line="+239"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>This turn failed</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+55"/>
         <source>%1 %2:
 ```
 %3
@@ -209,7 +209,7 @@ Output:
         <translation>The server is overloaded; this turn continues with %1.</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+115"/>
         <location line="+76"/>
         <location line="+19"/>
         <source>处理中…</source>
@@ -527,12 +527,12 @@ No consumption recorded</translation>
         <translation>Select All</translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+142"/>
         <source>[图片未能显示]</source>
         <translation>[image not displayed]</translation>
     </message>
     <message>
-        <location line="+287"/>
+        <location line="+292"/>
         <source>记忆整理中</source>
         <translation>Consolidating memory</translation>
     </message>
@@ -833,12 +833,12 @@ No consumption recorded</translation>
     <message>
         <location line="-118"/>
         <source>该模型已在本服务商清单中。</source>
-        <translation>This model is already in this provider's list</translation>
+        <translation>This model is already in this provider&apos;s list</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>模型名跨服务商必须唯一：「%1」已属于服务商「%2」。</source>
-        <translation>Model names must be unique across providers: "%1" already belongs to provider "%2".</translation>
+        <translation>Model names must be unique across providers: &quot;%1&quot; already belongs to provider &quot;%2&quot;.</translation>
     </message>
     <message>
         <location line="+28"/>
@@ -1061,7 +1061,7 @@ No consumption recorded</translation>
         <translation>Cannot Save</translation>
     </message>
     <message>
-        <location filename="../src/CompactManager.cpp" line="+409"/>
+        <location filename="../src/CompactManager.cpp" line="+428"/>
         <source>卸载超大工具结果 %1 条</source>
         <translation>Offloaded %1 oversized tool results</translation>
     </message>
@@ -1512,6 +1512,44 @@ No consumption recorded</translation>
         <location line="+450"/>
         <source>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</source>
         <translation>LiteHarness is a lightweight C++ coding-agent harness that fills the gap of harness implementations in the C++ ecosystem. As a hands-on learning project, it demonstrates step by step how to build a harness from scratch with Qt and modern C++.</translation>
+    </message>
+</context>
+<context>
+    <name>SlashCommands</name>
+    <message>
+        <location filename="../src/SlashCommands.h" line="+70"/>
+        <source>可用命令：</source>
+        <translation>Available commands:</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>其余能力（读写文件、执行命令、压缩历史、定时任务、组队等）是模型调用的工具，不是斜杠命令——用自然语言提出即可。</source>
+        <translation>Other capabilities (file IO, running commands, history compaction, scheduled tasks, agent teams and so on) are tools the model invokes, not slash commands — just ask in natural language.</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>显示本命令清单</source>
+        <translation>Show this command list</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>查看当前目标状态</source>
+        <translation>Show the current goal status</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>完成条件</source>
+        <translation>completion condition</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>设定目标（不超过 4000 字符）</source>
+        <translation>Set a goal (up to 4000 characters)</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>清除目标</source>
+        <translation>Clear the goal</translation>
     </message>
 </context>
 <context>

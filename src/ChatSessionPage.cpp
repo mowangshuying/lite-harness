@@ -363,20 +363,10 @@ void ChatSessionPage::wireAgent()
     // achieved/failed/limit/error 终局回显），仿 error 气泡先例落本地临时气泡——
     // 不入 AgentLoop::m_messages、不入 history.json（persistHistory 只序列化 m_messages）；
     // 串为 GoalRules 禁翻区原文，宿主侧无新增 tr() 词条
-    connect(m_agentLoop, &AgentLoop::goalNotice, this, [this](const QString &text) {
-        // s17 Gate2 MAJOR-A：以 isRunning() 区分两形。false=零模型回显形（run() 同栈早退、
-        // 尚未 setRunning；startAssistantStream 刚建的「处理中…」占位整拍没有任何事件到达）
-        // ——先 deleteLater 移除占位泡再回显，**禁 finishStreaming**（会把「处理中…」定稿
-        // 成永久静态泡、随下次发送悬空累积）。true=终局回显形（挂起评估在途、回合仍活着）
-        // ——不碰真回复气泡，提前定稿会让 finished 兜底路径把回复发双份
-        if (!m_agentLoop->isRunning() && m_currentBubble)
-        {
-            m_currentBubble->deleteLater();
-            m_currentBubble = nullptr;
-        }
-        addMessage(MessageBubbleWidget::Role::Assistant, text);
-        flushPendingScroll();
-    });
+    // 斜杠命令回显（/help）与 goal 回显同形态，共用同一个槽 showLocalNotice：
+    // 那份 isRunning() 两形态处理若在两侧各写一份，改一处即静默分叉（占位泡悬空/回复发双份）。
+    connect(m_agentLoop, &AgentLoop::goalNotice, this, &ChatSessionPage::showLocalNotice);
+    connect(m_agentLoop, &AgentLoop::commandNotice, this, &ChatSessionPage::showLocalNotice);
     connect(m_agentLoop, &AgentLoop::thinkingDelta, this, [this](const QString &delta) {
         if (m_currentBubble)
         {
@@ -736,6 +726,25 @@ void ChatSessionPage::dismissPendingPermission()
 // P1-9 通知条：一次通知＝一条一次性浮层，交给 FluInfoBarMgr 挂在 window() 上定位/堆叠/
 // 自毁（淡出末尾 closeRequested → removeInfoBar + deleteLater），页面只发不追——不持句柄、
 // 不管淡出、不区分「当前是不是重试条」，四类提示各自到点自己走，允许同屏叠着。
+// 本地回显气泡（goalNotice 与 commandNotice 共用同一个槽）：函数体自原 goalNotice 的
+// lambda 逐字搬入，零行为变更。抽成方法而非在两个 connect 里各写一份，守的就是下面这段
+// isRunning() 两形态判据（s17 Gate2 MAJOR-A）——复制一份即埋下静默分叉。
+void ChatSessionPage::showLocalNotice(const QString &text)
+{
+    // s17 Gate2 MAJOR-A：以 isRunning() 区分两形。false=零模型回显形（run() 同栈早退、
+    // 尚未 setRunning；startAssistantStream 刚建的「处理中…」占位整拍没有任何事件到达）
+    // ——先 deleteLater 移除占位泡再回显，**禁 finishStreaming**（会把「处理中…」定稿
+    // 成永久静态泡、随下次发送悬空累积）。true=终局回显形（挂起评估在途、回合仍活着）
+    // ——不碰真回复气泡，提前定稿会让 finished 兜底路径把回复发双份
+    if (!m_agentLoop->isRunning() && m_currentBubble)
+    {
+        m_currentBubble->deleteLater();
+        m_currentBubble = nullptr;
+    }
+    addMessage(MessageBubbleWidget::Role::Assistant, text);
+    flushPendingScroll();
+}
+
 void ChatSessionPage::showNotice(NoticeLevel level, const QString &title,
                                  const QString &message, int autoDismissMs)
 {

@@ -19,12 +19,12 @@
         <translation>历史文件解析失败：%1</translation>
     </message>
     <message>
-        <location filename="../src/AgentLoop.cpp" line="+290"/>
+        <location filename="../src/AgentLoop.cpp" line="+296"/>
         <source>Agent 仍在运行中，请等待完成后再发送。</source>
         <translation>Agent 仍在运行中，请等待完成后再发送。</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+40"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>已忽略 %1 张附图（/goal 只取文本条件）</translation>
     </message>
@@ -50,7 +50,7 @@
         <translation>主动压缩（compact 工具）</translation>
     </message>
     <message>
-        <location filename="../src/AgentLoop.cpp" line="+234"/>
+        <location filename="../src/AgentLoop.cpp" line="+239"/>
         <source>已停止。</source>
         <translation>已停止。</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>本轮失败</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+55"/>
         <source>%1 %2:
 ```
 %3
@@ -209,7 +209,7 @@
         <translation>服务端过载，本轮改用 %1 继续。</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+115"/>
         <location line="+76"/>
         <location line="+19"/>
         <source>处理中…</source>
@@ -527,12 +527,12 @@
         <translation>全选</translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="+142"/>
         <source>[图片未能显示]</source>
         <translation>[图片未能显示]</translation>
     </message>
     <message>
-        <location line="+287"/>
+        <location line="+292"/>
         <source>记忆整理中</source>
         <translation>记忆整理中</translation>
     </message>
@@ -1061,7 +1061,7 @@
         <translation>无法保存</translation>
     </message>
     <message>
-        <location filename="../src/CompactManager.cpp" line="+409"/>
+        <location filename="../src/CompactManager.cpp" line="+428"/>
         <source>卸载超大工具结果 %1 条</source>
         <translation>卸载超大工具结果 %1 条</translation>
     </message>
@@ -1512,6 +1512,44 @@
         <location line="+450"/>
         <source>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</source>
         <translation>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</translation>
+    </message>
+</context>
+<context>
+    <name>SlashCommands</name>
+    <message>
+        <location filename="../src/SlashCommands.h" line="+70"/>
+        <source>可用命令：</source>
+        <translation>可用命令：</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>其余能力（读写文件、执行命令、压缩历史、定时任务、组队等）是模型调用的工具，不是斜杠命令——用自然语言提出即可。</source>
+        <translation>其余能力（读写文件、执行命令、压缩历史、定时任务、组队等）是模型调用的工具，不是斜杠命令——用自然语言提出即可。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>显示本命令清单</source>
+        <translation>显示本命令清单</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>查看当前目标状态</source>
+        <translation>查看当前目标状态</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>完成条件</source>
+        <translation>完成条件</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>设定目标（不超过 4000 字符）</source>
+        <translation>设定目标（不超过 4000 字符）</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>清除目标</source>
+        <translation>清除目标</translation>
     </message>
 </context>
 <context>

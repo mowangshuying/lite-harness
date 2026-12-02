@@ -246,6 +246,10 @@ signals:
     // 回显不进阶化历史；仿 error 气泡先例）。文本为引擎/GoalRules 英文契约串（禁翻区），
     // 宿主不另造 UI 串
     void goalNotice(const QString &text);
+    // /help 等本地命令回显：与 goalNotice 同形态（临时气泡、不进 m_messages/history.json、
+    // 不发请求）。单列信号而非把命令回显塞进 goal 专用通道；UI 侧两者共用同一个槽实现
+    // （ChatSessionPage::showLocalNotice），不复制那份 isRunning() 两形态处理。
+    void commandNotice(const QString &text);
     // 循环结束，最终回复
     void finished(const QString &replyText);
     // 运行态变化（异步化 P2，设计文档 §3.4）：与 m_running 的每次实际翻转同点发射

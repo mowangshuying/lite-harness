@@ -1,0 +1,97 @@
+#pragma once
+
+// 用户斜杠命令单源（header-only 纯函数，纪律同 ToolSchema.h / WebRules.h）：
+// 命令名、命令判定、以及 /help 清单渲染。
+//
+// 为什么单独成头：本批之前全仓没有命令注册表——`/goal` 是散在 GoalManager.cpp 里的字面量
+// （`== "/goal"`、`startsWith("/goal ")`、以及与之耦合的 `mid(6)`）。加 `/help` 就是第三处、
+// 第四处字面量，改命令名必然静默错位（`mid(6)` 与 "/goal " 长度耦合是同一类坑）。本头把
+// 名字与取参口径收在一处，GoalManager 与 /help 渲染都引它。
+//
+// 硬约束：本头**绝不 include `AgentLoop.h`**——那会把 moc + QOpenAi（Qt6::Network）依赖拖进
+// 只链 Qt6::Core 的 lite-harness-tests，整套命令判据就从「可直测」退化成「零直测」
+// （ToolSchema.h 当初从 AgentLoopPrompt.cpp 抽出来正是同一个理由）。
+//
+// i18n 形态：清单里的**说明文字**是给用户看的 UI 文本（B 类），走
+// `QCoreApplication::translate("SlashCommands", "中文源文")`；**命令名本身**是用户要照着敲的
+// 输入字面量，属禁翻区，一律 QStringLiteral 原样输出——翻译了反而教用户敲一个不存在的命令。
+// 用 translate 而非成员 tr() 是因为本头是 namespace 下的自由函数、没有 QObject 上下文；
+// 且 `QCoreApplication::translate` 在无 QCoreApplication 实例时直接返回源文，
+// 而测试 exe 恰恰不建 app 实例（见 tst_worktree.cpp 的条件创建先例），
+// 于是同一份渲染代码在 ctest 里恒出中文源文、可被逐条断言。
+
+#include <QChar>
+#include <QCoreApplication>
+#include <QString>
+#include <QStringList>
+
+namespace SlashCommands {
+
+// ---- 命令名单源 ----
+// 名字含前导 '/'，与用户输入逐字符对齐；改这里即改行为，勿在别处再写字面量。
+inline const QString &goal()
+{
+    static const QString name = QStringLiteral("/goal");
+    return name;
+}
+
+inline const QString &help()
+{
+    static const QString name = QStringLiteral("/help");
+    return name;
+}
+
+// ---- 判定与取参 ----
+// 入参一律是宿主已 trimmed 的串（GoalManager 原有 `text.trimmed()` 口径不变）。
+inline bool isBare(const QString &trimmed, const QString &command)
+{
+    return trimmed == command;
+}
+
+// 带参形态：命令后必须紧跟空白，`/goalx` 不算 `/goal` 带参。
+inline bool hasArgument(const QString &trimmed, const QString &command)
+{
+    return trimmed.startsWith(command + QLatin1Char(' '));
+}
+
+// 取参：跳过命令本身与那一个分隔空白，再 trim。
+// 长度由 command.size() + 1 现算，不再写死 mid(6)——后者与 "/goal " 字面量长度耦合，
+// 命令名一改即静默错位（截掉真实参数首字符或多带一个空格）。
+inline QString argumentOf(const QString &trimmed, const QString &command)
+{
+    return trimmed.mid(command.size() + 1).trimmed();
+}
+
+// ---- /help 清单渲染 ----
+// 说明文字走 translate（context = "SlashCommands"，lupdate 手刷进两支 .ts）；
+// 命令名走 QStringLiteral 原样。顺序即展示顺序，新增命令在此追加一行即可。
+inline QString renderHelp()
+{
+    const QString title = QCoreApplication::translate(
+        "SlashCommands", "可用命令：");
+    const QString footer = QCoreApplication::translate(
+        "SlashCommands",
+        "其余能力（读写文件、执行命令、压缩历史、定时任务、组队等）是模型调用的工具，"
+        "不是斜杠命令——用自然语言提出即可。");
+
+    QStringList lines;
+    lines << title;
+    lines << QStringLiteral("%1 - %2").arg(
+        help(),
+        QCoreApplication::translate("SlashCommands", "显示本命令清单"));
+    lines << QStringLiteral("%1 - %2").arg(
+        goal(),
+        QCoreApplication::translate("SlashCommands", "查看当前目标状态"));
+    lines << QStringLiteral("%1 <%2> - %3").arg(
+        goal(),
+        QCoreApplication::translate("SlashCommands", "完成条件"),
+        QCoreApplication::translate("SlashCommands", "设定目标（不超过 4000 字符）"));
+    lines << QStringLiteral("%1 clear|stop|off|reset|none|cancel - %2").arg(
+        goal(),
+        QCoreApplication::translate("SlashCommands", "清除目标"));
+    lines << footer;
+
+    return lines.join(QLatin1Char('\n'));
+}
+
+} // namespace SlashCommands

@@ -284,7 +284,9 @@ jobs:
           # 却漏改本行生效值、2026-11-27 CI 日志实证后由 280f238 补正——本批改值时同批写注释。
           # 3158 = 当轮带夹具实跑 3509×0.9（口径见上块注释）。上一登记 2851 系气泡账本批（3168×0.9≈2851）；
           # 本批 +37 条（新增 tst_weboffload，零夹具恒跑故带/不带夹具两形态等量上浮）。
-          $env:LITE_TEST_MIN_PASS = '3158'
+          # 3199 = 当轮带夹具实跑 3555×0.9（口径见上块注释）。上一登记 3158 系 web_fetch 交付侧卸载批
+          # （3509×0.9≈3158）；本批 +46 条（新增 tst_slashcommands，零夹具恒跑故两形态等量上浮）。
+          $env:LITE_TEST_MIN_PASS = '3199'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure
