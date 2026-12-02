@@ -19,12 +19,12 @@
         <translation>Failed to parse history file: %1</translation>
     </message>
     <message>
-        <location filename="../src/AgentLoop.cpp" line="+296"/>
+        <location filename="../src/AgentLoop.cpp" line="+297"/>
         <source>Agent 仍在运行中，请等待完成后再发送。</source>
         <translation>Agent is still running. Please wait for it to finish before sending.</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+52"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>Ignored %1 attached image(s) (/goal takes the text condition only)</translation>
     </message>
@@ -1517,7 +1517,7 @@ No consumption recorded</translation>
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+70"/>
+        <location filename="../src/SlashCommands.h" line="+76"/>
         <source>可用命令：</source>
         <translation>Available commands:</translation>
     </message>
@@ -1530,6 +1530,11 @@ No consumption recorded</translation>
         <location line="+9"/>
         <source>显示本命令清单</source>
         <translation>Show this command list</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>显示当前版本</source>
+        <translation>Show the current version</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -1550,6 +1555,16 @@ No consumption recorded</translation>
         <location line="+3"/>
         <source>清除目标</source>
         <translation>Clear the goal</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>未知</source>
+        <translation>unknown</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>lite-harness %1</source>
+        <translation>lite-harness %1</translation>
     </message>
 </context>
 <context>

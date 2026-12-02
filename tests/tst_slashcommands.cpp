@@ -101,8 +101,39 @@ void testCommandNames()
           "slashcommands: goal command name keeps its exact literal");
     check(SlashCommands::help() == QStringLiteral("/help"),
           "slashcommands: help command name keeps its exact literal");
-    check(SlashCommands::goal() != SlashCommands::help(),
-          "slashcommands: the two commands are distinct");
+    check(SlashCommands::version() == QStringLiteral("/version"),
+          "slashcommands: version command name keeps its exact literal");
+    // 三条命令两两互不相同：若有人把两个名字改成同值，宿主分支会互相遮蔽（先判者吞掉后者）
+    check(SlashCommands::goal() != SlashCommands::help()
+              && SlashCommands::goal() != SlashCommands::version()
+              && SlashCommands::help() != SlashCommands::version(),
+          "slashcommands: the three commands are pairwise distinct");
+}
+
+// ---- /version 渲染：版本串由宿主传入，本头不碰 LITE_VERSION 宏 ----
+void testVersionRendering()
+{
+    // 正常形态：传入的版本串逐字出现在输出里（本仓运行时真值是 s 前缀串，此处用构造串断言）
+    const QString shown = SlashCommands::renderVersion(QStringLiteral("s9.9.9"));
+    check(shown.contains(QStringLiteral("s9.9.9")),
+          "slashcommands: renderVersion carries the injected version string verbatim");
+    check(shown.contains(QStringLiteral("lite-harness")),
+          "slashcommands: renderVersion names the product (same shape as the sidebar footer)");
+    // 空串兜底：applicationVersion() 未设时不得输出「lite-harness 」这种带尾空格的空值——
+    // 用户敲 /version 就是来看版本的，静默空值比报错更糟。
+    const QString empty = SlashCommands::renderVersion(QString());
+    check(!empty.endsWith(QLatin1Char(' ')),
+          "slashcommands: an unset version never leaves a trailing-space husk");
+    check(empty.contains(QStringLiteral("未知")),
+          "slashcommands: an unset version falls back to the placeholder");
+    check(empty != SlashCommands::renderVersion(QStringLiteral("s9.9.9")),
+          "slashcommands: the unset form differs from a real version");
+    // 回显串不得命中失败前缀（与 /help 同一条红线）
+    check(!RecoveryRules::isToolFailureText(shown) && !RecoveryRules::isToolFailureText(empty),
+          "slashcommands: version output never looks like a tool failure string");
+    // 单行输出：/version 只报版本，不该混进清单或多行换行
+    check(!shown.contains(QLatin1Char('\n')),
+          "slashcommands: version notice is a single line");
 }
 
 void testBareAndArgument()
@@ -181,9 +212,13 @@ void testRenderHelpCoversCommands()
     // 无 QCoreApplication 实例时 translate 返回源文：本套件断言的中文源文在此可见
     check(help.contains(QStringLiteral("可用命令")),
           "slashcommands: help renders the Chinese source text without an app instance");
-    // 行数有界：标题 + 4 条命令 + 尾注 = 6。清单无限增长会撑爆气泡，也说明有人加了命令没测
-    check(help.split(QLatin1Char('\n')).size() == 6,
+    // 行数有界：标题 + 5 条命令行 + 尾注 = 7。上一批钉的是 6，本批加 /version 必须同步改这里——
+    // 这条断言的存在意义就是「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红。
+    check(help.split(QLatin1Char('\n')).size() == 7,
           "slashcommands: help listing has the pinned line count (add a case when a command lands)");
+    // 清单必须覆盖 /version：漏一行即「命令能用但清单没教」，与 /help 自身那条同源风险
+    check(help.contains(SlashCommands::version()),
+          "slashcommands: the listing mentions /version");
     // 命令名是用户要照着敲的字面量，不得被翻译路径改写（源文里 /goal 前后是空格与冒号）
     check(help.contains(QStringLiteral("/help -")),
           "slashcommands: command names are emitted verbatim, not wrapped or altered");
@@ -237,6 +272,21 @@ void testWiringAndIsolation()
               < loopCode.indexOf(QStringLiteral("m_goal.parseInput")),
           "slashcommands: the /help branch precedes goal routing (goal kinds stay untouched)");
 
+    // /version 接线：宿主必须取运行时 applicationVersion()（版本号单源），不得写死版本字面量。
+    check(loopCode.contains(QStringLiteral("SlashCommands::renderVersion")),
+          "slashcommands: the host renders /version through SlashCommands");
+    check(loopCode.contains(QStringLiteral("QCoreApplication::applicationVersion()")),
+          "slashcommands: /version reads the runtime version, not a hardcoded literal");
+    check(loopCode.indexOf(QStringLiteral("SlashCommands::renderVersion"))
+              < loopCode.indexOf(QStringLiteral("m_goal.parseInput")),
+          "slashcommands: the /version branch also precedes goal routing");
+
+    // 架构红线（本批 renderVersion 收参而非取宏的根因）：纯头绝不引用 LITE_VERSION——
+    // 该宏只注入主目标（CMakeLists.txt:106），lite-harness-tests 没有（L190/L196），
+    // 头里一旦引用，测试目标直接编译不过。剥注释后断言，免得注释里的说明文字自证失败。
+    check(!headerCode.contains(QStringLiteral("LITE_VERSION")),
+          "slashcommands: the pure header never touches the LITE_VERSION macro");
+
     // 两个信号共用同一个槽：那份 isRunning() 两形态处理只允许出现一份实现
     const QString pageCode = stripComments(page);
     check(pageCode.contains(QStringLiteral("&AgentLoop::goalNotice, this, &ChatSessionPage::showLocalNotice")),
@@ -259,6 +309,7 @@ int tst_slashcommands()
     const int before = TestHarness::failCount();
 
     testCommandNames();
+    testVersionRendering();
     testBareAndArgument();
     testArgumentOfMatchesLegacyMid();
     testRenderHelpCoversCommands();

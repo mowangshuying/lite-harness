@@ -32,6 +32,7 @@
 #include "QOpenAi.h"
 
 #include <QProcess>
+#include <QCoreApplication> // /version 取 applicationVersion()（版本号单源，见 SlashCommands.h）
 #include <QDir>
 #include <QTimer>
 #include <QDateTime>
@@ -315,6 +316,18 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
         || SlashCommands::hasArgument(trimmed, SlashCommands::help()))
     {
         emit commandNotice(SlashCommands::renderHelp());
+        return;
+    }
+    // /version：同 goalNotice/help 的本地回显口径（零模型调用、不进 m_messages/history.json）。
+    // 版本串取 QCoreApplication::applicationVersion()——与设置页版本行（SettingsPage.cpp:750）、
+    // 侧栏页脚（SessionSidebar.cpp:468）同一个运行时值，即 CMake project VERSION 单源派生的
+    // LITE_VERSION 宏（App.cpp setApplicationVersion 注入）。本处不得写死版本字面量。
+    // 带参形态（/version xxx）同样只回显版本：用户敲它就是要看版本，参数无意义可比。
+    if (SlashCommands::isBare(trimmed, SlashCommands::version())
+        || SlashCommands::hasArgument(trimmed, SlashCommands::version()))
+    {
+        emit commandNotice(SlashCommands::renderVersion(
+            QCoreApplication::applicationVersion()));
         return;
     }
 

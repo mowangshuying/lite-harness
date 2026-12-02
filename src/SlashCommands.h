@@ -41,6 +41,12 @@ inline const QString &help()
     return name;
 }
 
+inline const QString &version()
+{
+    static const QString name = QStringLiteral("/version");
+    return name;
+}
+
 // ---- 判定与取参 ----
 // 入参一律是宿主已 trimmed 的串（GoalManager 原有 `text.trimmed()` 口径不变）。
 inline bool isBare(const QString &trimmed, const QString &command)
@@ -80,6 +86,9 @@ inline QString renderHelp()
         help(),
         QCoreApplication::translate("SlashCommands", "显示本命令清单"));
     lines << QStringLiteral("%1 - %2").arg(
+        version(),
+        QCoreApplication::translate("SlashCommands", "显示当前版本"));
+    lines << QStringLiteral("%1 - %2").arg(
         goal(),
         QCoreApplication::translate("SlashCommands", "查看当前目标状态"));
     lines << QStringLiteral("%1 <%2> - %3").arg(
@@ -92,6 +101,26 @@ inline QString renderHelp()
     lines << footer;
 
     return lines.join(QLatin1Char('\n'));
+}
+
+// ---- /version 渲染 ----
+// 版本串**由宿主传入**（= `QCoreApplication::applicationVersion()`，与设置页版本行
+// SettingsPage.cpp:750、侧栏页脚 SessionSidebar.cpp:468 同源），本头刻意不直接取
+// `LITE_VERSION` 宏：该宏只注入主目标（CMakeLists.txt:106），lite-harness-tests 没有
+// （L190/L196 只给 LITE_NO_FLU_LOG 与 LITE_REPO_ROOT），纯头一旦引用即让测试目标编译不过。
+// 传参形态两头都赢：宿主仍走版本号单源（宏 → setApplicationVersion → 本函数，零硬编码），
+// 渲染逻辑又能在 ctest 里用构造串逐条断言。
+// 空串兜底不是防御性冗余：App.cpp 的 setApplicationVersion 若被漏调/挪到窗口构造之后，
+// applicationVersion() 返回空，用户敲 /version 就看到「lite-harness 」带个尾空格——
+// 而这正是他唯一想看版本的入口，静默显示空值比报错更糟。
+inline QString renderVersion(const QString &appVersion)
+{
+    const QString shown = appVersion.isEmpty()
+        ? QCoreApplication::translate("SlashCommands", "未知")
+        : appVersion;
+    // 品牌名 + 版本号整串包 translate，与 SessionSidebar.cpp:468 的 tr("lite-harness %1")
+    // 同形（AGENTS.md「版本号单源」条：品牌专名保留 tr 包裹、在 .ts 内以译文=源文恒等登记）。
+    return QCoreApplication::translate("SlashCommands", "lite-harness %1").arg(shown);
 }
 
 } // namespace SlashCommands

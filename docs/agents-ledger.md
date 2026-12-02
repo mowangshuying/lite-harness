@@ -418,3 +418,17 @@ s18.6 图片输入批的三段真机取证整段逐字搬进本文件第八节�
 - **主程序全量构建:** `cmake --build build --config Release`（未加 `--target`，守 AGENTS.md 硬规矩）本轮**一次收敛** `MAIN_EXIT=0`，`error C`/`LNK`/`fatal` 计数 **0**、`warning C` 计数 **0**；`build/bin/lite-harness.exe` mtime 10:30:27（36,076,032 字节）、`build/tests/lite-harness-tests.exe` mtime 10:27:11 均已更新到本轮（非旧产物，判据见 AGENTS.md「后台构建的终局结果可能不投递」条）。
 - **文档口径:** `AGENTS.md`「覆盖现状」五十→**五十一个套件**、三口径 50/50/50→51/51/51；因棘轮余量仅 73 字符，本批未追加而是**把第十三、九节已有的 weboffload/webrules 逐条明细从正文去重搬回台账**，改后体量 **122865** 字符 < 棘轮 `kAgentsSizeRatchet=123000`（余 135，较上轮 122927 净减 62），`tst_agentsize` 改后重跑仍 `15/0`。CI `LITE_TEST_MIN_PASS` **3158→3199**（当轮带夹具实跑 3555×0.9，同批写注释）。
 - **本批未发布:** 未 bump `project VERSION`（保持 18.6）、未打 tag、未 cpack。真机冒烟（起 GUI 敲 `/help` 看中英两形态气泡）未做，属已知边界，由 46 条断言 + `lconvert` 取证覆盖。
+
+
+## 十五、斜杠命令 /version 批（本机实测，2026-12-02，非发布物）
+
+- **动机:** 用户要求「提供 /version 命令获取当前软件版本」。承接第十四节的命令单源与本地回显通道，本批是该机制的第二个消费者。
+- **改动面:** ① `SlashCommands.h` 新增 `version()` 命令名、`renderVersion(const QString &appVersion)` 渲染函数，并在 `renderHelp()` 清单里追加一行（清单行数 6→7）；② `AgentLoop.cpp` 在 `/help` 分支之后、`m_goal.parseInput` 之前加 `/version` 早退分支，版本串取 `QCoreApplication::applicationVersion()`；③ 新增 `#include <QCoreApplication>`；④ i18n 两支 `.ts` 成对刷 + 补译文；⑤ `tests/tst_slashcommands.cpp` 扩 13 条断言（46→59）。
+- **关键架构判据（本批最要紧的一条）:** `renderVersion` **收宿主传入的版本串参数，不在纯头里直接取 `LITE_VERSION` 宏**。实测根因：该宏只注入主目标（`CMakeLists.txt:106` `target_compile_definitions(${TGT} PRIVATE LITE_VERSION=...)`），而 `lite-harness-tests` 只拿到 `LITE_NO_FLU_LOG`（L190）与 `LITE_REPO_ROOT`（L196）——纯头一旦引用该宏，测试目标直接编译不过。传参形态两头都赢：宿主仍走版本号单源（CMake `project VERSION` → `LITE_VERSION` → `App.cpp:103 setApplicationVersion` → 本函数，零硬编码，与设置页 `SettingsPage.cpp:750`、侧栏页脚 `SessionSidebar.cpp:468` 同一个运行时值），渲染逻辑又能在 ctest 里用构造串逐条断言。该红线已钉进断言（剥注释后判 `!headerCode.contains("LITE_VERSION")`），防后来者「顺手改成取宏」。
+- **空版本兜底:** `applicationVersion()` 未设时返回空串，直接渲染会得到 `lite-harness `（带尾空格的空值）——而 `/version` 正是用户唯一想看版本的入口，静默空值比报错更糟。故空串回退 `translate("未知")`，并钉两条断言（不以空格结尾、与真值形态不等）。
+- **i18n 实测与一条 lupdate 启发式复现:** `scripts/update-i18n.ps1` 成对刷 → 两支 `.ts` 各 **398→401** message（3 new）。复现了 AGENTS.md 登记的坑：`lite-harness %1` 被 same-text 启发式**自动填了译文却仍标 `type="unfinished"`**；对齐既有先例（`SessionSidebar` 同名串在 `.ts` 内是 `<translation>lite-harness %1</translation>` 无 unfinished，即「品牌专名保留 tr 包裹、译文=源文恒等登记」口径）手工去掉该标记。补译：`显示当前版本`→`Show the current version`、`未知`→`unknown`、`lite-harness %1` 保持源文。终态两支各 `message=401 unfinished=0`。
+- **译文是否真进包的取证（沿用第十四节纠正后的方法）:** 用 `lconvert build/lite-harness_en_US.qm -o out.xml` 转回 XML 核对，实测 SlashCommands context 内 **10 条译文全部 `type=[]`（无 unfinished）**，含本批新增三条。再次印证「`UTF8.GetString` 搜 qm 字节」会因压缩存储造假阴性，不可用作判据。`lite-harness_en_US.qm` mtime 10:51:24、52,829 字节，晚于 `.ts` 改动时刻。
+- **门禁联动（本批与第十四节的差异）:** 本批**不新增套件**，只扩既有 `tst_slashcommands` 的断言数，故三口径仍 **51/51/51**（`runSuite` 调用行 51、`kSuiteFloors` 表项 51、`tests/tst_*.cpp` 文件 51），无需动套件计数；但 `kSuiteFloors` 的 `slashcommands` 下界 **46→59**、`floor_sum` **2539→2552**、CI `LITE_TEST_MIN_PASS` **3199→3211**（当轮实跑 3568×0.9）三处必须同步。
+- **当轮实测（勿沿用历史值）:** 测试目标编译 `BUILD_EXIT=0`；直跑 exe `EXE_EXIT=0`、`pass=3568 fail=0 skip=1`（上一登记 3555，本批 +13 自洽），逐套件 `slashcommands 59/0`、`agentsize 15/0`。主程序全量构建（未加 `--target`）`MAIN_EXIT=0`，`error C`/`LNK`/`fatal` 与 `warning C` 计数 **0**。
+- **文档口径:** `AGENTS.md`「覆盖现状」里 `tst_slashcommands` 条数 46→59 并补两条判据短语（版本串由宿主传入不碰宏 / 空版本兜底）；改后体量 **122887** 字符 < 棘轮 `kAgentsSizeRatchet=123000`（余 113），改后重跑 `tst_agentsize` 仍 `15/0`。
+- **本批未发布:** 未 bump `project VERSION`、未打 tag、未 cpack。真机冒烟（起 GUI 分别在中英文下敲 `/version` 看气泡）未做，属已知边界，由 59 条断言 + `lconvert` 取证覆盖。
