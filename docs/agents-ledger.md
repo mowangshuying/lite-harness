@@ -1275,3 +1275,76 @@ Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记�
 - 按文件（带夹具口径删 79 条）：layoutconst 19（14 条 positive + 2 条与 uiux 重复的 hit target + 1 条 static_assert 重复 + 2 条偶数自证，23→4）、navkeys 8（5 条非空 + 3 条 QString 前缀自证，14→6）、agentconst 4（常量正数，21→18）、uiux 4（testNumericDomain 与 agentconst 重复，16→7）、agentssplit 4（与 agentconst 重复的常量契约，70→66）、scrollsettle 6（本地常量真值/自算，41→35）、lineending 5（testUtf8GuardPremises 整函数测 Qt 往返，36→31）、updaterules 3（2 条自比 + 1 条 check(true)，198→195）、compacttokens 3（同表达式自比，57→54）、bashrunner 3（逐字断言已覆盖的前缀推论，39→36）、imageattach 2、messagecontent 2、litepaths 2、workflowmanager 4、agentteams 2、其余 1 条/文件（agentrecovery/sessionkeys/toolschema/weboffload/configmerge/sessionstore/taskstore_lease/cronmanager/webrules）。
 - 门禁同步：`kSuiteFloors` 19 项按新实跑下调（layoutconst 23→4、navkeys 14→6、uiux 11→7、agentssplit 70→66 等），CI `LITE_TEST_MIN_PASS` 3257→3268（3631×0.9≈3267.9）；`LITE_TEST_MAX_SKIP=1` 不变。
 - 未删的边界：映射/解析/算术/状态机判据一律保留；`tst_toolnames`/`tst_slashcommands`/`tst_contexttrim` 等「钉字面量防漂移」的断言保留——它们虽读常量，但漂移后果是静默失配，不是自证。
+## s18.7.1 tag 移动、包重出与发布后端到端复核
+
+### tag 为什么移动
+
+- `s18.7.1` 原指向 `745a2d9`，该提交 run#159 红在 step 6 `Unit tests (ctest)`
+  （`SUITE agentsize pass=14 fail=1`、全量 `pass=3709 fail=1 skip=1`），step 7/8/9 skipped，
+  GitHub 从未创建 Release（API 404）——不是上传时序未到，是真红。旧 tag 无 Release 无资产，
+  故删重打不留孤儿。
+- 根因与版本 bump 无关：`50b3cd5` 把 AGENTS.md 从 CRLF 工作区改写成 LF 工作区，并按 LF 数
+  27,966 重设棘轮 28,000（余 34）；CI 的 Windows runner 全局 `core.autocrlf=true` 且本仓无
+  `.gitattributes`，检出转 CRLF → 27,966 + 158 = 28,124，超限 124。反证：`ce6c585` 的 blob 是
+  CR=0/LF=581、LF 形态 122,371，122,371 + 581 = 122,952 与当时登记值逐字相同（余量仅 48 却绿），
+  证明历次登记本就是 CRLF 口径。
+- 修复 `918da57`：棘轮先 `remove(QLatin1Char('\r'))` 再比（内容码元口径）；① 锚点在窗那条
+  **刻意不归一**——它测的是注入侧 `text.left(16000)` 实际读到的检出文本。未加 `.gitattributes`：
+  那是根治但会改变全仓 checkout 行为（含刻意 CRLF 的 CMakeLists/README/doc.md 与读源码文本的
+  `tst_slashcommands` 判据），属独立决定。
+- 新落点 `77b3515`（run#161 main completed/success）。附注对象 `35b868465bd0e25da289be0fc3baca8f97119a0f`，
+  `git rev-parse 's18.7.1^{commit}'` = `77b35154b6a2…` 逐字相等。
+
+### 包为什么重出
+
+初版包 09:45 封的是 09:43 的 exe（sha256 `09FE04D3…5F5D91`）。`3988fbb`（FluentUI 子模块 →
+`58902dd1`，QSS 随 `ControlsQss.qrc` 打进主程序资源）在 10:01 重链了 exe，落在 bump 与修复之间。
+旧包改名 `BACKUP-lite-harness-s18.7.1-win64-20261203-0945.zip`（57,238,382 字节）保留证据。
+
+本机新包（10:22）：57,238,389 字节 / 75 条目（10 目录 + 65 文件），包内 `bin/lite-harness.exe`
+36,134,400 字节、sha256 `4EA4F311C80C3DF0C57DBA5290457A5EE057E5E1B038B6EBF5B8B8C7E04B5EF1`，
+与 `build/bin/` 逐字一致；zip 自身 sha256 `A74526768E2D889C788606084F5158125568391FB33482A694178F479B0242DC`。
+版本串取证（UTF-16LE）：`s18.7.1` 命中 1、`s18.7` 命中 1（全为 `.1` 前缀 → bare=0）、
+`s18.6/s18.5/s18.3/s18.2/s18.1/s17.13` 全 0、UTF-8 侧 0。
+本机冒烟（解包后 PATH 剥掉 Qt）：`TITLE=[lite-harness]`、`QTextEdit` 输入 `/version` →
+UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、首启自建
+`config/config.json` 与 `log/`（日志 1 个文件）。
+
+### 发布后端到端复核（2026-12-03 11:20 实测，逐条实跑不引历史值）
+
+- **run#162**（`head_branch=s18.7.1`, `head_sha=77b3515`, id=47023293286）：`completed/success`，
+  `started=02:53:14Z updated=03:15:49Z`。九步逐步 success：1 Set up job → 2 Check out →
+  3 Init FluentUI submodule → 4 Install Qt → 5 Msvc configure & build → **6 Unit tests (ctest)** →
+  **7 Package (CPack ZIP)** → **8 Read tag annotation as release notes** → **9 New Release**。
+  step 6 转绿即 `918da57` 的行尾修复在 CI 侧成立——这是本地 LF 工作区永远测不出的那一维。
+- **Release 断言全过**：`tag_name=s18.7.1`、`draft=False`、`prerelease=False`、
+  `name=[lite-harness s18.7.1]`、`published_at=2026-12-03T03:15:42Z`、
+  `html_url=https://github.com/mowangshuying/lite-harness/releases/tag/s18.7.1`。
+- **简介单源成立**：Release `body` 与 tag 附注 TrimEnd 后均 **899 字符**、`-ceq` 逐字相等，
+  两侧均含 `### 产物` 与 `### 相对 s18.7 的变更`，均无行首 H1 → `--cleanup=verbatim` 在 CI 侧
+  同样没被剥（第三次独立复现）。
+- **资产**：1 个，`lite-harness-s18.7.1-win64.zip`，`size=56,101,470`、
+  `digest=sha256:807aa3520054f82639a0c5d1316fbde91a29a1ef6dbe1898f79a3f6a5f45c812`、`state=uploaded`。
+- ⚠ **CI 包与本机包是两个不同二进制**（本轮新证，勿再当同一产物引用）：
+  条目 69（10 目录 + 59 文件）vs 本机 75（10 + 65）；集合差经逐项闭合——**仅本机有 6 个**
+  （`bin/dxil.dll` + `plugins/imageformats/{qicns,qtga,qtiff,qwbmp,qwebp}.dll`）、
+  **仅 CI 有 0 个**（CI 是本机严格子集）。包内 `bin/lite-harness.exe` 解压尺寸同为 36,134,400，
+  但 **CRC-32 不同：CI 1624266186 vs 本机 512099078** → 跨机器重建，PE 链接时间戳与 Qt 路径
+  参与落盘，**同一提交不产出同一字节**。
+  推论口径：**用户下载到的是 CI 包，本机冒烟取证不能直接外推到它**。CI 包的正确性凭据是
+  「同一提交 `77b3515` + step 5 构建 success + step 6 ctest 全绿 + step 7 CPack success」，
+  版本串由 CMake 单源注入故必然为 `s18.7.1`——此为**推断链，非 CI 包内实测**（取 CI 包内 exe
+  需下满 56MB，实测约 55KB/s 撞工具硬顶，既有口径即按 API digest 取权威值）。
+- **取数方法**（两处坑复现，均为脚本侧非程序缺陷）：后缀式 `curl -r -262144` 被 CDN 只回
+  **470 字节**（假成功，`CURL_EXIT=0` 看不出问题）；改显式 `from-to` `-r 55839326-56101469`
+  才取到完整 262,144 字节，再解析 EOCD（`CD偏移=56093256 / CD大小=8192 / 条目=69`）+ 中央目录。
+  比对两侧条目名须走 `ZipArchive` 读本机包 + 手工解析 CI 尾部，**别用 `[IO.File]::OpenRead(条目名)`**
+  ——那会拿 zip 内路径当文件系统路径，必抛 `DirectoryNotFound`。
+
+### 遗留
+
+- 本机 `HEAD=f3157d3`（「移除恒真/自明/重复的无意义单元测试断言」批，含 `LITE_TEST_MIN_PASS`
+  3257→3268 与 `kSuiteFloors` 19 项下调）**尚未推送**：`git ls-remote origin refs/heads/main` =
+  `77b3515`、`git branch -r --contains f3157d3` 为空。本台账登记提交落在其之上，**未 push**——
+  推 main 会连带发布他人未经 CI 验证的提交，交用户决定。
+- tag 落点 `77b3515` 不受影响：它已在远端且 run#161/#162 双绿。
