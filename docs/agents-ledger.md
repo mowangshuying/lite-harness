@@ -1194,3 +1194,34 @@ Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记�
 - 本批未发布（未 bump `project VERSION`、未打 tag）。
 - 冒烟待办：`docs/doc.md` 第三部分 §十三（8 条 P0/P1/P2）；端到端「模型真的按索引读到模块」
   需真机会话取证，IO 侧（`AgentLoopInstructions.cpp`）按纪律不进 ctest。
+- 本地包实测（未发布，包名沿用旧串）：`build/lite-harness-s18.7-win64.zip` 57,238,065 字节 / 75 条目，
+  顶层 `lite-harness-s18.7-win64/`（`bin/` + `plugins/` 8 子目录 + `translations/`）；
+  `bin/lite-harness.exe` 36,134,400 字节（与 `build/bin/lite-harness.exe` 时间戳一致）；
+  exe 内 UTF-16 `s18.7` 命中 1 次、旧版本串（s18.6/s18.5/s18.3/s18.2/s18.1）零残留。
+  全目标构建 exit=0、`ctest` 1/1 Passed（5.98s）。未 bump、未打 tag。
+
+## s18.7.1 发布（项目指令分层拆分批）
+
+- 形态：三段形（修订位），`s17.13.1` 之后第二个三段发布版。发前判据核对（AGENTS「发布」节）：
+  `UpdateRules::parseVersion` 接受 1–3 段、三段时必须传 micro 指针；全仓 6 处调用点
+  （`compareVersions` 2 + `parseMarker` 2 + `shouldCleanResidue` 2）均传三段指针，
+  `tst_updaterules` 已有 `s17.13.1` 三段形断言（解析 / 逐段比 / residue 三段等值）→ 判据无需放宽。
+- 折叠批次：s18.9 项目指令拆分批（AGENTS.md → 会话 `.agents/` 索引 + 模块按需加载）。
+- 版本串同步：`git grep -n "18\.7"` 34 行命中，逐处分类后同步 17 行「当前版本示例」
+  （CMakeLists 4 / README 3 / doc.md 4 / App.cpp 1 / SettingsPage 1 / 测试夹具示例串 4），
+  保留 17 行「哪一批引入」的历史批次标注（CMakeLists 7 / CI 注释 3 / doc.md 1 / tests/main.cpp 6）。
+  历史标注改成 18.7.1 等于伪造「该能力是 18.7.1 引入的」。
+- 实测：全量 Release 构建（未加 `--target`）EXIT=0；`ctest --test-dir build -C Release`
+  1/1 Test #1 `lite-harness-tests` Passed（6.23s）、100% tests passed；直跑测试 exe
+  无夹具 `pass=2694 fail=0 skip=35`、带夹具 `pass=3710 fail=0 skip=1`（本批零新增断言，
+  与上一登记逐字相同）；套件 52 个。
+- 产物：`build/lite-harness-s18.7.1-win64.zip` 57,238,382 字节 / 75 条目（10 目录 + 65 文件），
+  顶层 `lite-harness-s18.7.1-win64/`（`bin/` + `plugins/` + `translations/`，loose=0）；
+  包内 `bin/lite-harness.exe` 36,134,400 字节、sha256
+  `09FE04D32422646EDC0EF34F4858F2330D1F665E33B649D02094DACAF55F5D91`，与 `build/bin/` 同一文件。
+- 版本串取证（按字节形态，UTF-16LE 判据）：`s18.7.1` 命中 1；`s18.7` 命中 1 且全为 `.1` 前缀
+  → bare=0；`s18.6/s18.5/s18.3/s18.2/s18.1/s17.13` 全 0；UTF-8 侧 0
+  （`QStringLiteral` 只存 UTF-16，只搜 ASCII 会假报「没写进去」）。
+- 自包含冒烟（解包后 PATH 剥掉 Qt 再起 exe）：ALIVE=True / TITLE=[lite-harness] / RESPONDING=True /
+  UIA 顶层 3 个 Group；`/version` 回显 `s18.7.1` 且无旧串；`WindowPattern.Close()` → EXITCODE=0；
+  首启自建 `config/config.json` 与 `log/`。宿主实例全程未动（按 PID 操作，未按名 Stop-Process）。
