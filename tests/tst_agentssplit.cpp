@@ -244,15 +244,5 @@ int tst_agentssplit()
     check(!crlfResult.preamble.contains(QLatin1Char('\r')),
           "crlf: preamble is normalised to LF");
 
-    // ---- ⑪ 常量契约：索引预算必须小于模块预算，目录名是隐藏目录 ----
-    check(AgentConst::kAgentsIndexCharBudget > 0,
-          "agentconst: index budget is positive");
-    check(AgentConst::kAgentsIndexCharBudget < AgentConst::kAgentsModuleCharBudget,
-          "agentconst: index budget stays below the per-module budget");
-    check(AgentConst::kAgentsDirName == QStringLiteral(".agents"),
-          "agentconst: the split directory name is .agents");
-    check(AgentConst::kAgentsModuleCharBudget == AgentConst::kProjectInstructionsCharBudget,
-          "agentconst: per-module cap matches the full-injection cap (same truncation discipline)");
-
     return TestHarness::failCount() - failBefore;
 }

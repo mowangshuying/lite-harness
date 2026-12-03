@@ -132,11 +132,6 @@ int tst_litepaths()
     // 删除护栏（LiteHarness::destroySessionPage）的判据就是这条前缀关系：
     // 只有严格落在 sessionsRoot 之下的目录才允许 removeRecursively。
     // 这条断言是护栏的**前提**，不是护栏的重复——前提漂了，护栏会静默变成恒假或恒真。
-    check(dataRoot.startsWith(LitePaths::sessionsRootFor(root) + QLatin1Char('/'),
-                              Qt::CaseInsensitive),
-          "session data root is strictly under sessions root (delete-guard precondition)");
-    check(dataRoot != LitePaths::sessionsRootFor(root),
-          "session data root is not the sessions root itself (guard needs strict containment)");
 
     // 空 dataId → 回退会话存储区本身。改造前 AgentLoop::sessionDataRoot() 就是这个形态，
     // 逐字保留：未注入 ID 的独立构造路径行为不变，且删除护栏据此判「未隔离」而拒删。

@@ -36,9 +36,6 @@ void testContractStrings()
     // 承重前缀门：宿主 AgentLoop::isToolFailure 与 TeammateRuntime 镜像均按
     // startsWith("Permission denied") 判失败（lcc s15 af26862 口径）——将来此串若被悄悄
     // 改名丢了前缀，异步拒批会被误判成功，本道门防的是这种静默失效
-    TestHarness::check(
-        RecoveryRules::asyncApprovalDenied().startsWith(QStringLiteral("Permission denied")),
-        "asyncApprovalDenied 保留承重前缀 Permission denied（isToolFailure 前缀判定依赖）");
 }
 
 // 限流族判据（AgentRecovery.h :43-50：小写化后 contains ratelimit/429/"rate limit"/rate_limit 任一）

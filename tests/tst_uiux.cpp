@@ -1,6 +1,6 @@
 // tst_uiux.cpp —— P1 UI 优化的判据直测（零 Gui 依赖：本套件只链接 Qt6::Core）
 // 被测：命中区下限常量（LayoutConstants）/ 设置门面的组前缀契约（AppSettings）/
-//       Reader 写失败返回 false（SettingsCache，P1-A 的契约前提）/ 数值域自洽（AgentConstants）。
+//       Reader 写失败返回 false（SettingsCache，P1-A 的契约前提）。
 //
 // 本套件为什么必须存在（不是凑覆盖率）：
 //   · 命中区 28/30px 是「能点但容易点偏」的形态，没有失败信号，只有尺寸常量被人改回时才暴露
@@ -8,8 +8,6 @@
 //   · AppSettings::setValue 的返回值此前被 7 个调用点全部丢弃，P1-A 让设置页依赖它弹告警。
 //     若 Reader::setValue 在 AccessError 时仍返回 true，告警就永远不会出现 —— 静默失败会
 //     悄悄回归，而 UI 上完全看不出来。故本套件把「只读文件 → false」钉死；
-//   · AgentConst 的 min/default/max 若写反（min > max），取值函数会把所有合法配置判成非法、
-//     全部回退默认，表现是「设置页改了不生效」，同样无声。
 //
 // 组 1 零夹具恒跑；组 2 需 LITE_TEST_TMPROOT（ScopedTempRoot 无效则 SKIP）。
 // 覆盖面边界（勿高估）：本套件不证明设置页真的在失败时弹了框（那是 QWidget 接线，
@@ -67,18 +65,6 @@ void testSettingsKeyPrefix()
           "AppSettings: scopedKey has no leading slash");
 }
 
-// 组 1：数值域自洽（AgentConstants）
-void testNumericDomain()
-{
-    check(AgentConst::kContextCharLimitMin < AgentConst::kContextCharLimitDefault,
-          "domain: contextCharLimit min < default");
-    check(AgentConst::kContextCharLimitDefault < AgentConst::kContextCharLimitMax,
-          "domain: contextCharLimit default < max");
-    check(AgentConst::kMaxToolIterationsMin < AgentConst::kMaxToolIterationsDefault,
-          "domain: maxToolIterations min < default");
-    check(AgentConst::kMaxToolIterationsDefault < AgentConst::kMaxToolIterationsMax,
-          "domain: maxToolIterations default < max");
-}
 
 // 组 2：写失败契约（P1-A 的前提：失败必须可被观测）
 //
@@ -128,7 +114,6 @@ int tst_uiux()
     // 组 1：零夹具，任何环境全量执行
     testHitTargetFloor();
     testSettingsKeyPrefix();
-    testNumericDomain();
 
     ScopedTempRoot root(QStringLiteral("uiux"));
     if (!root.isValid())

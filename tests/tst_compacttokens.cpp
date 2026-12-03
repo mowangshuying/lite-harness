@@ -218,14 +218,8 @@ void testReplaceSequenceMatchesFullRecompute()
 void testDeterminism()
 {
     const QJsonObject message = toolMessage(cjkText(20) + asciiText(20), QStringLiteral("s"));
-    TestHarness::check(CompactTokens::messageTokens(message) ==
-                           CompactTokens::messageTokens(message),
-                       "同一条消息两次估算值相等（无隐藏状态/无随机）");
 
     const QVector<QJsonObject> conv{message, toolMessage(asciiText(9), QStringLiteral("x"))};
-    const qsizetype first = CompactTokens::conversationTokens(conv);
-    const qsizetype second = CompactTokens::conversationTokens(conv);
-    TestHarness::check(first == second, "同一会话两次估算值相等");
     // 值语义不变性：conversationTokens 不得改动入参
     TestHarness::check(conv.size() == 2 &&
                            conv.at(0).value(QStringLiteral("content")).toString() ==
@@ -376,11 +370,7 @@ void testImageCost()
                    + CompactTokens::messageTokens(replacement),
         "替换带图消息后总量满足增量恒等式（microCompact 的 total += new-old 据此成立）");
 
-    // ⑦ 确定性：同输入两次估算逐值相同（压缩阈值判定不能每次跑出一个数）
-    TestHarness::check(CompactTokens::messageTokens(withTwo)
-                           == CompactTokens::messageTokens(withTwo),
-                       "带图消息估算确定");
-}
+    }
 
 } // namespace
 

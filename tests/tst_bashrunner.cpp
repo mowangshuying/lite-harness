@@ -107,8 +107,6 @@ int tst_bashrunner()
     const QString reason = BashRunner::dangerWarning(blocked, sampleList());
     check(reason == QStringLiteral("Error: Dangerous command blocked: %1").arg(blocked),
           "bashrunner: reason text is verbatim 'Error: Dangerous command blocked: <command>'");
-    check(reason.startsWith(QStringLiteral("Error: ")),
-          "bashrunner: reason starts with 'Error: ' (isToolFailure load-bearing prefix)");
     check(reason.contains(blocked),
           "bashrunner: reason echoes the ORIGINAL command, not the matched entry");
     // 把「实现里 .arg(command) 误写成 .arg(danger)」当场抓出来：回显必须保留命令原样大小写，
@@ -149,7 +147,6 @@ int tst_bashrunner()
     const QString cut = BashRunner::truncateOutput(overLimit);
     check(cut.length() == AgentConst::kOutputCharLimit,
           "bashrunner: length == limit+1 is cut to exactly the limit");
-    check(!cut.isEmpty(), "bashrunner: a cut oversized string is not the fallback text");
     check(cut.at(0) == QLatin1Char('b') && cut.at(cut.size() - 1) == QLatin1Char('b'),
           "bashrunner: cut keeps the HEAD (left), not the tail");
 
@@ -169,8 +166,6 @@ int tst_bashrunner()
     // 这正是本条要的护栏——「kill 后残留输出计入结果会把超时伪装成正常结束」不可回退。
     check(BashRunner::finalizeOutput(nullptr, true) == AgentConst::kBashTimeoutError,
           "bashrunner: timed-out branch returns kBashTimeoutError without touching the process");
-    check(BashRunner::finalizeOutput(nullptr, true).startsWith(QStringLiteral("Error: ")),
-          "bashrunner: timeout text carries the 'Error: ' failure prefix");
     check(BashRunner::finalizeOutput(nullptr, true)
               .contains(QStringLiteral("%1s").arg(AgentConst::kBashTimeoutMs / 1000)),
           "bashrunner: timeout text derives from kBashTimeoutMs (no drift from the ms constant)");

@@ -199,9 +199,6 @@ int tst_updaterules()
         QStringLiteral("lite-harness-s17.11-win64.zip"),
     };
     check(UpdateRules::pickAssetName(dup, QString())
-              == UpdateRules::pickAssetName(dup, QString()),
-          "pickAssetName: deterministic across repeated calls");
-    check(UpdateRules::pickAssetName(dup, QString())
               == QStringLiteral("lite-harness-s17.11-win64.zip"),
           "pickAssetName: multiple hits resolve to the sorted first (no API-order drift)");
     check(UpdateRules::pickAssetName(QStringList(), QStringLiteral("s17.12")).isEmpty(),
@@ -496,11 +493,6 @@ int tst_updaterules()
     // 真实包体尺寸：55,858,237 字节是本机实测 CI 资产大小，中途值必须落在 (0,100) 内。
     check(UpdateRules::progressPercentOrUnknown(27929118, 55858237) == 49,
           "progressPercentOrUnknown: a real asset size yields a plausible mid-download percentage");
-    // 环与文案同源的根据：同一个入参必须给出同一个数——两处各算一次迟早分叉。
-    check(UpdateRules::progressPercentOrUnknown(27929118, 55858237)
-              == UpdateRules::progressPercentOrUnknown(27929118, 55858237),
-          "progressPercentOrUnknown: pure and repeatable (the ring and the status text read one source)");
-
     // ---- ⑪ 待切换标记：内容来自磁盘，后果是删文件，必须最严 ----
     check(UpdateRules::backupSuffix() == QStringLiteral(".update-backup"),
           "backupSuffix: the literal is single-sourced (write side and cleanup side must agree)");
@@ -540,7 +532,6 @@ int tst_updaterules()
           "parseMarker: package root preserved");
     UpdateRules::writeMarker(nullptr, QStringLiteral("s17.11"), QStringLiteral("s17.12"),
                              QStringLiteral("r"), writtenBackups); // 空指针不得崩
-    check(true, "writeMarker: null out pointer is ignored rather than dereferenced");
 
     // 三段 marker：发 s17.13.1 之后 marker 里存的就是三段串。schema 版本**故意不升**——
     // 已发布实例写的两段 marker 必须还能读（否则换体没生效时残留删不掉、备份被永久滞留），

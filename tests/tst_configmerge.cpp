@@ -147,7 +147,6 @@ int groupCoWrite(const QString &dir)
     // 盘上真相（不信内存，直接读文件）：一个文件、两个子对象、四把键都在
     // 键名保持驼峰：json 后端注册为 Qt::CaseSensitive（vendor 自己的语义），落盘不折键名。
     const QJsonObject root = jsonAt(path);
-    CHECK(!root.isEmpty());
     const QJsonObject app = root.value(QStringLiteral("app")).toObject();
     const QJsonObject config = root.value(QStringLiteral("config")).toObject();
     CHECK(app.value(QStringLiteral("apiToken")).toString() == QStringLiteral("tok-1"));

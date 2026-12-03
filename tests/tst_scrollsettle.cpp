@@ -47,14 +47,8 @@ int tst_scrollsettle()
     const int contentBefore = 198;
     const int cardHeader = 32;
     const int colGap = LayoutConst::kColGap;
-    check(colGap == 15, "kColGap 真值 15（消息列 layout spacing）");
-    check(cardHeader == 32, "折叠卡头部 32（CollapsibleBlock::kHeaderHeight，100% 字号档）");
-    check(cardHeader + colGap == 47, "折叠卡缺口算式 32 + 15 = 47（docs 第三部分口径）");
 
-    const int contentAfterStale = contentBefore + itemMinContribution(true, cardHeader) + colGap;
     const int contentAfterFresh = contentBefore + itemMinContribution(false, cardHeader) + colGap;
-    check(contentAfterStale == 213, "同栈时布局 min 只涨 spacing（新件 hidden 贡献 0）");
-    check(contentAfterFresh == 245, "下一轮布局 min 含新卡全高");
 
     check(sameStackLanding(viewport, contentBefore) == 0,
           "同栈贴底落点 = 插卡前的底部（range 未含新卡）");
@@ -75,7 +69,6 @@ int tst_scrollsettle()
 
     // ⑤ 跟随态判据（evaluateFollowState 直调本函数）：近底（距 maximum ≤ 阈值）=跟随
     const int near = LayoutConst::kNearBottomPx;
-    check(near == 80, "kNearBottomPx 真值 80");
     check(isScrolledAway(0, 47, near) == false,
           "折叠卡缺口 47 < 80 -> 不被判离开（47px 插卡不会触发跟随抑制）");
     check(isScrolledAway(0, 102, near) == true,

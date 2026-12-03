@@ -325,8 +325,6 @@ static void testClaimSixGates()
     const QString successText = claimKernel(store, first, QStringLiteral("alice"), &ok, &error);
     TestHarness::check(ok && successText == QStringLiteral("Claimed %1 (first-job)").arg(first),
                        "claim 成功: 'Claimed id (subject)' 承重契约文本");
-    TestHarness::check(successText.startsWith(QStringLiteral("Claimed ")),
-                       "claim 成功: 承重前缀 'Claimed '");
     const std::optional<TaskStore::Lease> lease = store.leaseFor(QStringLiteral("alice"));
     TestHarness::check(lease.has_value() && lease->taskId == first
                            && lease->cwd == root,

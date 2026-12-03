@@ -117,8 +117,6 @@ void testAlreadyOffloadedShapeIsIdempotent()
     // 开标签逐字符钉死：它是管线侧 extractPersistedCandidate 的识别式，改字形即两侧失配。
     check(WebOffload::persistedOpenTag() == QStringLiteral("<persisted-output>\n"),
           "weboffload: open tag keeps its exact literal shape (newline included)");
-    check(shaped.startsWith(WebOffload::persistedOpenTag()),
-          "weboffload: assembled shape really begins with the single-source open tag");
 }
 
 void testKeepOriginalOnFailure()

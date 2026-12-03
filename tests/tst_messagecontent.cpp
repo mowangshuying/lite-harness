@@ -183,9 +183,6 @@ void testDisplayFlatten()
     TestHarness::check(MessageContent::displayTextOf(parts)
                            == QStringLiteral("看这两张图"),
                        "带图消息的 UI 文本里没有 [image] 字样");
-    TestHarness::check(!MessageContent::displayTextOf(parts).contains(
-                           QStringLiteral("[image]")),
-                       "标记串绝不外泄到呈现口（它是禁翻区协议串）");
     TestHarness::check(MessageContent::textOf(parts).contains(QStringLiteral("[image]")),
                        "而喂模型的那一式必须带标记——两式的分工是刻意的，不是漏改");
 
@@ -352,7 +349,6 @@ void testExpansion()
         MessageContent::expandForWire(QJsonValue(foreign), reader);
     TestHarness::check(serialize(foreignExpanded) == serialize(QJsonValue(foreign)),
                        "外部 https 与内联 data url 原样透传（不二次编码、不替换）");
-    TestHarness::check(reads >= 0, "透传路径不依赖读盘结果");
 
     // 形态破坏路：scheme 对但名被手改
     QJsonArray tampered;

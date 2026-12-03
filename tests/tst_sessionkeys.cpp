@@ -38,8 +38,6 @@ void testSeqKeyShape()
 {
     const QString k1 = SessionKeys::keyForSeq(1);
     TestHarness::check(k1 == QStringLiteral("Session_1"), "seqkey: 第 1 号键逐字为 Session_1");
-    TestHarness::check(k1.startsWith(QLatin1String(NavKey::SessionPrefix)),
-                       "seqkey: 键保持 NavKey::SessionPrefix 前缀");
     TestHarness::check(SessionKeys::keyForSeq(42) == QStringLiteral("Session_42"),
                        "seqkey: 42 号键逐字为 Session_42");
     TestHarness::check(SessionKeys::keyForSeq(1000000) == QStringLiteral("Session_1000000"),

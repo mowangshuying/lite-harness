@@ -69,8 +69,6 @@ void testFieldMatches()
 void testCronMatches()
 {
     const QDateTime thuNoon(QDate(2026, 1, 1), QTime(12, 0)); // 2026-01-01 = 周四（Qt dow=4，cron 4）
-    TestHarness::check(QDate(2026, 1, 1).dayOfWeek() == 4,
-                       "夹具日期自证：2026-01-01 是周四（本套件其余断言依赖此事实）");
     TestHarness::check(CronSchedulerManager::cronMatches(QStringLiteral("0 0 12 1 * 4 *"), thuNoon),
                        "双限定且双命中 → 真");
     // 同表达式对 2026-01-08（周四、非 1 号）：日不中但周中 → Vixie OR 仍触发

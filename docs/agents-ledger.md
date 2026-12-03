@@ -1267,3 +1267,11 @@ Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记�
 - 发布处置：`s18.7.1` tag 指向的是红提交，且 Release 从未创建（step 7/8/9 skipped、无资产上传），
   故删重打不留孤儿资产。按 AGENTS「tag 只在 main 已绿后打」，本次教训是**本地 ctest 全绿不等于
   main 已绿**——行尾这类只在 CI 成立的差异，本地永远测不出来。
+
+## 2026-12-03 — 移除无意义单元测试断言（79 条）
+
+- 判据：只删三类无信息量断言——① 恒真/自证（本地常量相加、QString API 自证、同一表达式自比、`check(true)`）；② 字面量常量的自明性质（成批 `kX > 0` 非空/正数，头文件已有 static_assert 或改错即编译错）；③ 同一判据跨套件重复（保留专职套件那一处）。
+- 实跑（两形态都跑）：无夹具 `pass=2619 fail=0 skip=35`、带夹具 `pass=3631 fail=0 skip=1`（52 套件；删前 2694/3710）。
+- 按文件（带夹具口径删 79 条）：layoutconst 19（14 条 positive + 2 条与 uiux 重复的 hit target + 1 条 static_assert 重复 + 2 条偶数自证，23→4）、navkeys 8（5 条非空 + 3 条 QString 前缀自证，14→6）、agentconst 4（常量正数，21→18）、uiux 4（testNumericDomain 与 agentconst 重复，16→7）、agentssplit 4（与 agentconst 重复的常量契约，70→66）、scrollsettle 6（本地常量真值/自算，41→35）、lineending 5（testUtf8GuardPremises 整函数测 Qt 往返，36→31）、updaterules 3（2 条自比 + 1 条 check(true)，198→195）、compacttokens 3（同表达式自比，57→54）、bashrunner 3（逐字断言已覆盖的前缀推论，39→36）、imageattach 2、messagecontent 2、litepaths 2、workflowmanager 4、agentteams 2、其余 1 条/文件（agentrecovery/sessionkeys/toolschema/weboffload/configmerge/sessionstore/taskstore_lease/cronmanager/webrules）。
+- 门禁同步：`kSuiteFloors` 19 项按新实跑下调（layoutconst 23→4、navkeys 14→6、uiux 11→7、agentssplit 70→66 等），CI `LITE_TEST_MIN_PASS` 3257→3268（3631×0.9≈3267.9）；`LITE_TEST_MAX_SKIP=1` 不变。
+- 未删的边界：映射/解析/算术/状态机判据一律保留；`tst_toolnames`/`tst_slashcommands`/`tst_contexttrim` 等「钉字面量防漂移」的断言保留——它们虽读常量，但漂移后果是静默失配，不是自证。

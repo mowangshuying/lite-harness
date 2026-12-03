@@ -107,8 +107,6 @@ int groupKeyShape()
     int failed = 0;
     CHECK(SessionStore::sessionsKey() == QStringLiteral("sessions"));
     CHECK(SessionStore::scopedSessionsKey() == QStringLiteral("app/sessions"));
-    CHECK(SessionStore::scopedSessionsKey()
-          == AppSettings::keyGroup() + QLatin1Char('/') + SessionStore::sessionsKey());
     CHECK(!SessionStore::sessionsKey().contains(QLatin1Char('/')));
     return failed;
 }

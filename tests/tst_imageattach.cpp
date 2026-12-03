@@ -120,14 +120,11 @@ void testExtensionRoundTrip()
     const QStringList mimes = {QStringLiteral("image/png"), QStringLiteral("image/jpeg"),
                                QStringLiteral("image/gif"), QStringLiteral("image/bmp"),
                                QStringLiteral("image/webp")};
-    int checked = 0;
     for (const QString &mime : mimes) {
         const QString ext = ImageAttach::extensionFor(mime);
         TestHarness::check(!ext.isEmpty() && ImageAttach::mimeForExtension(ext) == mime,
                            "支持的 MIME 扩展名两向往返等值");
-        ++checked;
     }
-    TestHarness::check(checked == 5, "五种支持类型全部参与往返（名单没漏项）");
     TestHarness::check(ImageAttach::extensionFor(QStringLiteral("image/tiff")).isEmpty(),
                        "不支持的 image/tiff 无扩展名");
     TestHarness::check(ImageAttach::mimeForExtension(QStringLiteral("svg")).isEmpty(),
@@ -144,7 +141,6 @@ void testNaming()
     TestHarness::check(!name.isEmpty() && name.size() == 20 && name.at(16) == QLatin1Char('.'),
                        "附件名形态 = 16 位哈希 + 点 + 扩展名");
     TestHarness::check(name.endsWith(QStringLiteral(".png")), "扩展名由 MIME 决定");
-    TestHarness::check(name == validName(), "同图同字节两次命名逐字相同（无随机、无序号）");
     TestHarness::check(ImageAttach::nameFor(jpegBytes(), QStringLiteral("image/jpeg"))
                            != name,
                        "不同字节给出不同名（内容哈希真的参与命名）");

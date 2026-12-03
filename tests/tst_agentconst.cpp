@@ -1,10 +1,10 @@
 // tst_agentconst.cpp —— 智能体数值域与键名契约（src/AgentConstants.h，纯 QtCore）
-// 被测：min/default/max 区间自洽、键名非空唯一、关键常量取值为正。
+// 被测：min/default/max 区间自洽、键名非空唯一。
 //
 // 为什么必须测：数值域写反（min > max）时，取值函数会把**所有**合法配置判成非法、
 // 全部静默回退默认 —— 表现是「设置页改了不生效」，没有任何报错。头文件里已有
 // static_assert（P3-5）做编译期兜底，本套件是行为级复核：static_assert 只保证区间
-// 有序，不保证键名唯一、不保证常量本身是正数。
+// 有序，不保证键名唯一。
 //
 // 注意：本套件只断言 constexpr 常量，不调用 *_value() 取值函数 —— 后者经
 // AppSettings::value() 走 reader()，要求 QCoreApplication 实例且路径钉死在测试 exe
@@ -59,10 +59,6 @@ int tst_agentconst()
               && AgentConst::kMaxRetriesDefault <= AgentConst::kMaxRetriesMax,
           "agentconst: maxRetries min <= default <= max");
 
-    // ---- ② 关键常量为正（0 或负会让功能静默失效）----
-    check(AgentConst::kMaxTokens > 0, "agentconst: max tokens positive");
-    check(AgentConst::kMaxConsecutive529 > 0, "agentconst: consecutive 529 cap positive");
-    check(AgentConst::kMaxRecoveryRetries > 0, "agentconst: recovery retries positive");
     check(AgentConst::kContextCharLimitMin > 0, "agentconst: context char limit min positive");
 
     // ---- ③ 键名非空且唯一（重复键 = 后写覆盖先写，两个功能互相踩）----

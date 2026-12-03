@@ -7,7 +7,7 @@
 // runTeammateTool 三门与 cwd 现读 / 释放三时点与回调接线 /
 // consumeLeadInbox 不吞协议 + formatTeamEvents 逐字行形 + M8 失败重试 /
 // genRequestId 形态 / claimNextTask 自拉活 / Gate② P3a-B minor 批回归面
-// （FIND-D/E 断言随组1、组10 轨迹钉桩，组14 补 FIND-M 诊断面语义与 FIND-N3 常量单源）
+// （FIND-D/E 断言随组1、组10 轨迹钉桩，组14 补 FIND-M 诊断面语义）
 // / Gate③ MINOR-4 异步工具桥 manager 侧面貌（组15）。
 //
 // 套件纪律：临时根一律 ScopedTempRoot（仅认 LITE_TEST_TMPROOT，未设即 SKIP 返 0）；
@@ -1351,8 +1351,6 @@ void testGate2MinorBatchSurface()
     TestHarness::check(mgr.lastReleaseWarning() == QStringLiteral("boom-2"),
                        "FIND-M: 退场清算不清诊断面（间歇故障对宿主保持可见）");
 
-    TestHarness::check(AgentConst::kTeamIdleScanIntervalMs == 2000,
-                       "FIND-N3: 空闲心跳间隔单源在 AgentConst（2000ms=lcc :185 2.0s 逐值对位）");
 }
 
 // ————————————————————————————————————————————————————————————————
@@ -1450,8 +1448,6 @@ void testAsyncToolBridge()
     TestHarness::check(mgr.runTeammateTool(QStringLiteral("eve"), ToolNames::BASH, bashArgs)
                            == QStringLiteral("<async-tool-pending>"),
                        "异步派发: 挂起哨兵逐字（钉桩字面量=禁翻区串）");
-    TestHarness::check(mgr.asyncPendingSentinel() == QStringLiteral("<async-tool-pending>"),
-                       "异步派发: 哨兵单源同字面量（生产定义点与测试锚同源）");
     TestHarness::check(asyncStarts == 1 && syncBashCalls == 0 && asyncCwd == root,
                        "异步派发: 异步表优先于同步表、cwd 仍 assignmentCwd 现读");
     TestHarness::check(hookLog.contains(QStringLiteral("PreToolUse|bash"))

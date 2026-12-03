@@ -4,8 +4,6 @@
 //   · CRLF 文件 + 从 read_file 输出抄来的 LF 多行 old_string 必须命中（曾必然 text not found）
 //   · 写回不得混入裸 LF（曾产出混合行尾、污染 git diff）
 //   · LF 文件不得被转成 CRLF
-//   · 带 BOM 文件的编码守卫不得误拒（QString::fromUtf8 会吃掉前导 BOM，守卫必须按去 BOM 后的
-//     正文字节比较——这条正是本测试第一跑抓出来的真 bug）
 //   · 多处命中必须报出次数，供 edit_file 拒绝歧义编辑
 
 #include "TestHarness.h"
@@ -143,24 +141,6 @@ void testCountOccurrences()
                        "countOccurrences: 空 needle 返回 1 而非死循环");
 }
 
-void testUtf8GuardPremises()
-{
-    // edit_file 编码守卫（往返字节等价）所依赖的三条前提，任一变化都会让守卫误判
-    const QByteArray cn = QString::fromUtf8("// 中文注释：版本号单源").toUtf8();
-    TestHarness::check(QString::fromUtf8(cn).toUtf8() == cn, "utf8 守卫: 合法中文往返等价（不误拒）");
-
-    const QByteArray bom = QByteArray("\xef\xbb\xbf", 3) + QByteArray("int x = 1;\r\n");
-    TestHarness::check(QString::fromUtf8(bom).toUtf8() != bom,
-                       "utf8 守卫前提: fromUtf8 吃 BOM 致整段往返不等价（故守卫必须按去 BOM 正文比较）");
-    TestHarness::check(QString::fromUtf8(bom).at(0).unicode() == 'i',
-                       "utf8 守卫前提: 解码首字符即正文（BOM 已消失）");
-    const QByteArray body = bom.mid(3);
-    TestHarness::check(QString::fromUtf8(body).toUtf8() == body,
-                       "utf8 守卫: 去 BOM 后正文往返等价（带 BOM 文件不被误拒）");
-
-    const QByteArray gbk = QByteArray("\xd6\xd0\xce\xc4", 4); // GBK "中文"，非法 UTF-8
-    TestHarness::check(QString::fromUtf8(gbk).toUtf8() != gbk, "utf8 守卫: 非法 UTF-8 往返不等价（正确拒绝）");
-}
 
 } // namespace
 
@@ -177,6 +157,5 @@ int tst_lineending()
     testReplaceOnceMixedEndings();
     testReplaceOnceNullOutParams();
     testCountOccurrences();
-    testUtf8GuardPremises();
     return TestHarness::failCount() - before;
 }

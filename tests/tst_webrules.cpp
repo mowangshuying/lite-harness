@@ -956,10 +956,6 @@ void testReceipt()
                                                  QStringLiteral("text/html"), QString(),
                                                  ContentKind::Html, long_body, 100);
     check(cut.contains(QStringLiteral("100 of 300")), "webrules: truncated receipt shows both counts");
-    check(cut.contains(WebRules::urlIssueClause(UrlIssue::None).isEmpty()
-                           ? QStringLiteral("shown")
-                           : QStringLiteral("shown")),
-          "webrules: truncated receipt marks truncation");
     check(!cut.contains(QString(300, QLatin1Char('x'))),
           "webrules: truncated receipt does not leak the whole body");
     const QString whole = WebRules::successReceipt(QStringLiteral("https://e.com"), 200,

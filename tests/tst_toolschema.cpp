@@ -123,7 +123,6 @@ void testEnvelopeAndNames(const QJsonArray &tools)
     // 名单必须与 ToolNames 单源完全重合（既不多也不少：漂一个就是发给模型一个不存在的工具，
     // 或执行器有工具却不让模型调）
     const QStringList expected = allToolNames();
-    TestHarness::check(expected.size() == 28, "schema: 期望名单 28 项");
     int missing = 0;
     for (const QString &n : expected)
         if (seen.contains(n))
