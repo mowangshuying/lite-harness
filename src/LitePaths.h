@@ -131,6 +131,22 @@ public:
         return joined(sessionsRootFor(root), dataId);
     }
 
+    // ---- 项目指令拆分产物（会话级 `.agents/`，s18.9）----
+    // 落点 `<会话根>/.agents/`：与 .task/.memory/.activity 同族分片惯例（删会话即连带清，
+    // 无跨会话共享缓存）。目录名字面量与 AgentConstants::kAgentsDirName 逐字同源——
+    // 本头**不得** include AgentConstants.h（AgentConstants → AppSettings → LitePaths 成环），
+    // 两处相等由 tst_litepaths / tst_agentconst 交叉断言钉死，漂移即红。
+    // 索引文件名复用 agentsFileName()：与源文件同名是刻意的（注入段标题与用户认知都叫
+    // 「AGENTS.md」），模块另立 agents-<模块>.md，故索引不会被孤儿清理的 `agents-*.md` 命中。
+    static QString sessionAgentsDirFor(const QString &sessionRoot)
+    {
+        return joined(sessionRoot, QStringLiteral(".agents"));
+    }
+    static QString sessionAgentsIndexFor(const QString &sessionRoot)
+    {
+        return joined(sessionAgentsDirFor(sessionRoot), agentsFileName());
+    }
+
     // ---- 自更新暂存区与待切换标记（s17.12，判据单源 UpdateRules.h）----
     // 落点刻意选在数据根内 `<configRoot>/.lite-harness/.update`，两条理由都是硬的：
     // ① 与安装根同卷——换体的改名步骤必须是同卷重命名，跨卷会退化成「复制再删」，

@@ -1171,3 +1171,26 @@ Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记�
   `s18`，解析失败即「已是最新」，故**老版本实例在应用内看不到 s18，须手动下载 zip 升级**；s18 起的实例之间自更新正常。
   这条须写进对应 Release 简介，冒烟同样测不出来。
 
+
+## s18.9 项目指令拆分批（AGENTS.md → 会话 `.agents/` 索引 + 模块按需加载）
+
+- 动机：本仓 AGENTS.md 实测 27,629 字符、注入预算 16,000 → 每轮只下发前 16,000（投递率 57.9%），
+  `## 架构（src/）` 后半段（ProjectInstructions / AgentPathGuard / ActivityLedger / ToolSchema 等判据）
+  从未进入模型上下文，且整份正文每轮随 payload 重发。拆分后索引约 1.5K 常驻，模块按需读。
+- 落点：`<会话根>/.agents/`（`AGENTS.md` 索引 + `agents-<模块>.md`）。目录名单源
+  `AgentConstants::kAgentsDirName`，派生口 `LitePaths::sessionAgentsDirFor`/`sessionAgentsIndexFor`；
+  LitePaths 不能 include AgentConstants（AgentConstants → AppSettings → LitePaths 成环），两处字面量
+  由 `tst_litepaths`/`tst_agentconst` 交叉断言钉死。
+- 切分：`AgentsSplit.h` 纯头（围栏状态机 / 首个 H1 作标题 / 其后 H1 与 H2 是模块边界 / H3 留内 /
+  导语进索引 / 模块数 <2 回退整份注入）；slug 中文关键词映射（长词优先，无词 `module-NN`），
+  撞名 `-2`；纯 ASCII 文件名（中文文件名在 shell/日志/zip 工具链各有编码差异）。
+- 注入：只下发索引（`kAgentsIndexCharBudget = 4000`），模块按需 `read_file`；拆分/写盘失败
+  **fail-open** 回退整份注入（`kProjectInstructionsCharBudget = 16000`）+ `LOG_WARN`。
+- 缓存与幂等：源签名（路径+mtime+size）驱动重建；`writeIfChanged` 内容相同不写（防 mtime 抖动）；
+  孤儿清理只删本次清单之外的 `agents-*.md`（索引与用户文件不碰，刻意不用 manifest 记账）。
+- 测试：新增 `tst_agentssplit` 70 条；`tst_projectinstructions` 49→60；`tst_litepaths` 29→34；
+  `tst_agentconst` 16→21。无夹具全量实跑 `pass=2694 fail=0 skip=35`；带夹具 `pass=3710 fail=0 skip=1`；
+  `ctest` 1/1 `lite-harness-tests` Passed；套件 52 个。
+- 本批未发布（未 bump `project VERSION`、未打 tag）。
+- 冒烟待办：`docs/doc.md` 第三部分 §十三（8 条 P0/P1/P2）；端到端「模型真的按索引读到模块」
+  需真机会话取证，IO 侧（`AgentLoopInstructions.cpp`）按纪律不进 ctest。

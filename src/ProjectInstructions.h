@@ -85,4 +85,29 @@ inline QString formatSection(const QString &path, const QString &text, qsizetype
         + QStringLiteral("):\n") + text;
 }
 
+// 注入块第 0 段（拆分形态，s18.9）：段标题标注「index」与模块目录 + 索引正文。
+// 与 formatSection 分开而不是加参数，理由：整份注入（fail-open 路径）的产物必须与改造前
+// 逐字节一致（tst_projectinstructions 既有断言零改动），索引形态的段标题多两段路径信息。
+// 索引超预算时同样只下发前缀并如实标注——索引被撑爆（模块数过多）时模型仍知道是残篇。
+// 拼接纪律同 formatSection：全路径 '+' 追加、不经 arg()（'%' 不被展开）。
+inline QString formatIndexSection(const QString &sourcePath, const QString &modulesDir,
+                                  const QString &indexText, qsizetype budgetChars)
+{
+    if (sourcePath.isEmpty() || indexText.trimmed().isEmpty())
+        return QString();
+    const QString header =
+        modulesDir.isEmpty()
+        ? QStringLiteral("Project instructions (AGENTS.md index from ") + sourcePath
+              + QStringLiteral("):\n")
+        : QStringLiteral("Project instructions (AGENTS.md index from ") + sourcePath
+              + QStringLiteral("; full modules under ") + modulesDir + QStringLiteral("):\n");
+    if (budgetChars > 0 && indexText.size() > budgetChars) {
+        return header + QStringLiteral("(index truncated: first ")
+            + QString::number(budgetChars) + QStringLiteral(" of ")
+            + QString::number(indexText.size()) + QStringLiteral(" characters)\n")
+            + indexText.left(budgetChars);
+    }
+    return header + indexText;
+}
+
 } // namespace ProjectInstructions

@@ -19,6 +19,7 @@
 #include "TestHarness.h"
 
 #include "LitePaths.h"
+#include "AgentConstants.h" // 交叉钉点：.agents 目录名字面量必须与 AgentConst::kAgentsDirName 逐字相等
 
 #include <QString>
 
@@ -147,7 +148,23 @@ int tst_litepaths()
                             Qt::CaseInsensitive),
           "store root is NOT under sessions root (delete-guard must reject the fallback)");
 
-    // ---- ⑤ 跨锚点一致性：同一个根派生的四个位置必须互不重叠且都在根内 ----
+    // ---- ⑤ 项目指令拆分产物：会话级 `.agents/`（s18.9）----
+    // 落点必须严格在会话根之下（删会话即连带清），且目录名字面量必须与
+    // AgentConstants::kAgentsDirName 逐字相等——LitePaths 不能 include AgentConstants
+    // （AgentConstants → AppSettings → LitePaths 成环），两处漂移只能靠这条交叉断言抓。
+    const QString agentsDir = LitePaths::sessionAgentsDirFor(dataRoot);
+    check(agentsDir == dataRoot + QStringLiteral("/.agents"),
+          "session .agents dir is <session root>/.agents");
+    check(agentsDir == dataRoot + QLatin1Char('/') + AgentConst::kAgentsDirName,
+          "LitePaths literal matches AgentConstants::kAgentsDirName (cross-source pin)");
+    check(LitePaths::sessionAgentsIndexFor(dataRoot) == agentsDir + QStringLiteral("/AGENTS.md"),
+          "split index keeps the AGENTS.md name (same name as the source)");
+    check(countOccurrences(agentsDir, QStringLiteral(".lite-harness")) == 1,
+          "session .agents dir contains .lite-harness exactly once");
+    check(agentsDir != LitePaths::sessionsRootFor(root),
+          "session .agents dir is not the sessions root itself");
+
+    // ---- ⑥ 跨锚点一致性：同一个根派生的四个位置必须互不重叠且都在根内 ----
     // 改造前这四条路径分属三套锚（exe 目录 / 进程 CWD / workDir），本组断言是「统一」这件事
     // 本身的可执行定义：锚点若再次分叉，这里立刻红。
     check(LitePaths::configFilePathFor(root).startsWith(root + QLatin1Char('/')),

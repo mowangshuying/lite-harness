@@ -103,5 +103,17 @@ int tst_agentconst()
     // ---- ⑤ 默认值语义：审批默认开启（解析不出来时宁可多问一次）----
     check(AgentConst::kPermissionApprovalDefault, "agentconst: permission approval defaults to true");
 
+    // ---- ⑥ 项目指令拆分常量（s18.9）：目录名是隐藏目录、索引预算低于模块预算 ----
+    check(AgentConst::kAgentsDirName == QStringLiteral(".agents"),
+          "agentconst: split dir name is .agents (data layout contract)");
+    check(AgentConst::kAgentsDirName.startsWith(QLatin1Char('.')),
+          "agentconst: session leaf dirs stay hidden (dot-prefixed)");
+    check(AgentConst::kAgentsIndexCharBudget > 0,
+          "agentconst: index budget is positive (zero would inject an empty section)");
+    check(AgentConst::kAgentsIndexCharBudget < AgentConst::kAgentsModuleCharBudget,
+          "agentconst: index budget stays below the per-module budget");
+    check(AgentConst::kAgentsModuleCharBudget == AgentConst::kProjectInstructionsCharBudget,
+          "agentconst: per-module cap matches the full-injection cap (same truncation discipline)");
+
     return TestHarness::failCount() - before;
 }

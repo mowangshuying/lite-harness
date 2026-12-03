@@ -42,6 +42,7 @@ struct Probe {
 const QString kWorkDir = QStringLiteral("D:/proj/repo");
 const QString kConfigRoot = QStringLiteral("D:/pkg/config");
 const QString kProjectFile = QStringLiteral("D:/proj/repo/AGENTS.md");
+const QString kModulesDir = QStringLiteral("D:/pkg/config/.lite-harness/sessions/ce0b7305/.agents");
 const QString kGlobalFile = QStringLiteral("D:/pkg/config/AGENTS.md");
 
 } // namespace
@@ -220,6 +221,44 @@ int tst_projectinstructions()
                                              AgentConst::kProjectInstructionsCharBudget)
               .contains(QStringLiteral("characters shown")),
           "AgentConst: the registered budget actually truncates an over-sized file");
+
+    // ---- ⑧ 索引段（拆分形态，s18.9）：段标题标注 index/模块目录、截断如实、'%' 不展开 ----
+    check(ProjectInstructions::formatIndexSection(QString(), kModulesDir,
+                                                  QStringLiteral("idx"), 100).isEmpty(),
+          "formatIndexSection: empty source path yields no section");
+    check(ProjectInstructions::formatIndexSection(kProjectFile, kModulesDir,
+                                                  QStringLiteral("  \n\t"), 100).isEmpty(),
+          "formatIndexSection: whitespace-only index yields no section");
+    const QString idxText = QStringLiteral("# T\n- `agents-build.md` — Build\n");
+    const QString idxSection =
+        ProjectInstructions::formatIndexSection(kProjectFile, kModulesDir, idxText, 100);
+    check(idxSection.startsWith(QStringLiteral("Project instructions (AGENTS.md index from ")),
+          "formatIndexSection: title says 'index' (not the full file)");
+    check(idxSection.contains(kProjectFile), "formatIndexSection: source path is named");
+    check(idxSection.contains(kModulesDir),
+          "formatIndexSection: modules directory is named (model must not guess)");
+    check(idxSection.endsWith(idxText), "formatIndexSection: index body appended verbatim");
+    check(!idxSection.contains(QStringLiteral("characters shown")),
+          "formatIndexSection: within budget there is no truncation marker");
+    // 无模块目录（降级形态）时标题不得出现 "; full modules under"
+    const QString noDir = ProjectInstructions::formatIndexSection(
+        kProjectFile, QString(), QStringLiteral("idx"), 100);
+    check(!noDir.contains(QStringLiteral("full modules under")),
+          "formatIndexSection: empty modules dir drops the clause instead of printing an empty path");
+    // 截断：索引被模块数撑爆时如实标注残篇
+    const QString cutIdx = ProjectInstructions::formatIndexSection(kProjectFile, kModulesDir, body, 9);
+    check(cutIdx.contains(QStringLiteral("index truncated: first 9 of 20 characters")),
+          "formatIndexSection: truncation reports shown/total honestly");
+    check(cutIdx.endsWith(QStringLiteral("012345678")),
+          "formatIndexSection: only the first budgetChars characters are delivered");
+    // '%' 形态串（路径与正文）不得被二次展开
+    const QString pctIdx = ProjectInstructions::formatIndexSection(
+        QStringLiteral("D:/100%/repo/AGENTS.md"), QStringLiteral("D:/100%/mods"),
+        QStringLiteral("body %1 %2"), 100);
+    check(pctIdx.contains(QStringLiteral("D:/100%/repo/AGENTS.md"))
+              && pctIdx.contains(QStringLiteral("D:/100%/mods"))
+              && pctIdx.endsWith(QStringLiteral("body %1 %2")),
+          "formatIndexSection: '%' in paths and body is not re-expanded by arg()");
 
     return TestHarness::failCount() - failBefore;
 }

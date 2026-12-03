@@ -62,6 +62,7 @@ int tst_memoryrules();      // 记忆纯判据（MemoryRules.h）：frontmatter 
 int tst_toolschema();       // 工具 schema 单源（ToolSchema.h）：信封骨架/required⊆properties/类型专属关键字配对/todo enum+maxItems 同源/无 default/additionalProperties 四把锁/workflow 委托同源，零夹具恒跑
 int tst_sessionkeys();      // 会话键算术纯头（SessionKeys.h）：两族键形态/归属反解/生成 dataId 形状/不相交的真实理由(长度非字母表)/撞车谓词与旧注释证伪，零夹具恒跑
 int tst_projectinstructions(); // s17.11 项目指令文件纯头（ProjectInstructions.h）：两级候选顺序/命中即止的探测次数/空段省略/截断如实标注/'%'不展开/签名三字段任一变即换，零夹具恒跑
+int tst_agentssplit();         // s18.9 项目指令拆分纯头（AgentsSplit.h）：围栏状态机/H1·H2·H3 归属/多 H1 降级/slug 与撞名/索引渲染/单模块截断/CRLF 归一，零夹具恒跑
 int tst_updaterules();         // s17.12 自更新判据纯头（UpdateRules.h）：版本数值比较(补丁位陷阱/三段形态 s17.13.1 起/一段形态 s18 起)/资产择优/digest fail-closed/zip 条目映射挡 zip-slip/包根推导/换体计划确定性/marker 一条不可删即整体作废，零夹具恒跑
 int tst_providerspec();      // s18.3 多 Provider 数据层纯头（ProviderSpec.h）：基址归一与合法性、id 确定性防撞、解析容错与上限、旧三键回落、按模型名路由、/models 三形态解析、拉取合并撞名拦截，零夹具恒跑
 int tst_contexttrim();         // 上下文成组裁剪内核纯头（ContextTrim.h）：配对不变量/keepHead 头部保护/oldest-first/孤立 tool 兜底/目标比 4/5 与 1/2/幂等，零夹具恒跑
@@ -167,6 +168,14 @@ int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h
 // 是 s18.8 气泡账本批现值，原样保留。
 // 上一登记「求和 1275 / 无夹具 1099」两处本就不等——1099 是
 // s17.9 热力图批的旧值随批漏改，自本条起以实跑为准。
+// s18.9 项目指令拆分批 +70（新增整套 tst_agentssplit 70 条，守 src/AgentsSplit.h 纯头：
+// 围栏状态机（```/~~~、3 空格缩进、未闭合吞尾）/ H1·H2·H3 归属与多 H1 降级 / slug 关键词
+// 映射与撞名 -2 / 索引渲染（generated 标记·加载纪律·模块清单·正文不泄漏）/ 单模块截断 /
+// CRLF 归一；另给 tst_projectinstructions 补 ⑧ 组 11 条（49→60）、tst_litepaths 补 ⑤ 组 5 条
+// （29→34）、tst_agentconst 补 ⑥ 组 5 条（16→21）——四套件均零夹具恒跑）后全表求和 = 2694，
+// 与本机无夹具全量实跑 pass=2694 fail=0 skip=35 逐条对上；带夹具实跑 pass=3710 fail=0 skip=1
+// （套件 52 个，三口径 52/52/52）。上面 3403/2456 那组是 web_fetch 判据批的现值，原样保留。
+// CI LITE_TEST_MIN_PASS 现值 2851 本批未上调（3710 > 2851，门禁效力不减，口径同前几批）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -187,6 +196,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"toolschema", 55},
     {"sessionkeys", 45},
     {"projectinstructions", 49},
+    {"agentssplit", 70},
     {"updaterules", 198},
     {"contexttrim", 48},         {"providerspec", 110},
     {"scrollsettle", 41},
@@ -303,6 +313,9 @@ int main()
     // s18.8 流式气泡账本守卫：钉住「视图分配绝不碰账本 + 取视图先于写账本 + 冻结成对」，
     // 用户报「AI 回复开头被吞几个字」的根因即 ensureLiveView 新建段视图时顺手 clear 账本
     failed += runSuite("bubbleledger", tst_bubbleledger);
+    // s18.9 项目指令拆分批：AGENTS.md 命中后切成会话 `.agents/`（索引 + 模块），只注入索引。
+    // 判据全在 AgentsSplit.h 纯头（围栏状态机/归属/slug/渲染/截断），零夹具恒跑。
+    failed += runSuite("agentssplit", tst_agentssplit);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

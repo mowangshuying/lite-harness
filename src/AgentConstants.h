@@ -447,6 +447,10 @@ inline const QString kMemoryDirName = QStringLiteral(".memory"); // 记忆存储
 inline const QString kMailboxesDirName = QStringLiteral(".mailboxes"); // 团队消息总线邮箱（一人一个 JSONL，lcc s13）
 inline const QString kWorktreesDirName = QStringLiteral(".worktrees"); // git worktree 隔离目录（一任务一 checkout，lcc s13）
 inline const QString kWorkflowDirName = QStringLiteral(".workflows"); // workflow 台账目录（lcc s16 env _ensure_store：首用时建、构造不 mkdir——目录创建自愈在引擎写/读入口各自内联的 mkpath（`reserveRunId`/`writeJsonAtomic`/`saveLastRun`/`WfJournal::open`），宿主只推路径；引擎里**没有** ensureStoreDirs 这个函数，勿按该名去找）
+// 项目指令拆分产物（会话级派生缓存）：`<会话根>/.agents/` 下 AGENTS.md（索引）+ agents-<模块>.md。
+// 拼法单源在此，但 LitePaths.h 不得 include 本头（AgentConstants → AppSettings → LitePaths 成环），
+// 故 LitePaths::sessionAgentsDirFor 里那份字面量由 tst_litepaths/tst_agentconst 交叉断言钉死逐字相等。
+inline const QString kAgentsDirName = QStringLiteral(".agents");
 
 // ---- 队友保留名单源（lcc message_bus.py:17 RESERVED_TEAMMATE_NAMES={"lead","agent"}，
 // 原注释「供 Lane B/C/D 复用」——gate① M7 收口进本头，casefold 比较）----
@@ -504,6 +508,16 @@ constexpr qsizetype kGlobCollectLimit = 2000;
 // 刻意不做成 config.json 键：这是提示词体量纪律而非用户偏好，与 kUsageGraceMs /
 // kStreamTotalTimeoutMs 同族——常量单点、无设置页、无回退分支。
 constexpr qsizetype kProjectInstructionsCharBudget = 16000;
+
+// ---- 项目指令拆分（会话级 `.agents/`）预算（s18.9）----
+// 拆分后常驻注入的只有 `.agents/AGENTS.md`（大纲+索引），模块正文按需 read_file：
+//   · 索引预算远小于整份预算——索引只有 H1/导语/每模块一行，4000 已含足量余量；
+//   · 单模块上限沿用「提示词体量纪律」的 16000，超限在模块文件尾部标注残篇。
+// 两个常量分开命名：消费点不同（索引每轮进 payload，模块只在模型主动读时付费），
+// 合并成一个数就会让「索引被撑爆」与「模块被截断」两种失效无法分别调。
+// 拆分/写盘失败时回退整份注入，仍用上面的 kProjectInstructionsCharBudget（fail-open 红线）。
+constexpr qsizetype kAgentsIndexCharBudget = 4000;
+constexpr qsizetype kAgentsModuleCharBudget = 16000;
 
 // ---- 工具执行权限审批开关（s17.2：设置页「工具执行权限审批」） ----
 // config.json 键 permissionApproval：true=需要审批（缺省，命中询问规则弹 PermissionCard 挂起队列），
