@@ -1215,10 +1215,20 @@ Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记�
   1/1 Test #1 `lite-harness-tests` Passed（6.23s）、100% tests passed；直跑测试 exe
   无夹具 `pass=2694 fail=0 skip=35`、带夹具 `pass=3710 fail=0 skip=1`（本批零新增断言，
   与上一登记逐字相同）；套件 52 个。
-- 产物：`build/lite-harness-s18.7.1-win64.zip` 57,238,382 字节 / 75 条目（10 目录 + 65 文件），
+- 产物（**本行是 10:22 重出后的值，初版登记已作废，见下条**）：
+  `build/lite-harness-s18.7.1-win64.zip` 57,238,389 字节 / 75 条目（10 目录 + 65 文件），
   顶层 `lite-harness-s18.7.1-win64/`（`bin/` + `plugins/` + `translations/`，loose=0）；
   包内 `bin/lite-harness.exe` 36,134,400 字节、sha256
-  `09FE04D32422646EDC0EF34F4858F2330D1F665E33B649D02094DACAF55F5D91`，与 `build/bin/` 同一文件。
+  `4EA4F311C80C3DF0C57DBA5290457A5EE057E5E1B038B6EBF5B8B8C7E04B5EF1`，与 `build/bin/` 逐字一致
+  （经 `ZipArchive.Open()` 流式取哈希，不是按条目名拼路径开文件——后者在 zip 里必抛
+  `DirectoryNotFound`）。
+- ⚠ 包重出的原因（登记口径教训）：初版包是 09:45 打的，封的是 09:43 的 exe
+  （sha256 `09FE04D3…5F5D91`）。而 `3988fbb`（FluentUI 子模块 → `58902dd1`，QSS 随
+  `ControlsQss.qrc` 打进主程序资源）在 10:01 重链了 exe，落在 bump 与修复两个提交之间。
+  tag 移到 `918da57` 后发布产物含该更新，故**必须重新 cpack 并重新取证**——沿用旧包数字登记
+  新 tag 的产物即等于留假断言。旧包改名 `BACKUP-lite-harness-s18.7.1-win64-20261203-0945.zip`
+  保留证据（57,238,382 字节）。字节差仅 7、条目数不变，但 exe 哈希不同——**包名与条目数不能
+  当产物同一性的凭据，只有哈希能**。
 - 版本串取证（按字节形态，UTF-16LE 判据）：`s18.7.1` 命中 1；`s18.7` 命中 1 且全为 `.1` 前缀
   → bare=0；`s18.6/s18.5/s18.3/s18.2/s18.1/s17.13` 全 0；UTF-8 侧 0
   （`QStringLiteral` 只存 UTF-16，只搜 ASCII 会假报「没写进去」）。
