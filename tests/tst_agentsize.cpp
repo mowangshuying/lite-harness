@@ -130,7 +130,18 @@ int tst_agentsize()
     }
 
     // ---- ② 棘轮 ----
-    check(agents.size() <= kAgentsSizeRatchet,
+    // 按**内容码元**判，不按检出后的字节流判：本仓没有 `.gitattributes`，CI 的 Windows runner
+    // 全局 `core.autocrlf=true`，checkout 会把 LF 换成 CRLF。同一份内容于是有两种码元数——
+    // s18.7.1 发布批实证：AGENTS.md 的 LF 形态 27,966、CRLF 形态 28,124（差 = 158 个行尾），
+    // 而棘轮 28,000 卡在两者之间，本地 15/0、CI 14/1。上一批把 AGENTS.md 从 CRLF 工作区改写成
+    // LF 工作区（`git ls-files --eol` 可见 AGENTS.md 是 w/lf 而 CMakeLists/README/doc.md 仍 w/crlf），
+    // 并按 LF 数重设了棘轮，却没同步 CI 侧口径——这才是红的根因，与版本 bump 无关。
+    // 归一 CR 之后判据与行尾策略解耦：本地与 CI 同结果，也不逼全仓去加 `.gitattributes`。
+    // 代价是 CRLF 检出时实际体量多约 0.6%，而注入预算是 16,000 码元、本闸门只管「正文别无限膨胀」，
+    // 故可接受；锚点在窗那条判据（①）**不归一**，因为它测的就是注入侧读到的真实检出文本。
+    QString agentsContentUnits = agents;
+    agentsContentUnits.remove(QLatin1Char('\r'));
+    check(agentsContentUnits.size() <= kAgentsSizeRatchet,
           "agentsize: AGENTS.md code-unit count within ratchet ceiling (move per-batch "
           "ledgers into docs/agents-ledger.md instead of raising this number)");
 

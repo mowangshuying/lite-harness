@@ -1225,3 +1225,35 @@ Qt6 桌面 AI 编码代理 harness：内置 LLM 工具主循环、会话、记�
 - 自包含冒烟（解包后 PATH 剥掉 Qt 再起 exe）：ALIVE=True / TITLE=[lite-harness] / RESPONDING=True /
   UIA 顶层 3 个 Group；`/version` 回显 `s18.7.1` 且无旧串；`WindowPattern.Close()` → EXITCODE=0；
   首启自建 `config/config.json` 与 `log/`。宿主实例全程未动（按 PID 操作，未按名 Stop-Process）。
+
+## s18.7.1 发布批 CI 红：agentsize 棘轮的行尾口径
+
+- 现象：`run#159`（tag s18.7.1）与 `run#158`（main push）均 completed/failure，红在 step 6
+  `Unit tests (ctest)`，step 5 构建 success、step 7/8/9（CPack、读附注、建 Release）全 skipped
+  → GitHub 上不存在 s18.7.1 的 Release。CI 侧 `SUITE agentsize pass=14 fail=1`、
+  `pass=3709 fail=1 skip=1`；本机同提交同套件 `pass=15 fail=0`、全量 `pass=3710 fail=0 skip=1`。
+  唯一红条是 `AGENTS.md code-unit count within ratchet ceiling`。
+- 根因（**与版本 bump 无关**，是上一提交 `50b3cd5` 埋的）：本仓无 `.gitattributes`，CI 的
+  Windows runner 镜像全局 `core.autocrlf=true`（checkout 日志只 override 了 HOME/safe.directory/
+  gc.auto/extraheader，没动 autocrlf），故检出时把 LF 换成 CRLF。历次登记的 AGENTS.md 体量
+  **本来就是 CRLF 口径**——实证：`ce6c585` 的 blob 是 CR=0/LF=581、LF 形态 122,371 码元，
+  122,371 + 581 = **122,952**，与当时登记值逐字相同（棘轮 123,000、余 48 却仍绿，正说明 CI
+  侧数出的就是 122,952）。`50b3cd5` 把 AGENTS.md 改写成 LF 工作区（`git ls-files --eol`：
+  AGENTS.md `w/lf`，而 CMakeLists/README/doc.md 仍 `w/crlf`），并按 LF 数 27,966 重设棘轮
+  28,000（余 34），CI 检出转 CRLF 后是 27,966 + 158 = **28,124** → 超限 124。
+- 为什么现在才暴露：`50b3cd5` 及其前 6 个提交从未推过（远端 main 停在 `ce6c585`），本次发布
+  一次性推上，精简批第一次进 CI。本地全绿不构成证据——本地工作区是 LF，判据在本地恒绿。
+- 修法：棘轮断言先 `remove(QLatin1Char('\r'))` 再比，即按**内容码元**判，使判据与行尾策略解耦
+  （本地与 CI 同结果）。① 锚点在窗那条**刻意不归一**：它测的是注入侧 `text.left(16000)` 实际
+  读到的检出文本，归一会把真实窗口挤占藏起来。代价：CRLF 检出时实际体量多约 0.6%，而本闸门
+  只管「正文别无限膨胀」，注入预算另有 16,000 码元硬顶，可接受。
+- 未采纳方案：加 `.gitattributes`（`* text=auto eol=lf`）统一全仓检出行尾——那是根治，但会改变
+  所有文件的 checkout 行为（含 `w/crlf` 的 CMakeLists/README/doc.md 与读源码文本的
+  `tst_slashcommands` 判据），属独立决定，不在发布批里顺手做。
+- 实测（两形态都跑，缺一即等于没验）：LF 形态 27,966 码元 → `agentsize 15/0`；把 AGENTS.md
+  临时转成 CRLF（CR=158、28,124 码元，复现 CI 检出）→ 仍 `agentsize 15/0`；两形态全量均为
+  带夹具 `pass=3710 fail=0 skip=1`、无夹具 `pass=2694 fail=0 skip=35`。测毕还原 AGENTS.md，
+  sha256 与测前逐字相同（`FFECB871…9057D`）。本批零新增断言，CI 下界 3257 不动。
+- 发布处置：`s18.7.1` tag 指向的是红提交，且 Release 从未创建（step 7/8/9 skipped、无资产上传），
+  故删重打不留孤儿资产。按 AGENTS「tag 只在 main 已绿后打」，本次教训是**本地 ctest 全绿不等于
+  main 已绿**——行尾这类只在 CI 成立的差异，本地永远测不出来。
