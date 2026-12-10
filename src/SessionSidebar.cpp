@@ -3,6 +3,7 @@
 #include "LayoutConstants.h"
 #include "UiScale.h" // P0 字号缩放：节头/状态行/TODO 行高与字形位按启动倍率放大
 #include "UsageTokens.h"   // 占用比例算术（usageRatio）——本节数字与占用条共用同一实现（一次计算喂两处）
+#include "TodoState.h" // s18.9 渲染收口批：todo 三态归一抽头（tst_todostate 直测）
 
 #include <QApplication>
 #include <QFontMetrics>
@@ -508,13 +509,11 @@ void SessionSidebar::setTodos(const QJsonArray& todos) {
     const int avail = bodyTextAvail(m_todoSection->width(), width());
     for (const QJsonValue& v : todos) {
         const QJsonObject o = v.toObject();
-        const QString status = o.value(QStringLiteral("status")).toString();
         const QString content = o.value(QStringLiteral("content")).toString();
-        QString state, mark;
-        if (status == QLatin1String("in_progress")) { state = QStringLiteral("active"); mark = QStringLiteral("\u25CF"); ++active; }
-        else if (status == QLatin1String("completed")) { state = QStringLiteral("done"); mark = QStringLiteral("\u2713"); ++done; }
-        else { state = QStringLiteral("pending"); mark = QStringLiteral("\u25CB"); }
-        m_todoList->addWidget(makeRow("status", state, mark, content, avail, Qt::ElideRight));
+        const TodoState::Normalized n = TodoState::normalize(o.value(QStringLiteral("status")).toString());
+        if (n.done) ++done;
+        if (n.active) ++active;
+        m_todoList->addWidget(makeRow("status", n.state, n.mark, content, avail, Qt::ElideRight));
     }
     if (todos.isEmpty()) m_todoList->addWidget(m_todoEmpty);
     m_todoEmpty->setVisible(todos.isEmpty());

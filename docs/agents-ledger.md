@@ -1548,3 +1548,25 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
     GUI 线程开始可感（数 ms 级）的量级；当前基线距触发线 2-3 个数量级。
 - **纪律**：触发前任何「预防性优化」都不做；触发时先实测热点（对齐 tick 缓办教训：
   无 profiler 证据不动手），再按「抽头 + 台账 + 门禁」流程走。
+### TodoState.h 渲染收口批 + elide 收口否决（2026-12-10 实测）
+
+- **elide 收口否决（逐点核查推翻收敛前提）**：32 处/12 文件的 elide 调用逐点核查后
+  每处承重——省略模式（ElideRight 列表文本 vs ElideMiddle 路径/参数）、宽度口径
+  （ChatStatusStrip share 分摊 / SessionSidebar bodyTextAvail / qMax 下限 60·80·1）、
+  字体来源各自不同；且全部是 `QFontMetrics::elidedText` 一行原生调用，包装只增间接层。
+  且 `bodyTextAvail`（侧栏五节共用单源）与 `TodoCard::elidedFor`（内部单源）已是文件内
+  收口态——跨文件统一 helper 负收益，否决登记防重复提议。
+- **todo 三态归一收口**：SessionSidebar::setTodos 与 TodoCard::rebuildRows 两处逐字一致的
+  status → state/mark 映射（in_progress→active ● / completed→done ✓ / 其余→pending ○）
+  抽到新纯头 `src/TodoState.h`（QtCore-only）；两侧改调（makeRow state / QSS 行状态
+  选择器 / 记号字形同源）。UI 行构建形态（makeRow helper vs QWidget+QSS property+布局）
+  各自承重不收。
+- **新套件 tst_todostate（7 断言，零夹具恒跑）**：三态映射逐字（state 字符串 + 记号码点
+  U+25CF/U+2713/U+25CB）+ done/active tally + 未知串与空串前向兼容（pending 同形）。
+- **两次门禁自纠（与 MemoryRecall 批同型教训）**：floor 初稿按预估写 8（实跑 7）→
+  kSuiteFloors 门禁②（始终生效、与夹具无关）7<8 硬失败 exit=2，实测回填 7；
+  MIN_PASS 初稿按预估 3720 写 3348 → 实测回填 3347（3719×0.9≈3347.1）。
+  **教训固化：预估断言数不可靠，先跑再登记门禁。**
+- **实测**：configure+全量构建 exit=0（增量，SessionSidebar/TodoCard/main/新 tst）；
+  todostate **7/0**；全量 **3719 pass / 0 fail / 1 skip**（= 3712 + 7）；agentsize 棘轮
+  15/0（本批未动 AGENTS.md）。套件数 55→56。

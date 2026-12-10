@@ -1,4 +1,5 @@
 #include "TodoCard.h"
+#include "TodoState.h" // s18.9 渲染收口批：todo 三态归一抽头（tst_todostate 直测）
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -102,20 +103,18 @@ void TodoCard::rebuildRows(const QJsonArray &todos)
     {
         const QJsonObject obj = value.toObject();
         const QString text = obj.value(QLatin1String("content")).toString();
-        const QString status = obj.value(QLatin1String("status")).toString();
 
-        // 三态归一：in_progress→active（最强权重）、completed→done（降级留痕）、
-        // 其余/未知一律按 pending 渲染（对后端扩展状态前向兼容）
-        const bool active = status == QLatin1String("in_progress");
-        const bool done = status == QLatin1String("completed");
-        if (done)
+        // 三态归一单源（TodoState.h）：in_progress→active、completed→done、其余 pending——
+        // 记号字形与行状态字符串与 SessionSidebar 同源
+        const TodoState::Normalized n =
+            TodoState::normalize(obj.value(QLatin1String("status")).toString());
+        if (n.done)
             m_doneCount++;
-        const QLatin1String rowStatus = active ? QLatin1String("active")
-                                               : (done ? QLatin1String("done") : QLatin1String("pending"));
+        const QString rowStatus = n.state;
 
         auto *row = new QWidget(m_list);
         row->setObjectName("todoRow");
-        row->setProperty("status", QString::fromLatin1(rowStatus.data(), rowStatus.size()));
+        row->setProperty("status", rowStatus);
         row->setFixedHeight(rowHeight());
         row->setToolTip(text);
 
@@ -128,9 +127,7 @@ void TodoCard::rebuildRows(const QJsonArray &todos)
         mark->setObjectName("todoMark");
         mark->setFixedSize(markSize(), markSize());
         mark->setAlignment(Qt::AlignCenter);
-        mark->setText(active ? QStringLiteral("\u25CF")   // ●
-                             : (done ? QStringLiteral("\u2713")  // ✓
-                                     : QStringLiteral("\u25CB"))); // ○
+        mark->setText(n.mark);
 
         auto *textLabel = new QLabel(row);
         textLabel->setObjectName("todoText");

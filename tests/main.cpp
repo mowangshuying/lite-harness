@@ -81,6 +81,7 @@ int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h
 int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamTools.h 抽头批，AgentLoopTeam.cpp 首个可测切口）：数量与名字集合逐字（submit_plan/send_message 不在 ToolNames 用字面量）/ D5 Lead 独占件与 mcp__ 零出现 / OpenAI 信封与 parameters.object / list_tasks 省略 required 键（lcc 同型）/ bash 无 run_in_background / desc 句号 parity 逐字 / static 缓存稳定性，零夹具恒跑
 int tst_webfetchdecide();      // WebFetcher 编排层纯决策判据（WebFetchDecide.h 抽头批，WebFetcher 链 Qt6::Network 进不了测试目标）：重定向判定 3xx 且带 Location（300/399 边界含）/ body 溢出按实际累积字节判且恰在上限不触发 / 终局失败折叠优先级序（溢出 > 超时 > 无响应 > 非 2xx > 200 但 transport 错）逐场景钉死，文案单源仍在 WebRules，零夹具恒跑
 int tst_memoryrecall();       // 召回链纯逻辑判据（MemoryRecall.h 抽头批，MemoryManager include QOpenAi.h 进不了测试目标）：recentUserText 倒序取非空 user 正序拼接与 4000 截断 / dialogueText 12 条窗口与 unknown 兜底 / keywordMemorySelection 分词规则（英文 3+、CJK 2+，lcc 逐字）与计分降序文件名升序 tie-break 及零分排除 / buildRecallPrompt catalog 空白折叠与模板逐字 / parseRecallSelection 整数门槛越界去重封顶，零夹具恒跑
+int tst_todostate();          // todo 三态归一判据（TodoState.h 渲染收口批，setTodos/rebuildRows 两处逐字一致映射抽头）：in_progress→active（●）/ completed→done（✓）/ 其余→pending（○）记号码点与行状态字符串逐字钉死 + 未知空串前向兼容，零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -217,6 +218,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"agentteamtools", 35},
     {"webfetchdecide", 19},
     {"memoryrecall", 23},
+    {"todostate", 7},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -325,6 +327,7 @@ int main()
  failed += runSuite("agentteamtools", tst_agentteamtools);
  failed += runSuite("webfetchdecide", tst_webfetchdecide);
  failed += runSuite("memoryrecall", tst_memoryrecall);
+ failed += runSuite("todostate", tst_todostate);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();
