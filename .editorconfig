@@ -1,0 +1,24 @@
+root = true
+
+# 保守基线：不强制 end_of_line（仓库现状 LF/CRLF 混存、无 .gitattributes，
+# 强制会引发既有文件的意外改写风暴）；只管字符集、缩进与行尾空白。
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{h,cpp}]
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,clang-format}]
+indent_style = space
+indent_size = 2
+
+[CMakeLists.txt]
+indent_style = tab
+indent_size = 4
+
+[*.{ps1,cmake}]
+indent_style = space
+indent_size = 4

@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # 仅 github-actions 生态：submodule（FluentUI/lcc）与无 manifest 的 Qt 依赖
+  # 不适用 dependabot。monthly 而非 weekly：单人仓，控制升级 PR 噪音。
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

@@ -1400,3 +1400,25 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   剥历史叙事 + 顺带更新被 PCH 推翻的旧事实句），**27,991 码元（余量 9）**，agentsize
   pass=15 fail=0、全量 3631 pass / 0 fail。纪律补充：**凡改 AGENTS.md，提交前必跑 agentsize**
   ——改文档也是改被测物。
+### CI 补课批（2026-12-10，concurrency + 失败取证 + 工程卫生）
+
+- **concurrency 组**（yml）：`group = workflow-ref`，`cancel-in-progress` 用表达式豁免
+  `refs/tags/`——tag 的 run 负责 Release 资产上传，被取消 = 发布缺资产；分支连推只保最新。
+- **失败取证链**：configure/build/ctest 三步各 `2>&1 | Tee-Object` 落盘
+  （build/configure.log、build.log、ctest.log）+ `$LASTEXITCODE` 显式 throw（原生 exe 在
+  pwsh 管道后的退出码不会自动 fail step）；新增 `Upload failure logs` 步（`if: failure()`，
+  upload-artifact@v4，三份日志 + CMakeCache.txt，`if-no-files-found: ignore`，retention 7 天）。
+- **工程卫生**：`.editorconfig`（**不强制 end_of_line**——仓库 LF/CRLF 混存且无
+  .gitattributes，强制会引发既有文件改写风暴；只管字符集/缩进/尾空白）、`.clang-format`
+  （LLVM 基线 4 空格 / 100 列 / c++17，**禁止对存量源全仓重排**，保 git blame）、
+  `.github/dependabot.yml`（仅 github-actions 生态，monthly 控噪音）。
+- **cmake/ 死引用删除**：根 CMakeLists 的 `CMAKE_MODULE_PATH` 追加行删除（`git ls-files
+  cmake/` = 0 个 tracked 文件、本地目录不存在）；configure 复跑 exit=0 无副作用。
+- **否决登记（防重复提议）**：sccache/ccache 编译缓存在本仓 CI **不适用**——
+  `CMAKE_CXX_COMPILER_LAUNCHER` 只对 Ninja/Makefile 生成器生效，CI 与本地同为
+  `Visual Studio 17 2022` 生成器（msbuild 不经 launcher 包装）；换 Ninja 需重构 MSVC
+  环境链（vcvars/PATH/Qt prefix 定位），超出收益/风险边界。
+- **MIN_PASS 口径核实（推翻前判）**：子代理曾报「workflow 3268 vs 实测 3710 口径漂移约
+  70 条」——**不成立**：3268 本就是 f3157d3 批按「当轮带夹具实跑 3631×0.9≈3267.9 取整」
+  设的（yml 注释 3268 条目原文），本轮实测 3631 与之逐字自洽；3710 是更早批次的历史
+  叙事值，引用时须分语境。零改动。

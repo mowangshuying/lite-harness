@@ -42,6 +42,13 @@ on:
       - 'tests/**'
       - '3rdparty/**'
       - '.github/workflows/Windows-Qt6.9.0.yml'
+
+# 同 ref 连推只保最新一轮，旧 run 取消省 runner；tag push 永不取消——tag 的 run 负责
+# Release 资产上传（upload-release-action），被取消 = 发布缺资产，故显式表达式豁免。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
 
   build:
@@ -95,8 +102,10 @@ jobs:
           if (-not $prefix) { throw 'qmake -query QT_INSTALL_PREFIX returned empty' }
           if (-not (Test-Path (Join-Path $prefix 'bin\lrelease.exe'))) { throw "lrelease not found under $prefix (LinguistTools missing?)" }
           Write-Output "Qt prefix: $prefix (version $((qmake -query QT_VERSION).Trim()))"
-          cmake -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
-          cmake --build build --config Release --parallel
+          cmake -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix" 2>&1 | Tee-Object -FilePath build/configure.log
+          if ($LASTEXITCODE -ne 0) { throw "configure failed with exit $LASTEXITCODE" }
+          cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath build/build.log
+          if ($LASTEXITCODE -ne 0) { throw "build failed with exit $LASTEXITCODE" }
           Get-Item build\bin\lite-harness.exe
 
       # 单元测试（ctest）：跑在 Release 构建之后、打包之前——测试失败即中止流程，
@@ -299,7 +308,23 @@ jobs:
           $env:LITE_TEST_MIN_PASS = '3268'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
-          ctest --test-dir build -C Release --output-on-failure
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log
+          if ($LASTEXITCODE -ne 0) { throw "ctest failed with exit $LASTEXITCODE" }
+
+      # 失败取证：configure/build/ctest 三份 tee 日志 + CMake 缓存快照随 run 落 artifact，
+      # 失败时不必下钻 Actions 日志页（超长 msbuild 输出在页面上会截断）。
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs-${{ github.run_number }}
+          path: |
+            build/configure.log
+            build/build.log
+            build/ctest.log
+            build/CMakeCache.txt
+          retention-days: 7
+          if-no-files-found: ignore
 
       # CPack ZIP（AGENTS.md「打包」节实证链）：--config 必带否则报 generator not specified；
       # cpack 不触发编译，staging 取上一步 Release 产物 build/bin/lite-harness.exe。

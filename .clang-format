@@ -1,0 +1,6 @@
+# 保守基线：只作为新代码的格式规范，禁止对存量源做全仓重排（保留 git blame 完整性）。
+---
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+Standard: c++17
