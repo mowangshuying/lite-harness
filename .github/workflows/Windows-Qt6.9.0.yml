@@ -66,7 +66,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # 仅 init FluentUI 单路径、不用 submodules: recursive（与蓝本差异的取舍）：
       # .gitmodules 里的 3rdparty/lcc 仅为移植规格参考、从不进构建图，recursive 会白白
