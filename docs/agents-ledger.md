@@ -1375,3 +1375,8 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   run#162 job `02:53:14Z→03:15:49Z`（22:35）——预期省 279 TU + gallery qrc 后显著下降。本地包与
   CI 资产两口径分开登记纪律不变。
 - **登记提交未推送**：推送策略承接上条「遗留」，交用户决定。
+### main 推送与 CI 触发（2026-12-10 实测）
+
+- **推送**：`git push origin main` exit=0，`77b3515..3941a0c main -> main`——连带此前两个未推提交（`f3157d3` 测试断言清理 + MIN_PASS 3257→3268、`3dfa689` 发布复核台账）一并上去，前条「遗留」的推送悬置就此闭合（用户拍板）。推后 `git ls-remote origin refs/heads/main` = `3941a0c8…`，与本地 HEAD 同值。
+- **CI run#163**（id=48464853480，`event=push`，`head_branch=main`，`head_sha=3941a0c`）：`created_at=2026-12-10T03:30:16Z` 时 `in_progress`；GitHub API `display_title` 回读为正常中文——提交信息 UTF-8 存储的第二个独立证据（首个是本地 .NET Process 强制 UTF-8 解码）。
+- **待 run#163 终局后重记**：① step5 构建时长对照 run#162 job 基线 22:35（本轮省 279 TU + gallery qrc，预期显著下降）——这是裁剪收益的直接实测；② CI 资产条目数**不在本次重记**：main push 的 run 只跑 cpack 不上传资产（资产上传仅 `s*` tag 触发），条目数重记须等下一次 tag 发布 run。
