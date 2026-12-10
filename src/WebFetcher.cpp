@@ -2,6 +2,7 @@
 
 #include "AgentConstants.h"
 #include "UpdateRules.h"
+#include "WebFetchDecide.h" // s18.9 测试切口批：编排层纯决策抽头（tst_webfetchdecide 直测）
 #include "WebRules.h"
 
 #include <QCoreApplication>
@@ -97,7 +98,7 @@ void Request::onReadyRead()
     // responses send no length, and a server that lies about one is exactly the case the
     // cap exists for. Aborting here still lands in finishReply(), where the overflow flag
     // decides which text the model gets.
-    if (m_body.size() > AgentConst::kWebMaxBytes) {
+    if (WebFetchDecide::bodyOverflow(m_body.size())) {
         m_overflow = true;
         m_reply->abort();
     }
@@ -158,7 +159,7 @@ void Request::finishReply()
     const bool overflow = m_overflow;
     const bool timedOut = m_timedOut;
 
-    if (!location.isEmpty() && status >= 300 && status < 400) {
+    if (WebFetchDecide::shouldFollowRedirect(location, status)) {
         followRedirect(hop, location);   // owns the teardown of this reply
         return;
     }
@@ -169,17 +170,9 @@ void Request::finishReply()
     reply->deleteLater();
     m_reply = nullptr;
 
-    QString failure;
-    if (overflow)
-        failure = WebRules::sizeGateText(WebRules::SizeGate::TooLarge, m_body.size());
-    else if (timedOut)
-        failure = WebRules::timeoutText();
-    else if (status <= 0)
-        failure = WebRules::networkFailureText(errorText);   // no HTTP response: DNS/connect/TLS
-    else if (status < 200 || status >= 300)
-        failure = WebRules::httpStatusText(status, m_originText);
-    else if (error != QNetworkReply::NoError)
-        failure = WebRules::networkFailureText(errorText);   // headers said 200, transport disagreed
+    const QString failure = WebFetchDecide::terminalFailure(
+        overflow, timedOut, status, errorText,
+        error != QNetworkReply::NoError, m_body.size(), m_originText);
 
     if (!failure.isEmpty()) {
         deliver(false, failure);

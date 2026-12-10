@@ -1455,3 +1455,26 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   故零改写、不另写版权头——项目版权声明如需可后补进源文件头，另案）。
   工程卫生清单至此全落：LICENSE / .clang-format / .editorconfig / dependabot /
   cmake 死引用清理。
+### WebFetchDecide.h 抽头批（2026-12-10 实测，WebFetcher 编排判据）
+
+- **改动**：WebFetcher.cpp 编排层三块纯决策抽到新纯头 `src/WebFetchDecide.h`
+  （QtCore-only：`shouldFollowRedirect` / `bodyOverflow` / `terminalFailure`——后者把
+  `error != QNetworkReply::NoError` 参数化为 bool transportError，纯头即脱离 QtNetwork）；
+  WebFetcher.cpp 四处改调（include / onReadyRead 溢出判定 / finishReply 重定向判定 /
+  终局折叠块），行为逐字等价。WebFetcher 本体仍链 Qt6::Network 不进测试目标（AGENTS
+  硬纪律不破）；文案单源仍在 WebRules.h（tst_webrules 钉文案，本套件钉折叠顺序）。
+- **新套件 tst_webfetchdecide（19 断言，零夹具恒跑）**：①重定向判定 3xx 且带 Location
+  才跟随（300/301/302/399 正例、无 Location/200/299/400 反例，共 8 条）②bodyOverflow
+  恰在上限不触发、cap+1 触发、空体不触发（3 条）③终局折叠优先级逐场景（溢出压过同时
+  置位的超时 / 超时压过 503 / status≤0 带 reason / 404 含 origin / 200+transport 错 /
+  干净 200 与 299 空串 / 3xx 无 Location 走终局 httpStatus，共 8 条）。
+- **实测**：configure exit=0（tests vcxproj 含 webfetchdecide）；全量构建 **12 秒**
+  （PCH 增量：WebFetcher.cpp + main.cpp + 新 tst + 重链）；ctest 1/1 Passed 6.81s；
+  webfetchdecide **19/0**、agentteamtools 39/0、agentsize 棘轮 15/0；全量
+  **3689 pass / 0 fail / 1 skip**（= 3670 + 19）。
+- **门禁同步 + 一处自纠**：kSuiteFloors 登记 `{"webfetchdecide", 19}`（恒跑实跑值，
+  口径同 webrules 303 先例）；MIN_PASS 初稿误按预估 3691 写 3321——实跑 3689，
+  回填修正 **3300→3320**（3689×0.9≈3320.1 取整，f3157d3 先例同口径），注释同步；
+  套件数 53→54。
+- **main.cpp 声明区修复**：上批子串替换曾使 s18.6 旧注释粘连到 tst_agentteamtools
+  行尾并残留一行无注释重复声明（重复声明合法但难看），本批重建三行结构并删除重复。

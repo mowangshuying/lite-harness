@@ -77,8 +77,9 @@ int tst_weboffload();          // web_fetch 交付侧卸载判据纯头（WebOff
 int tst_webrules();            // web_fetch 判据纯头（WebRules.h，零 IO）：URL 归一与校验/SSRF 字面 IP 门（含十进制与 IPv6 形态）/重定向逐跳再判/字节与字符双闸门/内容类型分派/HTML→正文抽取与实体解码/失败文案前缀/回执截断标注，零夹具恒跑，不发任何真实网络请求
 int tst_agentsize();           // s18.7 文档分层批闸门：AGENTS.md 注入窗口锚点在窗 + 体量棘轮 + 台账落点存在且与正文不双写（读仓库根两文件，仅 QtCore，LITE_REPO_ROOT 编译期注入）
 int tst_bashrunner();          // s18.7 bash 执行链判据（BashRunner.cpp，首个「零改动即可入表却漏着」的 QtCore 引擎 TU）：dangerWarning 匹配语义与 Error: 承重前缀 / 空条目等于全拦 / truncateOutput 上限判据 > 非 >= 与 isEmpty 兜底 / finalizeOutput 超时分支先于读缓冲，零夹具恒跑
-int tst_imageattach();
-int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamTools.h 抽头批，AgentLoopTeam.cpp 首个可测切口）：数量与名字集合逐字（submit_plan/send_message 不在 ToolNames 用字面量）/ D5 Lead 独占件与 mcp__ 零出现 / OpenAI 信封与 parameters.object / list_tasks 省略 required 键（lcc 同型）/ bash 无 run_in_background / desc 句号 parity 逐字 / static 缓存稳定性，零夹具恒跑         // s18.6 图片附件载荷纯头（ImageAttach.h）：魔数嗅探含五类正例与六类负例/MIME↔扩展名两向往返/内容哈希命名/附件名形态守卫（越界·分隔符·盘符全拒）/引用两向/体量与张数闸门边界/data URL 拼装，零夹具恒跑
+int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h）：魔数嗅探含五类正例与六类负例/MIME↔扩展名两向往返/内容哈希命名/附件名形态守卫（越界·分隔符·盘符全拒）/引用两向/体量与张数闸门边界/data URL 拼装，零夹具恒跑
+int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamTools.h 抽头批，AgentLoopTeam.cpp 首个可测切口）：数量与名字集合逐字（submit_plan/send_message 不在 ToolNames 用字面量）/ D5 Lead 独占件与 mcp__ 零出现 / OpenAI 信封与 parameters.object / list_tasks 省略 required 键（lcc 同型）/ bash 无 run_in_background / desc 句号 parity 逐字 / static 缓存稳定性，零夹具恒跑
+int tst_webfetchdecide();      // WebFetcher 编排层纯决策判据（WebFetchDecide.h 抽头批，WebFetcher 链 Qt6::Network 进不了测试目标）：重定向判定 3xx 且带 Location（300/399 边界含）/ body 溢出按实际累积字节判且恰在上限不触发 / 终局失败折叠优先级序（溢出 > 超时 > 无响应 > 非 2xx > 200 但 transport 错）逐场景钉死，文案单源仍在 WebRules，零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -213,6 +214,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"weboffload", 36},
     {"slashcommands", 101},
     {"agentteamtools", 35},
+    {"webfetchdecide", 19},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -319,6 +321,7 @@ int main()
     // 判据全在 AgentsSplit.h 纯头（围栏状态机/归属/slug/渲染/截断），零夹具恒跑。
     failed += runSuite("agentssplit", tst_agentssplit);
  failed += runSuite("agentteamtools", tst_agentteamtools);
+ failed += runSuite("webfetchdecide", tst_webfetchdecide);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

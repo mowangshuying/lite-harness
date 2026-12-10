@@ -308,7 +308,10 @@ jobs:
           # 3300 = 当轮带夹具实跑 3670×0.9≈3303 取整（口径见上块注释）。上一登记 3268 系
           # 断言清理批；本批新增 tst_agentteamtools 39 条（AgentTeamTools.h 抽头批，
           # 零夹具恒跑故带/不带夹具两形态等量上浮），套件数 52→53。
-          $env:LITE_TEST_MIN_PASS = '3300'
+          # 3320 = 当轮带夹具实跑 3689×0.9≈3320.1 取整（口径见上块注释）。上一登记 3300 系
+          # AgentTeamTools 抽头批；本批新增 tst_webfetchdecide 19 条（WebFetchDecide.h
+          # 抽头批，零夹具恒跑两形态等量上浮），套件数 53→54。
+          $env:LITE_TEST_MIN_PASS = '3320'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log
