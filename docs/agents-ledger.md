@@ -1570,3 +1570,17 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **实测**：configure+全量构建 exit=0（增量，SessionSidebar/TodoCard/main/新 tst）；
   todostate **7/0**；全量 **3719 pass / 0 fail / 1 skip**（= 3712 + 7）；agentsize 棘轮
   15/0（本批未动 AGENTS.md）。套件数 55→56。
+### Dependabot PR×2 合并批（2026-12-10 实测，actions 大版本升级）
+
+- **PR#2**（checkout v5→v7，squash → `9fddf93`）：release notes 审查——唯一 [BREAKING]
+  是 `pull_request_target` 事件的安全默认值变更（GitHub blog 2026-06-18 safer defaults），
+  本 workflow 只有 push/pull_request 触发，不受影响；checkout 步已被 dependabot 分支 CI
+  （run#168 success）实际使用验证。
+- **PR#1**（upload-artifact v4→v7，squash → `a2d5a12`）：v5/v6 是 Node 24 运行时迁移
+  （托管 runner windows-2022 满足最低 2.327.1）、v7 是 Direct Uploads 新特性；失败取证步
+  的输入参数（name/path/retention-days/if-no-files-found）无改名——兼容。
+  **风险提示**：该步 `if: failure()`，分支 CI 全绿未实际触发过——参数兼容性凭 release
+  notes 而非实跑，首次失败取证时留意 artifact 是否正常产出（不达标再回 v4）。
+- **合并方式**：squash（保持 main 线性历史）+ 删 dependabot 分支；本地 pull 对齐 a2d5a12。
+- **CI**：run#175（批次 I）success；run#177（a2d5a12，含两升级的最终 main）in_progress
+  ——验证 checkout v7 实际运行 + 56 套件 + MIN_PASS 3347 门禁。
