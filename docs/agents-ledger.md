@@ -1422,3 +1422,29 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   70 条」——**不成立**：3268 本就是 f3157d3 批按「当轮带夹具实跑 3631×0.9≈3267.9 取整」
   设的（yml 注释 3268 条目原文），本轮实测 3631 与之逐字自洽；3710 是更早批次的历史
   叙事值，引用时须分语境。零改动。
+### AgentTeamTools.h 抽头批（2026-12-10 实测，AgentLoopTeam.cpp 首个可测切口）
+
+- **改动**：`teammateToolsDefinition()` 从 AgentLoopTeam.cpp（711→605 行）抽到新纯头
+  `src/AgentTeamTools.h`（具名 namespace + inline，MemoryRules.h 先例，实现逐字搬运）；
+  AgentLoopTeam.h 的声明块删除、转 include 纯头（防「非 inline 声明 + inline 定义」的
+  ill-formed NDR）；AgentLoopTeam.cpp 补显式 include。原 TU include AgentLoop.h（QOpenAi/
+  QObject 世界）进不了 QtCore-only 测试目标，schema 工厂是其中唯一纯函数——D5 决策与
+  lcc parity 全压在它上面，此前 711 行零覆盖。
+- **新套件 tst_agentteamtools（39 断言，零夹具恒跑）**：①数量与名字集合逐字（submit_plan/
+  send_message 不在 ToolNames.h——引擎匿名 ns 单源，集合用字面量）②D5 七个 Lead 独占件
+  （create_task/update_task/spawn/worktree/load_skill/compact/todo_write）与 mcp__ 零出现
+  ③OpenAI 信封形态（type=function / function 三键 / parameters.type=object，循环 20 条）
+  ④list_tasks 刻意省略 required 键（lcc 同型）且其余 9 个 required 非空 ⑤bash 恰
+  {command} 且无 run_in_background（队友不建后台台账）⑥desc 句号 parity 逐字
+  （bash 带句号 lcc :103 / read_file 无句号 lcc :113，Gate③ NIT-2）⑦函数局部 static
+  缓存两次调用逐字相等。
+- **实测**：configure exit=0（GLOB 收入新 tst，build/lite-harness-tests.vcxproj 含
+  agentteamtools——注意测试 vcxproj 在 build 根不在 build/tests/）；全量构建 **12 秒**
+  （PCH 生效的增量重编：AgentLoopTeam.cpp + main.cpp + 新 tst + 重链）；ctest
+  1/1 Passed 6.61s；agentsize 15/0（棘轮保持绿——本批未动 AGENTS.md）；agentteamtools
+  39/0；全量 **3670 pass / 0 fail / 1 skip**（= 3631 + 39，与 yml 注释预估值逐字吻合）。
+- **门禁同步**：`kSuiteFloors` 登记 `{"agentteamtools", 35}`（不在表内 = GATE FAIL，
+  main.cpp:240 闸门）；MIN_PASS **3268→3300**（3670×0.9≈3303 取整，注释按批次口径追加）；
+  套件数 52→53。
+- **澄清**：API 巡检曾见 run#167/168 挂陌生 sha——`git fetch` 后确认 main 与本地齐平
+  （82d19cc），属其他分支 run 非主干干扰；本批提交时无冲突。

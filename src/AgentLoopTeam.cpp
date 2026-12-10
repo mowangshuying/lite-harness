@@ -9,6 +9,7 @@
 #include "ModelPrefs.h" // s18.5 每模型思考偏好（thinkingParamsFor）
 
 #include "AgentLoopTeam.h"
+#include "AgentTeamTools.h" // s18.9 测试切口批：schema 工厂抽头（tst_agentteamtools 直测）
 #include "AgentLoopInternal.h"
 #include "MessageContent.h" // s18.6 图片输入批：content 两形态的拼接口
 #include "ToolNames.h"
@@ -602,110 +603,4 @@ void AgentLoop::updateTeamRosterBroadcast()
         return; // 边沿检测：无变化不广播（初值空串=空名册，首 tick 不刷屏）
     m_teamRosterSignature = signature;
     emit teamRosterChanged();
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 队友侧 10 工具 schema（lcc TEAMMATE_TOOLS :100-212 逐字；决策 D5 与主表缓存分立）
-// ═══════════════════════════════════════════════════════════════
-
-QJsonArray AgentLoopTeam::teammateToolsDefinition()
-{
-    // 禁翻区：全部 QStringLiteral、永不 tr()（发往 LLM，纪律同主表 createToolsDefinition）。
-    static const QJsonArray cached = [] {
-        auto prop = [](const QString &type) {
-            QJsonObject o;
-            o[QStringLiteral("type")] = type;
-            return o;
-        };
-        auto tool = [&prop](const QString &name, const QString &description,
-                            const QList<QPair<QString, QString>> &props,
-                            const QStringList &required) {
-            QJsonObject properties;
-            for (const auto &p : props)
-                properties.insert(p.first, prop(p.second));
-            QJsonObject parameters;
-            parameters[QStringLiteral("type")] = QStringLiteral("object");
-            parameters[QStringLiteral("properties")] = properties;
-            if (!required.isEmpty()) {
-                QJsonArray req;
-                for (const QString &r : required)
-                    req.append(r);
-                parameters[QStringLiteral("required")] = req;
-            }
-            QJsonObject function;
-            function[QStringLiteral("name")] = name;
-            function[QStringLiteral("description")] = description;
-            function[QStringLiteral("parameters")] = parameters;
-            QJsonObject item;
-            item[QStringLiteral("type")] = QStringLiteral("function");
-            item[QStringLiteral("function")] = function;
-            return item;
-        };
-
-        QJsonArray tools;
-        // —— 基五件（lcc _TEAMMATE_BASE_TOOLS；bash 无 run_in_background——队友不建后台台账）
-        tools.append(tool(QStringLiteral("bash"), QStringLiteral("Run a shell command."),
-                          {qMakePair(QString(QStringLiteral("command")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("command")}));
-        // Gate③ NIT-2：desc 逐字对齐 lcc :113/:122（无句号；bash "Run a shell
-        // command." lcc :103 原文带句号，lite 保持带句号=正确 parity）
-        tools.append(tool(QStringLiteral("read_file"), QStringLiteral("Read file contents"),
-                          {qMakePair(QString(QStringLiteral("path")),
-                                     QString(QStringLiteral("string"))),
-                           qMakePair(QString(QStringLiteral("limit")),
-                                     QString(QStringLiteral("integer")))},
-                          {QStringLiteral("path")}));
-        tools.append(tool(QStringLiteral("write_file"), QStringLiteral("Write content to a file"),
-                          {qMakePair(QString(QStringLiteral("path")),
-                                     QString(QStringLiteral("string"))),
-                           qMakePair(QString(QStringLiteral("content")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("path"), QStringLiteral("content")}));
-        tools.append(tool(QStringLiteral("edit_file"),
-                          QStringLiteral("Replace exact text in a file once."),
-                          {qMakePair(QString(QStringLiteral("path")),
-                                     QString(QStringLiteral("string"))),
-                           qMakePair(QString(QStringLiteral("old_string")),
-                                     QString(QStringLiteral("string"))),
-                           qMakePair(QString(QStringLiteral("new_string")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("path"), QStringLiteral("old_string"),
-                           QStringLiteral("new_string")}));
-        tools.append(tool(QStringLiteral("glob"),
-                          QStringLiteral("Find files matching a glob pattern; ** matches recursively."),
-                          {qMakePair(QString(QStringLiteral("pattern")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("pattern")}));
-        // —— 团队协作五件（submit_plan 不在 ToolNames：引擎匿名 ns 单源，此处 schema 字面量）
-        tools.append(tool(QStringLiteral("send_message"),
-                          QStringLiteral("Send an intermediate message to 'lead' or an active teammate."),
-                          {qMakePair(QString(QStringLiteral("to")),
-                                     QString(QStringLiteral("string"))),
-                           qMakePair(QString(QStringLiteral("content")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("to"), QStringLiteral("content")}));
-        tools.append(tool(QStringLiteral("submit_plan"),
-                          QStringLiteral("Submit a work plan for Lead approval."),
-                          {qMakePair(QString(QStringLiteral("plan")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("plan")}));
-        // list_tasks：空 properties 且不写 required 键（lcc 同型；tool 工厂对空
-        // required 列表即省略该键，口径同主表 list_tasks 手搓件）
-        tools.append(tool(QStringLiteral("list_tasks"),
-                          QStringLiteral("List tasks with status, owner, and dependencies."),
-                          {}, {}));
-        tools.append(tool(QStringLiteral("claim_task"),
-                          QStringLiteral("Claim a pending task whose dependencies are complete."),
-                          {qMakePair(QString(QStringLiteral("task_id")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("task_id")}));
-        tools.append(tool(QStringLiteral("complete_task"),
-                          QStringLiteral("Complete the task claimed by this agent."),
-                          {qMakePair(QString(QStringLiteral("task_id")),
-                                     QString(QStringLiteral("string")))},
-                          {QStringLiteral("task_id")}));
-        return tools;
-    }();
-    return cached;
 }
