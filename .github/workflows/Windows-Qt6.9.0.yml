@@ -84,9 +84,10 @@ jobs:
       # （install-qt-action 会把 Qt bin 加入 PATH），不依赖 runner 盘符/目录布局，并以
       # lrelease 存在性做前置断言（qt_add_translations 构建期必需）。
       # 必须全量构建（不加 --target lite-harness）：install 规则在 configure 期注册进全树
-      # 安装清单，FluentUI 子项目（gallery.exe/cmark.exe 等）的规则也在其中；CPack 逐条
-      # file(INSTALL) 时缺文件=硬错误中止，根级清理 install(CODE) 依赖「子先父后」执行序
-      # 根本没轮到。s12.2 两条 run 实证挂此坑（CPack Error: cannot find gallery.exe/cmark.exe）。
+      # 安装清单，FluentUI 子项目（cmark.exe 等；gallery 已由根侧 BUILD_GALLERY=OFF 退出
+      # 构建图）的规则也在其中；CPack 逐条 file(INSTALL) 时缺文件=硬错误中止，根级清理
+      # install(CODE) 依赖「子先父后」执行序根本没轮到。s12.2 两条 run 实证挂此坑
+      # （CPack Error: cannot find gallery.exe/cmark.exe；gallery 一侧已根治）。
       - name: Msvc configure & build (Release, all targets)
         shell: pwsh
         run: |

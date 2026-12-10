@@ -34,7 +34,8 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - **构建工具不在 PATH:** 从 `build/CMakeCache.txt` 取 `CMAKE_COMMAND`，`ctest`/`cpack` 同目录，**别写死路径**。
 - **目录/输出:** `build/`（`build/lite-harness.sln`）→ `build/bin/lite-harness.exe`。
 - **编译:** `/W4 /utf-8`（无 `/WX`）；仅链 Qt6 Widgets/Svg/Network + FluentUI::Controls/Utils（另需 LinguistTools）。
-- **必须全目标**（勿 `--target lite-harness`）：FluentUI 的 install 规则 configure 期即入全树清单，单目标缺 gallery/cmark 会让 cpack `file(INSTALL)` 硬错误中止。
+- **必须全目标**（勿 `--target lite-harness`）：FluentUI 的 install 规则 configure 期即入全树清单，单目标缺 cmark.exe 等工具目标会让 cpack `file(INSTALL)` 硬错误中止（gallery 一侧已根治，见下条）。
+- **构建死重裁剪（根 CMakeLists，勿改回）**：`set(BUILD_GALLERY OFF)` 必须在 `add_subdirectory(3rdparty/FluentUI)` **之前**——CMake `option()` 遇父作用域同名普通变量不覆盖，gallery 连同其 install 规则整体退出构建图（s12.2「cpack 缺 gallery.exe 硬错误」的根治）；examples vendor 无门且无 install 规则、产物从不进 staging，根侧 `if (TARGET examples) set_target_properties(... EXCLUDE_FROM_ALL TRUE)` 关闭（if 卫兵防 vendor 改名）。两者合计 279 个源文件此前每轮全量编译后即被丢弃。submodule 不动。
 - **CI:** `.github/workflows/Windows-Qt6.9.0.yml`（main push/PR 按 paths 触发构建 + ctest + cpack；`v*`/`s*` tag 同一流水线上传 zip）；`branches` 与 `tags` 必须同写。
 - **前置:** `git submodule update --init 3rdparty/FluentUI`（必需）；`3rdparty/lcc` 不参与构建。
 - **打包（唯一部署路径）:** `LITE_PACKAGE` 默认 ON；先构建 exe，再 `cpack --config build/CPackConfig.cmake -B build`（`--config` 必带）→ `build/lite-harness-s<版本>-win64.zip`。**条目数分本地包与 CI 资产两种产物，分开登记、每次实测重记**；自更新校验取 CI 资产的 API `digest`。顶层 `bin/` = exe + Qt 运行时 + VC 库 + qt.conf，根级 `plugins/` + `translations/`。机制：① windeployqt 固定 `--dir . --libdir bin`，故 exe 必须 `RUNTIME DESTINATION bin`；② FluentUI 子项目在同一 staging 注册 install，根级 `install(CODE)` 整删垃圾 + 删 `bin/` 内非 lite-harness.exe（子目录规则先于父目录）；③ FluentUI 泄漏过 `include(CPack)`，根尾后发覆盖才生效；④ cpack 不触发编译，staging 取 `build/bin/` 当前 exe，原就地 `deploy` 已摘除。

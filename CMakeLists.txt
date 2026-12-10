@@ -65,8 +65,26 @@ if (MSVC_IDE)
 	message(STATUS "CMAKE_VS_DEBUGGER_ENVIRONMENT: ${CMAKE_VS_DEBUGGER_ENVIRONMENT}")
 endif()
 
+# 构建死重裁剪：gallery（124 个源文件 + 大 qrc 资源）编译产物只被下方 install(CODE)
+# 剥除段扔掉，打包条目数与它无关。vendor 的 option(BUILD_GALLERY ...) 见到父作用域
+# 已存在的同名普通变量时不覆盖（CMake option 语义），故必须在 add_subdirectory **之前**
+# set 才生效——gallery 整体退出构建图，其 install 规则也随之不注册，cpack 的
+# file(INSTALL) 清单里不再有 Gallery exe。这正是 s12.2「cpack 缺 gallery.exe 硬错误
+# 中止」教训的反方向根治：当年 install 规则引用缺失目标文件即炸，如今规则根本不注册。
+set(BUILD_GALLERY OFF)
 # add_subdirectory(src)
 add_subdirectory(3rdparty/FluentUI)
+# examples demo（155 个源文件）链 qscintilla/qrcode/Charts/Core5Compat/ads 全家，但
+# vendor 的 examples/CMakeLists.txt 没有 install 规则、产物从不进 staging（剥除段删的
+# bin/ 多余 exe 全部来自 gallery），编译纯粹是死重。EXCLUDE_FROM_ALL 让无 --target 的
+# 全量构建跳过它；其依赖的第三方库（qscintilla/qrcode/cmark/ads）是 3rdparty 段直接
+# add_library 的常规目标、仍在 all 里（controls 本就链它们），不受影响。vendor 无门
+# （add_subdirectory("examples") 无条件执行），submodule 不改，此为纯根侧关法；
+# if(TARGET) 卫兵防 vendor 改名后 configure 直接失败（目标名取目录名，见其 CMakeLists
+# 的 cmake_path(GET ... FILENAME ModName)）。
+if (TARGET examples)
+	set_target_properties(examples PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
 # 摘除 sqlite / sqlite_orm 子构建：全仓零引用（src/ 与 FluentUI 均经 grep 核实），
 # 免去约 25 万行 C 死重编译；3rdparty 目录保留，仅移出构建图
 # 原全局 include_directories 一并移除：sqlite_orm/include 随死依赖删除，

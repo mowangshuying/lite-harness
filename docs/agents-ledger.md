@@ -1348,3 +1348,30 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   `77b3515`、`git branch -r --contains f3157d3` 为空。本台账登记提交落在其之上，**未 push**——
   推 main 会连带发布他人未经 CI 验证的提交，交用户决定。
 - tag 落点 `77b3515` 不受影响：它已在远端且 run#161/#162 双绿。
+
+### FluentUI 构建死重裁剪（2026-12-03 实测）
+
+- **改动**（仅根 `CMakeLists.txt` 两处门控，submodule 不动）：① `set(BUILD_GALLERY OFF)` 置于
+  `add_subdirectory(3rdparty/FluentUI)` **之前**——CMake `option()` 遇父作用域同名普通变量不覆盖，
+  gallery（124 个 cpp+h / 234KB + 大 qrc）整体退出构建图、其 install 规则随之不注册；②
+  `if (TARGET examples) set_target_properties(examples PROPERTIES EXCLUDE_FROM_ALL TRUE)`——vendor 的
+  examples/CMakeLists.txt 无门（`add_subdirectory("examples")` 无条件）且**没有 install 规则**、产物
+  从不进 staging，EXCLUDE_FROM_ALL 让无 `--target` 的全量构建跳过它（155 个 cpp+h / 160KB）；
+  `if (TARGET)` 卫兵防 vendor 改名。两者合计 279 个 TU 级文件此前每轮全量编译后即被剥除段丢弃或
+  从未进包。
+- **configure 侧取证**：重配置 exit=0；`build/lite-harness.sln` 中 gallery.vcxproj 条目消失（grep 仅剩
+  examples 一条）；首跑 PowerShell 报 status 1 是 stderr 合并的 NativeCommandError 噪音，
+  `build/reconf.log` 内 CMake 零 Error（仅 Qt 常规 WalkLibs warning）。
+- **构建侧取证**：全量构建（无 `--target`，与 CI 同口径）`exit=0`，日志 `build/rel-build.log` 40 行内
+  gallery/examples 编译痕迹 **0 条**；`qscintilla`/`utils`/`controls` 因 AUTOMOC collect-json 重跑而
+  重链，主 exe 链接输入未变未重链（`build/bin/lite-harness.exe` 时间戳停在 10:01:46 上批）——裁剪
+  不触源码、产物等价。MSBuild 残留 node 进程无 `cl`/`link`/`cmake` 在途，按既有核验口径放行。
+- **ctest**：`1/1 Test #1: lite-harness-tests Passed 6.79 sec`（0 failed），TMPROOT 按规注入。
+- **cpack 本地包**：`57,238,389 字节 / 75 条目`（`ZipArchive.Entries.Count` 实测），与 s18.7.1 本机
+  基线**同字节同条目**；本轮 zip sha256 全值留档
+  `34d3be98531c0dca12faf285ca62408f9b8bd80e3c91517eb345e4ca08d46178`；zip 内 `.exe` 条目仅
+  `bin/lite-harness.exe`——包形态不变，死重裁剪不动包内容。
+- **CI 侧待重记**：CI 资产条目基线 69（s18.7.1 run#162）须下次 CI run 实测后重记；时长对照基线 =
+  run#162 job `02:53:14Z→03:15:49Z`（22:35）——预期省 279 TU + gallery qrc 后显著下降。本地包与
+  CI 资产两口径分开登记纪律不变。
+- **登记提交未推送**：推送策略承接上条「遗留」，交用户决定。
