@@ -31,19 +31,18 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 ## 构建
 
 - **工具链:** Qt 6.9.0 + MSVC 2022 + CMake 3.20+，C++17，仅 Windows；`CMAKE_PREFIX_PATH=C:\Qt\6.9.0\msvc2022_64`。
-- **构建工具不在 PATH:** 从 `build/CMakeCache.txt` 取 `CMAKE_COMMAND`，`ctest`/`cpack` 同目录，**别写死路径**。
-- **目录/输出:** `build/`（`build/lite-harness.sln`）→ `build/bin/lite-harness.exe`。
-- **编译:** `/W4 /utf-8`（无 `/WX`）；仅链 Qt6 Widgets/Svg/Network + FluentUI::Controls/Utils（另需 LinguistTools）。
-- **必须全目标**（勿 `--target lite-harness`）：FluentUI 的 install 规则 configure 期即入全树清单，单目标缺 cmark.exe 等工具目标会让 cpack `file(INSTALL)` 硬错误中止（gallery 一侧已根治，见下条）。
-- **构建死重裁剪（根 CMakeLists，勿改回）**：`set(BUILD_GALLERY OFF)` 必须在 `add_subdirectory(3rdparty/FluentUI)` **之前**——CMake `option()` 遇父作用域同名普通变量不覆盖，gallery 连同其 install 规则整体退出构建图（s12.2「cpack 缺 gallery.exe 硬错误」的根治）；examples vendor 无门且无 install 规则、产物从不进 staging，根侧 `if (TARGET examples) set_target_properties(... EXCLUDE_FROM_ALL TRUE)` 关闭（if 卫兵防 vendor 改名）。两者合计 279 个源文件此前每轮全量编译后即被丢弃。submodule 不动。
-- **CI:** `.github/workflows/Windows-Qt6.9.0.yml`（main push/PR 按 paths 触发构建 + ctest + cpack；`v*`/`s*` tag 同一流水线上传 zip）；`branches` 与 `tags` 必须同写。
+- **构建工具不在 PATH:** 从 `build/CMakeCache.txt` 取 `CMAKE_COMMAND`，`ctest`/`cpack` 同目录、勿写死。
+- **目录/输出:** `build/`（`lite-harness.sln`）→ `build/bin/lite-harness.exe`。
+- **编译:** `/W4 /utf-8`（无 `/WX`）；仅链 Qt6 Widgets/Svg/Network + FluentUI::Controls/Utils，另需 LinguistTools。
+- **必须全目标**（勿 `--target` 单跑）：FluentUI install 规则 configure 期入全树清单，缺 cmark.exe 等即 cpack `file(INSTALL)` 硬错误。**死重裁剪（勿改回）**：`set(BUILD_GALLERY OFF)` 置于 FluentUI `add_subdirectory` 之前（option 不覆盖父作用域已有变量，gallery 连 install 规则退出构建图）；examples 无门无 install 规则，根侧设 `EXCLUDE_FROM_ALL`（`if (TARGET)` 卫兵）。
+- **CI:** `.github/workflows/Windows-Qt6.9.0.yml`（push/PR 按 paths 触发构建+ctest+cpack；`v*`/`s*` tag 同流水线上传 zip）；`branches`/`tags` 必须同写。
 - **前置:** `git submodule update --init 3rdparty/FluentUI`（必需）；`3rdparty/lcc` 不参与构建。
-- **打包（唯一部署路径）:** `LITE_PACKAGE` 默认 ON；先构建 exe，再 `cpack --config build/CPackConfig.cmake -B build`（`--config` 必带）→ `build/lite-harness-s<版本>-win64.zip`。**条目数分本地包与 CI 资产两种产物，分开登记、每次实测重记**；自更新校验取 CI 资产的 API `digest`。顶层 `bin/` = exe + Qt 运行时 + VC 库 + qt.conf，根级 `plugins/` + `translations/`。机制：① windeployqt 固定 `--dir . --libdir bin`，故 exe 必须 `RUNTIME DESTINATION bin`；② FluentUI 子项目在同一 staging 注册 install，根级 `install(CODE)` 整删垃圾 + 删 `bin/` 内非 lite-harness.exe（子目录规则先于父目录）；③ FluentUI 泄漏过 `include(CPack)`，根尾后发覆盖才生效；④ cpack 不触发编译，staging 取 `build/bin/` 当前 exe，原就地 `deploy` 已摘除。
-- **链接坑:** Debug/Release 共用 `build/bin/`；运行中 exe 占文件 → LNK1168，重链前结束占用进程（**按路径过滤，绝不按名**：`Get-Process | Where-Object { $_.Path -eq "$PWD\build\bin\lite-harness.exe" } | Stop-Process -Force`——安装版同名，按名全杀会打掉用户实例）。FluentUI 首编 >15 分钟；主程序全量重编超单轮时限，正解是**同一命令跨轮续跑**（MSBuild 以 `.obj` 留存），勿拆目标。清 `cl`/`msbuild`/`link`/`vctip` 只在确认该轮结束后做，否则可能杀掉另一个在途构建。
-- **后台构建终局可能不投递:** 不等 `task_notification`；核验 `cl`/`msbuild`/`link`/`vctip`/`cmake` 是否清空、`build/**/*.obj` 与两个 exe 时间戳是否更新到本轮（改夹具时尤其看测试 exe），再跑 `ctest`。`| Select-Object -Last N` 会吞中间输出，看进度用 `*> build/rel-build.log` + `Get-Content -Wait`。
-- **源文件收集:** `file(GLOB CONFIGURE_DEPENDS "src/*.cpp" "src/*.h")` + `GLOB_RECURSE "stylesheet/*.qss"`；新增无需改 CMakeLists，但 GLOB 只在 configure 期求值——新增 `.cpp` 后先确认重配置过，否则链接期 unresolved external。
-- **手工回归:** 冒烟清单 `docs/doc.md` 第三部分（锚点 `#checklist`），按改动面选 P0/P1/P2。
-- **冒烟起法:** `Start-Process` 走 ShellExecute 会对未签名 exe 弹安全警告阻塞启动——一律 `[System.Diagnostics.Process]::Start` + `UseShellExecute=$false`，Qt bin 注入 PATH。UIA：`FluPushButton` 可 Invoke；**导航项是 Text 节点，Invoke 不切页，须坐标点击**；截屏 `CopyFromScreen`；关窗 `WindowPattern.Close()`。
+- **打包（唯一部署路径）:** `LITE_PACKAGE` 默认 ON；`cpack --config build/CPackConfig.cmake -B build`（`--config` 必带）→ `build/lite-harness-s<版本>-win64.zip`。**条目数分本地包与 CI 资产两产物，分开登记、每次实测重记**；自更新校验取 CI 资产 API `digest`。顶层 `bin/`= exe+Qt 运行时+VC 库+qt.conf，根级 `plugins/`+`translations/`。机制：① windeployqt 固定 `--dir . --libdir bin`，exe 故须 `RUNTIME DESTINATION bin`；② FluentUI 子项目在同一 staging 注册 install，根级 `install(CODE)` 整删垃圾 + 删 `bin/` 内非 lite-harness.exe（子目录规则先于父目录）；③ FluentUI 泄漏过 `include(CPack)`，根尾后发覆盖才生效；④ cpack 不触发编译，staging 取 `build/bin/` 当前 exe。
+- **链接坑:** Debug/Release 共用 `build/bin/`；运行中 exe 占文件 → LNK1168，重链前结束占用进程（**按路径过滤，绝不按名**：`Get-Process | Where-Object { $_.Path -eq "$PWD\build\bin\lite-harness.exe" } | Stop-Process -Force`——安装版同名，按名全杀会打掉用户实例）。FluentUI 首编 >15 分钟；主程序全量重编 PCH 后实测 86 秒（后台跑不受限），勿拆目标。清 `cl`/`msbuild`/`link`/`vctip` 须确认该轮结束后，否则可能杀掉在途构建。
+- **后台构建终局可能不投递:** 不等 `task_notification`；核验 `cl`/`msbuild`/`link`/`vctip`/`cmake` 清空、exe/obj 时间戳更新到本轮，再跑 `ctest`；`Select-Object -Last N` 吞中间输出，看进度 `*> build/rel-build.log` + `Get-Content -Wait`。
+- **源文件收集:** `file(GLOB CONFIGURE_DEPENDS "src/*.cpp" "src/*.h")` + `GLOB_RECURSE "stylesheet/*.qss"`；新增无需改 CMakeLists，但 GLOB 只在 configure 期求值——新增 `.cpp` 后先重配置，否则链接期 unresolved external。
+- **手工回归:** 冒烟清单 `docs/doc.md` 第三部分（`#checklist`），按改动面选 P0/P1/P2。
+- **冒烟起法:** 起 exe 用 `[System.Diagnostics.Process]::Start` + `UseShellExecute=$false`（`Start-Process` 的 ShellExecute 对未签名 exe 弹安全警告），Qt bin 注入 PATH。UIA：`FluPushButton` 可 Invoke；**导航项是 Text 节点，Invoke 不切页，须坐标点击**；截屏 `CopyFromScreen`；关窗 `WindowPattern.Close()`。
 
 ## 测试（tests/ + ctest）
 

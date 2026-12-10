@@ -1380,3 +1380,23 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **推送**：`git push origin main` exit=0，`77b3515..3941a0c main -> main`——连带此前两个未推提交（`f3157d3` 测试断言清理 + MIN_PASS 3257→3268、`3dfa689` 发布复核台账）一并上去，前条「遗留」的推送悬置就此闭合（用户拍板）。推后 `git ls-remote origin refs/heads/main` = `3941a0c8…`，与本地 HEAD 同值。
 - **CI run#163**（id=48464853480，`event=push`，`head_branch=main`，`head_sha=3941a0c`）：`created_at=2026-12-10T03:30:16Z` 时 `in_progress`；GitHub API `display_title` 回读为正常中文——提交信息 UTF-8 存储的第二个独立证据（首个是本地 .NET Process 强制 UTF-8 解码）。
 - **待 run#163 终局后重记**：① step5 构建时长对照 run#162 job 基线 22:35（本轮省 279 TU + gallery qrc，预期显著下降）——这是裁剪收益的直接实测；② CI 资产条目数**不在本次重记**：main push 的 run 只跑 cpack 不上传资产（资产上传仅 `s*` tag 触发），条目数重记须等下一次 tag 发布 run。
+### PCH 批 + AGENTS.md 棘轮事件（2026-12-10 实测）
+
+- **PCH 改动**（根 `CMakeLists.txt`）：`target_precompile_headers(${TGT} PRIVATE ...)` 收 Qt 头扇入
+  top（QString 57 / QJsonArray 44 / QJsonObject 41 / QStringList 34 / QVector 29 / QJsonDocument 26 /
+  QDir 21 / QHash 21 / QFileInfo 20 / QTimer 19 / QFile 18 / QHBoxLayout 16 / QDebug 15 / QList 15 /
+  QLabel 14 / QPair 12 / QVBoxLayout 12 / QStyle 11 / QRegularExpression 11 / QSet 11）+ 仓库高频
+  自维护头 `AgentConstants.h`（fan-in 33）与 `LiteLog.h`（fan-in 27，主目标无 LITE_NO_FLU_LOG 走
+  FluLogUtils 分支）；测试目标刻意不加（Qt6::Core-only 增量本就轻）。
+- **PCH 实测**：configure exit=0；全量重编 62 TU **86 秒**（此前登记「主程序全量重编超单轮时限」
+  的痛点消除，AGENTS 构建节该句已同步更新）；`cmake_pch.pch` 206MB；ctest 3631 pass / 0 fail。
+- **run#163（3941a0c，死重裁剪批）completed/failure**：step5 **16:55** vs run#162 基线 20:54 =
+  **省 3:59 ≈ 19%**（279 TU 死重裁剪收益的直接实测）；step6 ctest failure 5 秒 = agentsize 棘轮
+  （成因见下条）；step7 cpack skipped。run#164（aa49479）同因预期红。
+- **棘轮事件（流程教训）**：3941a0c 在 ctest 验证**之后**又编辑了 AGENTS.md（新增死重裁剪规则条
+  +381 码元至 28,372），未复跑 agentsize 即推送 → run#163/#164 ctest 红于
+  `agentsize: AGENTS.md code-unit count within ratchet ceiling`（`kAgentsSizeRatchet=28000`，
+  s18.7.1 LF 基线 27,966 余量仅 34）。修复：三轮语义零损失压缩构建节（死重裁剪两条合一 +
+  剥历史叙事 + 顺带更新被 PCH 推翻的旧事实句），**27,991 码元（余量 9）**，agentsize
+  pass=15 fail=0、全量 3631 pass / 0 fail。纪律补充：**凡改 AGENTS.md，提交前必跑 agentsize**
+  ——改文档也是改被测物。

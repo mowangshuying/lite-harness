@@ -136,6 +136,40 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
+# PCH（构建提速批）：扇入统计（src/ 全部 cpp+h 的 #include<> 计数）驱动选头——
+# QString 57 / QJsonArray 44 / QJsonObject 41 / QStringList 34 / QVector 29 / QJsonDocument 26 /
+# QDir 21 / QHash 21 / QFileInfo 20 / QTimer 19 / QFile 18 / QHBoxLayout 16 / QDebug 15 /
+# QList 15 / QLabel 14 / QPair 12 / QVBoxLayout 12 / QStyle 11 / QRegularExpression 11 / QSet 11，
+# 另收仓库两大高频自维护头 AgentConstants.h（fan-in 33）与 LiteLog.h（fan-in 27）。LiteLog.h 在
+# 主目标无 LITE_NO_FLU_LOG，走 FluLogUtils 正常分支，FluentUI/utils 已在上方 include 路径；其
+# qDebug 退化分支仅测试目标使用，测试目标刻意不加 PCH（Qt6::Core-only、纯函数套件增量本就轻）。
+# 代价：首次 configure 后全量重编一次（生成 .pch + 各 TU 挂 force-include）；收益：此后任何
+# 触及上述头的改动（含 AUTOMOC 重跑）重编大幅缩短。MSVC 语法 per-target，不污染 FluentUI 子构建。
+target_precompile_headers(${TGT} PRIVATE
+    <QString>
+    <QStringList>
+    <QVector>
+    <QList>
+    <QHash>
+    <QSet>
+    <QPair>
+    <QJsonDocument>
+    <QJsonObject>
+    <QJsonArray>
+    <QDir>
+    <QFileInfo>
+    <QFile>
+    <QTimer>
+    <QDebug>
+    <QRegularExpression>
+    <QLabel>
+    <QHBoxLayout>
+    <QVBoxLayout>
+    <QStyle>
+    "src/AgentConstants.h"
+    "src/LiteLog.h"
+)
+
 ### qss
 qt_add_resources(${TGT} "qss" PREFIX "/" FILES ${qss_rel})
 
