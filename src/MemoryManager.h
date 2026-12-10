@@ -78,8 +78,9 @@ public:
     /** 读取 MEMORY.md 索引文本（lcc read_memory_index）：不存在返回空串 */
     QString readMemoryIndex() const;
 
-private:
-    // 一条记录文件的解析视图（lcc list_memory_files 的 dict 等价）
+    // 一条记录文件的解析视图（lcc list_memory_files 的 dict 等价）。测试切口批公开化：
+    // MemoryRecall.h（召回链抽头）与 tst_memoryrecall 直以其为参数类型——它本就是
+    // listMemoryFiles 的返回元素，属接口一部分。
     struct MemoryRecord
     {
         QString filename;
@@ -89,6 +90,7 @@ private:
         QString body;
     };
 
+private:
     // ---- 存储路径与安全（lcc memory_path 的 ValueError 族改为 bool + error 出参） ----
     QString storeDir() const;
     QString indexFilePath() const;

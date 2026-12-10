@@ -1478,3 +1478,29 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   套件数 53→54。
 - **main.cpp 声明区修复**：上批子串替换曾使 s18.6 旧注释粘连到 tst_agentteamtools
   行尾并残留一行无注释重复声明（重复声明合法但难看），本批重建三行结构并删除重复。
+### MemoryRecall.h 抽头批（2026-12-10 实测，MemoryManager 召回链首切口）
+
+- **改动**：召回链 5 个纯函数（recentUserText / dialogueText / keywordMemorySelection /
+  buildRecallPrompt / parseRecallSelection）从 MemoryManager.cpp（**857→757 行**）抽到新纯头
+  `src/MemoryRecall.h`（具名 namespace + inline，函数体逐字搬运）；5 个召回链常量随迁
+  （.cpp 匿名 ns 同名删除，单一真值源）；.cpp 留转发 stub（parseFrontmatter 先例）；
+  extract/consolidate 侧常量与 IO helper 留匿名 ns。MemoryManager.h 的 `struct MemoryRecord`
+  从 private 公开化——它本就是 listMemoryFiles 的返回元素，MemoryRecall.h 与 tst 直以其为
+  参数类型。原 TU include QOpenAi.h 进不了 QtCore-only 测试目标；LLM 失败回落的关键词
+  打分（lcc :270-291 逐字分词）与回复解析此前零覆盖。
+- **三次构建/测试期自纠（如实登记）**：① error C2248：MemoryRecord 是 private 嵌套 →
+  公开化修复；② error C2065：kRecallMaxItems 未声明——删常量时只查了定义行、漏查
+  loadMemoriesAsync 回调里 keywordMemorySelection 兜底调用的使用点，改
+  `MemoryRecall::` 限定修复；③ memoryrecall 一条断言红——**测试设计 bug**（record name
+  写成英文 database schema，query「数据库」分词正确但英文 catalog 不含该词零命中），
+  name 改「数据库 schema」修复，产品代码无恙。
+- **新套件 tst_memoryrecall（23 断言，零夹具恒跑）**：recentUserText 倒序取非空 user
+  正序拼接与 4000 截断 / dialogueText 12 条窗口与 unknown 兜底 / keywordMemorySelection
+  分词规则（英文 3+、CJK 2+，lcc 逐字）与计分降序 + 文件名升序 tie-break + 零分排除 +
+  maxItems 封顶 / buildRecallPrompt catalog 空白折叠（不降小写）与模板逐字 /
+  parseRecallSelection 整数门槛 + bool 跳过（登记偏差）+ 越界跳过 + 去重 + 5 封顶。
+- **实测**：configure exit=0；全量构建 **8 秒**（PCH 增量）；ctest 7.74s 全绿；
+  memoryrecall **23/0**、agentsize 棘轮 15/0；全量 **3712 pass / 0 fail / 1 skip**
+  （= 3689 + 23）。
+- **门禁同步**：kSuiteFloors `{"memoryrecall", 23}`；MIN_PASS **3320→3341**
+  （3712×0.9≈3340.8，初稿按预估 3718 写 3346、实测回填）；套件数 54→55。
