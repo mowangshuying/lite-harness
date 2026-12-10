@@ -1448,3 +1448,10 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   套件数 52→53。
 - **澄清**：API 巡检曾见 run#167/168 挂陌生 sha——`git fetch` 后确认 main 与本地齐平
   （82d19cc），属其他分支 run 非主干干扰；本批提交时无冲突。
+### LICENSE 批（2026-12-10，工程卫生收官）
+
+- 按用户指示参照 FluentUI 的 `LICENSE.LGPL` 逐字节拷贝为仓库根 `LICENSE`
+  （Copy-Item 字节级，SHA-256 一致核验；LGPL-2.1 文本自身要求逐字保留禁止修改，
+  故零改写、不另写版权头——项目版权声明如需可后补进源文件头，另案）。
+  工程卫生清单至此全落：LICENSE / .clang-format / .editorconfig / dependabot /
+  cmake 死引用清理。
