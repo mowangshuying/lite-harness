@@ -1504,3 +1504,28 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   （= 3689 + 23）。
 - **门禁同步**：kSuiteFloors `{"memoryrecall", 23}`；MIN_PASS **3320→3341**
   （3712×0.9≈3340.8，初稿按预估 3718 写 3346、实测回填）；套件数 54→55。
+### tick 减负缓办 + QSaveFile 收口否决 + 台账取数脚本落地（2026-12-10）
+
+- **tick 减负缓办（评估后不实施）**：`updateSidebarLedgerBroadcasts`（AgentLoop.cpp
+  三段同型边沿广播：快照 → toJson(Compact) 签名 → 比对 → 变才 emit）量化收益微小——
+  空闲快照为空数组/小对象（微秒级）、活跃快照几 KB（毫秒以下），无 profiler 热点证据；
+  注释三处强调「1s 节拍搭车、零新 QTimer、签名边沿」是 s17 P1 刻意设计（搭车而非事件
+  驱动）。轻量预检指纹方案带字段完备性风险（漏字段 = 侧栏陈旧 = 回归）。收益/风险比
+  不支持，缓办——后续若有 profiler 热点证据再议。
+- **QSaveFile 收口否决（逐点核查推翻收敛前提）**：静态「40 处/15 文件重复样板」逐点
+  核查后每处都有承重差异：TaskStore 文案族「Task file write failed」承重（不用
+  errorString）且 createTask 在 open 与 write 间夹 Task 赋值逻辑；AgentLoopFileTools
+  是 QString 返回形态且两处文案不一致（`Error: %1` vs `Error:%1`，差异本身承重）；
+  AgentLoopInstructions 自带 writeFileAtomic helper 但文案族（cannot open/short write/
+  cannot commit）进 LLM 工具输出承重；CompactManager 带 LOG_WARN 依赖（helper 带日志
+  进不了测试目标）。唯逐字同型的仅 writeMemoryText 1 处——为一处写 helper 是负收益。
+- **scripts/ledger-metrics.ps1 落地**（台账取数单源）：src/tests 行数（UTF-8 口径，
+  ReadAllLines 免 GBK 坑）、断言静态点数（check/skip 全文计数）、套件数（runSuite vs
+  kSuiteFloors 一致性硬闸，不等即 exit 1）。
+  - 两个 PS 5.1 坑实测登记：①Select-String 的 MatchInfo.Matches 只含每行第一个匹配
+    ——kSuiteFloors 一行多格式（1-3 条目）少计 22 条，计数必须走 [regex]::Matches
+    全文；②非递归 Get-ChildItem 的 -Include 需路径以 \* 结尾（src 用 -Recurse 形态，
+    两轮实测稳态）。
+  - 首跑实测（55 套件时点）：src 151 文件 / 42448 行；tests 58 文件 / 21225 行；
+    断言静态点 1930 + skip 49——与实跑 3712 的差额 1782 条来自循环展开/数据驱动
+    断言，「静态点数另标」两口径并存的实证；runSuite 55 = kSuiteFloors 55，硬闸通过。
