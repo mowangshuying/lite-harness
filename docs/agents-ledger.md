@@ -1584,3 +1584,28 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **合并方式**：squash（保持 main 线性历史）+ 删 dependabot 分支；本地 pull 对齐 a2d5a12。
 - **CI**：run#175（批次 I）success；run#177（a2d5a12，含两升级的最终 main）in_progress
   ——验证 checkout v7 实际运行 + 56 套件 + MIN_PASS 3347 门禁。
+### s18.7.2 发布批（2026-12-10 发布，用户明确授权）
+
+- **版本 bump**：project VERSION 18.7.1 → **18.7.2**（两段形补丁版；parseVersion 判据无需放宽，
+  tst_updaterules 三处 s18.1 两段形断言覆盖）。grep 同步：CMakeLists 头部「当前」表述与序列
+  （追加 s18.7.2）、s18.7.2 段说明（第八个发布版）、README ×4、doc.md ×3、App/SettingsPage
+  注释示例。两处 Replace 未命中修正：CMakeLists:137「拼 s 前缀」（误写「拼接」）、doc.md:807
+  「（18.7.1）」形态。历史叙事（台账/tst_agentsize/tst_litepaths 夹具/CMakeLists 历史段）保留。
+- **构建与验证**：configure/build exit=0；全量重编（版本宏变化触发）；ctest 全绿 5.87s
+  （56 套件 3719/0/1）；cpack → `lite-harness-s18.7.2-win64.zip` **57,239,275 B / 75 条目**
+  （与 s18.7.1 本地包条目一致）；zip 内 exe 条目路径含 s18.7.2。
+- **UTF-16 版本串核对（发布硬闸）**：exe 36,133,676 B 内按字节形态搜 UTF-16LE——
+  `s18.7.2` **命中 ×1**（位置 3,891,528）、`s18.7.1` **零残留**（-1）。
+- **P0 冒烟**：Process.Start + UseShellExecute=false + WorkingDirectory=build/bin →
+  存活 ✓ / 主窗口 [lite-harness] ✓ / 截屏留证 158,669 B / CloseMainWindow 优雅退出
+  **ExitCode 0**。
+  **观察项登记**：每次启动 stdout 一条 `can't open file for write !`（30 字符）——非本仓
+  src、非 FluentUI 全树（递归零命中）、不进日志文件、config/log 均正常创建、功能零影响；
+  来源疑似 Qt/qmsetup 层，另案定位（不阻塞发布）。
+- **tag**：s18.7.2 附注（`-F` 文件 + `--cleanup=verbatim`）；读回校验经 cmd 字节级重定向
+  （PS GBK 捕获假阴性教训：git 中文输出捕获须 OutputEncoding 或字节级重定向）——
+  源 1015 = 读回 1015 **逐字相等**、`### 相对 s18.7.1 的变更` 与 `### 产物` 双标题在、
+  首行定位 `lite-harness s18.7.2`、无 H1。
+- **推送**：main f002ed5 ✓；tag s18.7.2 ✓（new tag + ^{} 解引用 = 附注形态正确）。
+  CI：run#179（main）/ run#180（tag）in_progress 并行（不同 ref 各自一组）；
+  Release 资产实测（digest/CI 包条目数）待 run#180 完成后补记。
