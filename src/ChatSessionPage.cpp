@@ -883,6 +883,7 @@ void ChatSessionPage::replayHistory(const QVector<QJsonObject> &messages)
     // 依「思考 → 正文 → 工具块」到达顺序镜像实时渲染。简化偏差：assistant 正文一次性成段
     // 输出后再接工具块（实时为交替）；思考块仅重放内容（时长不入库，无时长终态标题）。
     m_replaying = true; // 逐泡贴底抑制，尾部单次结算（评审 C1）
+    setUpdatesEnabled(false); // 批量回放冻结重绘（批次 M：530 条逐条局部重绘合成是渲染大头）
     QHash<QString, QPair<QString, QString>> pendingToolCalls; // tool_call_id -> {工具名, 参数 JSON 串}
     for (const QJsonObject &msg : messages)
     {
@@ -997,6 +998,7 @@ void ChatSessionPage::replayHistory(const QVector<QJsonObject> &messages)
     }
     closeReplayBubble(); // 收尾末段 assistant（含被中断的 tool_calls）
     m_replaying = false;
+    setUpdatesEnabled(true); // 一次性恢复重绘（批次 M）
     scrollToBottom();    // 回放全程唯一一次贴底结算
 }
 

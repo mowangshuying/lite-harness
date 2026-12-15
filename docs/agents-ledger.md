@@ -1678,3 +1678,28 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   - 进程操作（Stop-Process/Get-Process/UIA 定位）必须按 exe 路径过滤区分宿主与测试实例
     （宿主在 Desktop 安装目录、测试在 build\bin）——曾险些无过滤误杀宿主进程（用户拦截）。
 - **清理**：合成会话目录与 config.json 注入条目已删（build 树本地数据，不入库）。
+
+### 会话恢复性能批（2026-12-15 实测，用户报告「加载两个会话数据很慢」）
+
+- **测量方法**：真实数据复刻到 build 树（e84fe545 16.4MB / ee56f3f0 27.4MB + config 注入唯一标题
+  PERFHI77 / PERFEV77），restoreFromDisk 三段临时插桩（loadSavedHistory / expand / replayHistory，
+  测后还原），cmd 字节级重定向 stderr + `QT_FORCE_STDERR_LOGGING=1`（Windows GUI 下 Qt 日志默认走
+  OutputDebugString，不设此变量 stderr 抓不到），UIA 坐标点击导航项触发惰性恢复
+  （scheduleRestoreFromDisk 只置标志、页面显示时才消费——启动后停在新对话页，慢在切页首次进入）。
+- **恢复画像（毫秒级分段，插桩实测）**：
+  - ee56f3f0（history 375KB）：loadSavedHistory 6ms / expand 0ms / 239 条 / replayHistory 748ms；
+  - e84fe545（history 1.46MB）：loadSavedHistory 20ms / expand 0ms / 530 条 / replayHistory 1566ms；
+  - **认知纠偏（防再次误判）**：用户直觉的 12.8MB 七节 .transcripts 目录**完全不参与恢复**
+    （expand 对 history.json 里无摘要命中时零读盘，530 条全来自 history.json 本身）；
+    二次进入同页零恢复（页面级缓存已在）——慢只在每页首次进入。
+- **大头定位**：恢复链 98% 在 replayHistory 逐条渲染（~3ms/条线性 = MessageBubbleWidget 构造 +
+  QTextDocument 布局，Qt 原生成本）；贴底 O(n²) 已被评审 C1 治理（m_replaying 全程抑制）。
+- **改动（+2 行）**：replayHistory 开尾包 `setUpdatesEnabled(false)/(true)`——整段回放冻结重绘、
+  收尾一次恢复。复测 748→692ms（**-7.5%**）：重绘合成只占小头，widget 构造与文档布局是硬成本。
+- **审计结论（防重复提议）**：恢复链绝对量级 0.75-1.6s（首次进入），二次进入零开销——温和量级。
+  进一步压渲染需时间切片（恢复状态机 + 输入禁用竞态面）或气泡虚拟化（滚动锚点重写），
+  改造风险显著大于收益，不做；感知「慢」的更可能来源：自更新前的旧版（无批次 J 防抖）或
+  C 盘安装目录的启动面 IO——若用户自更新后仍报慢，再按本批测量法取证。
+- **工程教训（跨会话有效）**：Windows GUI 下抓 Qt 日志必须 `QT_FORCE_STDERR_LOGGING=1` + cmd
+  字节级重定向；UIA 导航项撞名（多个 'hi'）会点错目标——测试条目用唯一标题串。
+- **清理**：插桩已还原（改动面仅剩 +2 行优化）；build 树复刻数据与 config 注入条目不入库。
