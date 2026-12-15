@@ -134,6 +134,14 @@ target_include_directories(${TGT} PRIVATE
 # 不加 /WX：第三方/存量警告不致中断构建
 target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 
+# 全程序优化（s18.9 性能批，Release only）：C++ 正统性能开关——/GL 全程序编译 +
+# /LTCG 链接时代码生成，跨 TU 内联、死代码消除、更优寄存器分配，运行时与体积双收益
+# （此前 Release 仅单 TU /O2，跨模块优化缺席）。FluentUI 静态库非 /GL 编译不影响链接
+#（非 GL obj 仅不做跨模块优化，LTCG 对可用的部分照常工作）。测试目标刻意不加：
+# 56 套件只测引擎逻辑、LTCG 链接慢拖累快速迭代，主程序才吃得到这份收益。
+# 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
+set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+
 # 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s18.7.2）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
