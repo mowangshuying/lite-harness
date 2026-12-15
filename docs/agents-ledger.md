@@ -1609,3 +1609,30 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **推送**：main f002ed5 ✓；tag s18.7.2 ✓（new tag + ^{} 解引用 = 附注形态正确）。
   CI：run#179（main）/ run#180（tag）in_progress 并行（不同 ref 各自一组）；
   Release 资产实测（digest/CI 包条目数）待 run#180 完成后补记。
+### resize 性能优化批（2026-12-14 实测，用户痛点驱动：长对话拖窗口卡死）
+
+- **痛点（用户实测）**：对话越长，稍微改动窗口大小，界面要很长时间才反应。
+- **热点链定位**：窗口拖动 30-60 次/秒 → ChatSessionPage::applyColumnWidth（列宽 <800 时
+  随宽度线性变化，>800 上限早退已有）→ bubblesNeedRemeasure → **全列气泡 refreshSize()**
+  【O(气泡数)】→ 每气泡 updateSize（User 全文重扫重排 / Assistant 全段 setTextWidth 重排
+  【O(段数×文档)】）→ 容器宽变 → 每气泡 eventFilter/resizeEvent 再触发【第二重全列链】。
+  既有两层合并（m_columnClampPending 同轮合并、scheduleSizeUpdate 同轮合并）只压同轮重复
+  ——每个事件循环仍有一轮真重排，气泡数×文档规模线性放大。
+- **方案（气泡重排防抖）**：
+  - MessageBubbleWidget 新增 `setMeasureSuppressed`：suppress=true 时 eventFilter/resizeEvent
+    不触发重测；流式增量的 updateSize 直调不经这两入口，不受抑制影响（流式渲染照常）；
+  - ChatSessionPage 列宽变化时全列 suppress(true) + 启动 m_bubbleRemeasureTimer
+    （singleShot kBubbleRemeasureDebounceMs=150）——容器级 maximumWidth/margins 仍实时
+    跟手；列宽稳定 150ms 后 timeout 统一解除抑制 + 全列 refreshSize（一次性终态重排）；
+  - **关键顺序**：suppress 前置于容器更新（margins/maximumWidth 变化引发的 contextWidget
+    resize 会在抑制生效前经 eventFilter 触发重排，防抖被架空）；
+  - **无死锁依据**：availableContentWidth 取 contextWidget 宽（ppw->width()，非气泡 fixed 宽）
+    ——抑制解除后的重排必然取到新宽；「先猜后校」语义保留（防抖到期那次即终态校正）。
+- **效果**：重排从 30-60 次/秒 × O(n) → 停止后 1 次 × O(n)。长对话的拖动响应 = 容器即时
+  跟手 + 气泡 150ms 内到位（此前每步全量重排卡死）。**取舍登记**：拖动中气泡宽度暂时
+  不跟随（150ms 瞬态），停止后到位——瞬态视觉滞后换流畅。
+- **实测**：构建 exit=0；ctest **3719/0/1** 全绿（kSuiteFloors 门禁全过）；自动化 resize
+  冒烟：8 次连续尺寸切换（120ms 间隔模拟拖动）+ IsHungAppWindow=**False**（GUI 线程未挂起）
+  + 优雅退出 ExitCode 0。
+- **局限**：新旧路径的 resize 处理耗时量化对比未测（旧路径需回退采样）——结构分析
+  （重排次数 30-60×O(n) → 1×O(n)）是确定的，主观流畅度改善待用户长对话实测确认。

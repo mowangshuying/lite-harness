@@ -1328,6 +1328,47 @@ void ChatSessionPage::applyColumnWidth()
         : 0;
     const int avail = qMax(0, width() - 2 * LayoutConst::kSideMargin - sidebarReserve);
     const int columnWidth = qMin(LayoutConst::kColumnMaxWidth, avail);
+    // 列宽变化 → 先抑制全列重测并启动防抖（必须前置到容器更新之前：margins/maximumWidth
+    // 变化引发的 contextWidget resize 会在抑制生效前经每气泡 eventFilter 触发一轮全列
+    // 重排，防抖就被架空）。拖窗口时本函数 30-60 次/秒，旧路径每次全列重排
+    // O(气泡数×段数×文档) 会拖死 GUI 线程（对话越长越明显）——抑制后容器级
+    // maximumWidth/margins 仍实时跟手，列宽稳定 kBubbleRemeasureDebounceMs 后一次性
+    // 终态重排：30-60 次/秒 × O(n) → 停止后 1 次 × O(n)。availableContentWidth 取
+    // contextWidget 宽（非气泡 fixed 宽），抑制解除后的重排必然取到新宽、无死锁；
+    // 「先猜后校」语义保留：防抖到期那次即终态校正。
+    const bool bubblesNeedRemeasure = (columnWidth != m_lastClampWidth);
+    m_lastClampWidth = columnWidth;
+    if (bubblesNeedRemeasure)
+    {
+        if (!m_bubbleRemeasureTimer)
+        {
+            m_bubbleRemeasureTimer = new QTimer(this);
+            m_bubbleRemeasureTimer->setSingleShot(true);
+            m_bubbleRemeasureTimer->setInterval(LayoutConst::kBubbleRemeasureDebounceMs);
+            connect(m_bubbleRemeasureTimer, &QTimer::timeout, this, [this]() {
+                if (!m_scrollView)
+                    return;
+                auto *mainLayout = m_scrollView->getMainLayout();
+                const int count = mainLayout->count();
+                for (int i = 0; i < count; ++i)
+                {
+                    if (auto *bubble = qobject_cast<MessageBubbleWidget *>(mainLayout->itemAt(i)->widget()))
+                    {
+                        bubble->setMeasureSuppressed(false);
+                        bubble->refreshSize();
+                    }
+                }
+            });
+        }
+        auto *mainLayout = m_scrollView->getMainLayout();
+        const int count = mainLayout->count();
+        for (int i = 0; i < count; ++i)
+        {
+            if (auto *bubble = qobject_cast<MessageBubbleWidget *>(mainLayout->itemAt(i)->widget()))
+                bubble->setMeasureSuppressed(true);
+        }
+        m_bubbleRemeasureTimer->start();
+    }
     // 两侧留白对称居中；奇数富余 1px 落在右侧，与旧 AlignHCenter 结算一致
     const int pad = qMax(0, (avail - columnWidth) / 2);
     const int padRight = qMax(0, avail - columnWidth - pad);
@@ -1343,23 +1384,6 @@ void ChatSessionPage::applyColumnWidth()
 
     if (!m_scrollView)
         return;
-    // 本循环是 O(列内气泡数)，且拖窗口时本函数以 30-60 次/秒的频率被调（同步 + 延帧各一次）。
-    // 气泡可用宽只由 m_scrollView->maximumWidth（即 columnWidth）决定：窗口宽过 800 上限后
-    // 继续变宽只挪居中留白，columnWidth 不变 ⇒ 每个气泡的测量结论必不变，跳过整循环无损终态。
-    // 注意这只收窄**本循环**——本函数整体不能按列宽早退（见 m_columnClampPending 注释的
-    // 「先猜后校」禁令：同步那次跑在布局结算前，延帧那次才是终态校正）。
-    const bool bubblesNeedRemeasure = (columnWidth != m_lastClampWidth);
-    m_lastClampWidth = columnWidth;
-    if (bubblesNeedRemeasure)
-    {
-        auto mainLayout = m_scrollView->getMainLayout();
-        for (int i = 0; i < mainLayout->count(); ++i)
-        {
-            auto bubble = qobject_cast<MessageBubbleWidget *>(mainLayout->itemAt(i)->widget());
-            if (bubble)
-                bubble->refreshSize();
-        }
-    }
     // 「回到底部」浮动钮的摆位依赖 m_scrollView 的几何，而本函数是 resizeEvent 与
     // setSidebarVisible 的共用入口（侧栏收起不触发本页 resizeEvent）：摆位必须跟这里
     // 一起结算，否则钮会停在旧右下角——变窄时被裁一半、变宽时飘在消息流中间。

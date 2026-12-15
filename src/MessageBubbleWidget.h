@@ -34,6 +34,10 @@ public:
     void setContent(const QString &content, bool asMarkdown = true);
     QString content() const;
     void refreshSize();
+    /// 容器宽度变化引发的测量抑制（拖动防抖）：置 true 后本气泡的 eventFilter/
+    /// resizeEvent 不再触发重测，由 ChatSessionPage 的防抖定时器统一解除并重排。
+    /// 流式增量的 updateSize 直调不经这两个入口，不受抑制影响。
+    void setMeasureSuppressed(bool s) { m_measureSuppressed = s; }
 
     // s18.6 图片输入批：把缩略图追加进**同一个文档**（而非另挂一个控件行）。
     // 理由是本气泡的宽高全靠这份 document 量出来（见 updateSize 的 User 支路），
@@ -172,4 +176,5 @@ private:
     QFont m_lastMeasuredFont;
     bool m_plainRendered = false;   // 非时间线分支的 markdown 已渲染（防记忆相位 + 收流渲染两遍）
     QWidget *m_filterParent = nullptr; // 已挂 Resize 过滤器的父件：换父件时先摘旧再挂新，杜绝重复投递
+    bool m_measureSuppressed = false;  // 拖动防抖：容器宽度变化引发的测量抑制标志（见 setMeasureSuppressed）
 };

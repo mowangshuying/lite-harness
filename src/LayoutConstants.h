@@ -125,6 +125,12 @@ inline constexpr int kAttachRowExtraHeight = 52;
 /// 这是「画多大」的显示参数，与发往模型的字节完全无关——模型收到的是原图。
 inline constexpr int kImageMaxDisplayWidth = 420;
 
+/// 气泡重排防抖（s18.9 resize 性能批）：拖窗口时 applyColumnWidth 以 30-60 次/秒被调，
+/// 每次全列重排 O(气泡数×段数×文档) 会拖死 GUI 线程（对话越长越明显）。拖动中只抑制
+/// 重测（容器级 maximumWidth/margins 仍实时跟手），列宽稳定此时长后一次性终态重排——
+/// 重排从 30-60 次/秒 × O(n) 降到停止后 1 次 × O(n)。
+inline constexpr int kBubbleRemeasureDebounceMs = 150;
+
 // 同义常量防漂移（P3-6）：s17.3 把导航列与侧栏统一收窄到 225px，两个常量同值同义
 // （都表示左侧栏宽），下次若只改一处会出现「导航列比侧栏宽/窄」的错位。编译期钉住。
 static_assert(kSidebarWidth == kNavWidth,

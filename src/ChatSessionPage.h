@@ -172,6 +172,7 @@ private:
     QTimer *m_scrollCoalesceTimer = nullptr;
     // 补一拍结算定时器（singleShot 0 = 下一轮事件循环）：见 settleScrollDeferred 声明处
     QTimer *m_settleTimer = nullptr;
+    QTimer *m_bubbleRemeasureTimer = nullptr; // 气泡重排防抖：拖动抑制，列宽稳定 150ms 后一次性终态重排
     // 消息列/输入组各自的居中行容器布局：列宽靠 maximumWidth 钳制，两侧留白由
     // 延帧重钳合并旗标：拖窗口时 resizeEvent 可达 30-60 次/秒，每发都排一次全列气泡重排；
     // 本旗标把同一轮事件循环内的多次请求并成一次（终态等价，applyColumnWidth 幂等）。

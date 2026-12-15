@@ -896,7 +896,8 @@ bool MessageBubbleWidget::eventFilter(QObject *watched, QEvent *event)
     // setWidgetResizable 下与 viewport 同步）resize，若无判据，整列用户气泡每 50ms
     // 各跑一遍「全文 toPlainText + split + 逐行 horizontalAdvance」，是 O(气泡数×行数)
     // 的每拍固定开销。判据与 resizeEvent 同口径。
-    if (watched == parentWidget() && event->type() == QEvent::Resize)
+    if (watched == parentWidget() && event->type() == QEvent::Resize
+        && !m_measureSuppressed)
     {
         auto *re = static_cast<QResizeEvent *>(event);
         if (re->size().width() != re->oldSize().width())
@@ -911,7 +912,8 @@ void MessageBubbleWidget::resizeEvent(QResizeEvent *event)
     FluWidget::resizeEvent(event);
     // 宽度未变（ThinkingBlock/ToolBlock 动画期父链同步 resize 仅改高度）跳过正文重测，
     // 避免每帧 markdown 文档重排引入布局噪声
-    if (m_content && m_content->document() && event->size().width() != event->oldSize().width())
+    if (m_content && m_content->document() && event->size().width() != event->oldSize().width()
+        && !m_measureSuppressed)
         updateSize();
 }
 
