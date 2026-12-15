@@ -1652,3 +1652,29 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
     初始化与渲染层）。保留决策：零成本无回归 + 理论正收益（应用代码占比升高时受益）。
 - **审计结论（防重复提议）**：编译器级优化开关在本仓已到收益边界；运行时性能的下一步
   必须有 profiler 热点证据（无证据的静态分析优化已在 tick/QSaveFile/elide 三处否决）。
+
+### profiler 深挖批（2026-12-15 实测，场景级 CPU 归因）
+
+- **目的**：执行「运行时性能下一步必须有 profiler 热点证据」的审计结论——真实采样定位热点函数。
+- **采样工具链受阻实录（诚实登记）**：
+  - VSPerfCmd.exe：VS2022 Community 未装性能工具完整组件（Performance Tools 目录仅存
+    VSPerfReport.exe），标准 VS 采样工作流不可用；
+  - PerfView v4.0.2（GitHub 单文件下载 23MB）：collect 与 stop 双进程互相等待挂起、无 ETL
+    产出——根因判断为 ETW 内核级会话需管理员权限，当前自动化进程非 admin；
+  - 结论：命令行采样在本环境不可自动化；函数级采样留 VS GUI 手动路径（调试 → 性能探查器 →
+    CPU 使用率），仅在出现新的用户可感性能问题时值得做。
+- **替代证据：场景级 CPU 归因**（进程 CPU 计数器分段 delta + UIA 驱动真实负载）：
+  - 负载构造：200 条合成消息（markdown 重排成本形态）注入 build 树会话
+    （transcript JSONL 83,484 B + config.json 条目），UIA 坐标点击导航项触发
+    restoreFromDisk 重放（导航项无 ClickablePoint，须 BoundingRectangle 中点坐标点击）；
+  - 实测（3 次分段采样，测试实例全程存活）：启动+空闲 14s = **1.91s**；
+    200 条重放+10s = **0.11s**；resize 序列 8 次(5.1s)+4s = **0.20s**；重放#2 = **0.03s**。
+- **结论（防重复提议）**：自动化负载下无值得动手的 CPU 热点——200 条重放仅 0.11s 证明
+  批次 J 后端治理（批量 addMessage + 单次重排）在真实数据形态下生效；运行时 CPU 优化
+  收益预期已尽，与 LTCG 批「编译器级优化已到边界」结论合并为：性能线暂停，除非新证据。
+- **工程教训（跨会话有效）**：
+  - PowerShell 5.1 以 GBK 读无 BOM 的 UTF-8 .ps1——全角标点尾字节（如 U+FF1A 的 9A）
+    吞掉紧随的 ASCII 引号造成字符串未闭合级联错乱；.ps1 脚本一律带 BOM 再执行；
+  - 进程操作（Stop-Process/Get-Process/UIA 定位）必须按 exe 路径过滤区分宿主与测试实例
+    （宿主在 Desktop 安装目录、测试在 build\bin）——曾险些无过滤误杀宿主进程（用户拦截）。
+- **清理**：合成会话目录与 config.json 注入条目已删（build 树本地数据，不入库）。
