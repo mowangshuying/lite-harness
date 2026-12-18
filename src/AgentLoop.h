@@ -39,6 +39,9 @@
 // web_fetch (Lead-only network tool): the host slot is a QPointer over the request
 // object, whose header pulls Qt6::Network only through its own TU, never through this one.
 #include "WebFetcher.h"
+// web_search (Lead-only provider-backed search, same wiring family): QPointer over the
+// request object; judgment single source WebSearchRules.h travels with this include.
+#include "WebSearcher.h"
 // s17 Goal（lcc goal_manager 移植；引擎非 QObject、QtCore-only，值成员需完整类型；
 // 宿主装配 TU 为 AgentLoopGoal.cpp，终局门分流见其头注释）
 #include "GoalManager.h"
@@ -418,12 +421,32 @@ private:
     // the network, and the repo forbids both extra threads and nested event loops, so the
     // answer arrives by delayed backfill like workflow/task.
     void startWebFetch(const QJsonObject &toolCall, const QJsonObject &args);
+    // ---- s18.9 MCP stdio 传输层（Lead 独占，实现单源 AgentLoopMcp.cpp）----
+    // connect_mcp 与 mcp__* 调用都走 executeTool 的异步特判：JSON-RPC 是请求-响应两拍，
+    // handler 表是同步的（且与子代理文件工具基座共用），同步条目进去要么阻塞 GUI 线程
+    // 要么恒返回空——仓规禁线程与嵌套事件循环。形态同 bash/task/workflow/web_fetch 四先例。
+    void startMcpConnect(const QJsonObject &toolCall, const QJsonObject &args);
+    void startMcpCall(const QJsonObject &toolCall, const QJsonObject &args);
+    // stop() 与析构的同一收口点（同 cancelActiveWebFetch / cancelActiveWorkflow 零 emit 族）：
+    // 丢回调、杀进程，把每个待决 tool_use 直写历史配成 "(stopped)"。
+    void cancelActiveMcp();
+    // 装配期灌入 config.json 的 `app/mcpServers`（只灌定义、不起进程）。构造体调一次。
+    void loadMcpServers();
     // One collection point for stop() and the destructor (same call family as
     // cancelActiveWorkflow): cancel the in-flight request, whose callback is deliberately
     // dropped by cancel(), then pair the pending tool_use with "(stopped)" written straight
     // into history. No signal may fire here - the destructor path runs while the page that
     // owns this object is already tearing down.
     void cancelActiveWebFetch();
+    // ---- web_search (Lead-only provider-backed search, implementation single source
+    // AgentLoopWeb.cpp) ----
+    // Same shape as startWebFetch: single-flight guard -> fail-closed config gate (the
+    // three keys are checked before any request leaves the process; an unconfigured call
+    // folds straight into an Error tool result) -> one WebSearch::Request whose callback
+    // parses + formats via WebSearchRules and closes the tool through onToolFinished.
+    void startWebSearch(const QJsonObject &toolCall, const QJsonObject &args);
+    // stop() 与析构的同一收口点（cancelActiveWebFetch 同族零 emit 纪律），紧随其后调用。
+    void cancelActiveWebSearch();
     // ---- s17 Goal 终局门（lcc goal_manager 宿主接线，实现单源 AgentLoopGoal.cpp）----
     // 终局 goal 门（lcc _run_turn 收尾 goal→summary 序的 lite 转译，置于 Stop 钩子之前）：
     // 无 goal 即时短路返 false（逐字节等价红线，最早返回）；Allow/Defer 落原终局路
@@ -466,9 +489,18 @@ private:
     // 承载 `.temp`——它不再落在 workDir 之下，单根围栏会把模型自己的临时目录判成越狱。
     // 单根调用点（子代理）经 baseFileToolHandlers 的旧签名重载继续工作，语义不变。
     static QString runReadFileIn(const QStringList &roots, const QJsonObject &args);
-    static QString runWriteFileIn(const QStringList &roots, const QJsonObject &args);
-    static QString runEditFileIn(const QStringList &roots, const QJsonObject &args);
+    static QString runWriteFileIn(const QStringList &roots, const QJsonObject &args,
+                                  const QString &checkpointDir = QString());
+    static QString runEditFileIn(const QStringList &roots, const QJsonObject &args,
+                                 const QString &checkpointDir = QString());
     static QString runGlobIn(const QStringList &roots, const QJsonObject &args);
+    // grep：内容检索（沙箱内同步遍历，与 runGlobIn 同形——BFS 有界遍历 + 剪枝 + 命中上限）。
+    // 匹配内核与 glob 模式翻译单源在 GrepSearch.h（纯头、可直测）；本函数只做遍历与围栏过滤。
+    static QString runGrepIn(const QStringList &roots, const QJsonObject &args);
+    // restore_file：把文件回滚到**最近一次写前快照**。Lead 独占——快照落在会话数据根下，
+    // 子代理/队友没有会话数据根，restore 对它们永远解析不出快照（同 connect_mcp/workflow 的
+    // Lead 独占理由），故不入 baseFileToolHandlers、不入 SubAgent 白名单、不入队友 schema。
+    QString runRestoreFile(const QJsonObject &args);
     // 待办工具（lcc s06 update_todos 等价：无状态）：校验入参并返回本次输入的渲染文本
     // （不落盘不持久，成功时以输入快照发射 todoUpdated）；任一校验失败返回 "Error:..."
     QString runTodoWrite(const QJsonObject &args);
@@ -661,6 +693,12 @@ private:
     // which is not a QObject and therefore needs shared_ptr + pointer matching.
     QPointer<WebFetch::Request> m_activeWeb;
     QJsonObject m_pendingWebCall;
+    // web_search: same single-flight slot + pending-call pairing as web_fetch above
+    // (separate slot on purpose - a search and a fetch may legitimately be in flight in
+    // the same batch without racing each other, while a second call of the SAME tool
+    // folds into "Error: another ... is already running").
+    QPointer<WebSearch::Request> m_activeWebSearch;
+    QJsonObject m_pendingWebSearchCall;
     // 上下文压缩（lcc s08）：引擎以回调取宿主 workDir/model/卡片出口，本对象构造时注入
     CompactManager m_compact;            // 压缩引擎（转写与落盘目录随 workDir 动态解析）
     bool m_compactRequested = false;     // compact 工具被调用（批尾以 compact_history 替换历史后消费）
@@ -718,6 +756,10 @@ private:
     // Lead 独占——SubAgent 白名单不含 connect_mcp，动态 mcp__ 名亦不经其工具池。
     // 声明序=初始化序：纯内存无 IO、无构造入参，置于团队三件套之后与 s13 装配段相邻。
     McpManager m_mcp;
+    // 待决的 connect_mcp / mcp__* tool_use（stop 与析构据此配对 "(stopped)"）。
+    // 用 QJsonObject 整体存（不是只存 id）：收口要写 tool_call_id，整体存免二次解包，
+    // 且 removeAll(toolCall) 的相等比较即天然去重。
+    QVector<QJsonObject> m_pendingMcpCalls;
     // s16 Workflow 编排引擎（lcc s16 workflow.py 移植，Lane A 纯引擎、值成员接线，仿 m_mcp）：
     // 注册表 / journal 台账 / 宿主策略表；storeDir 由宿主推入（push 形，目录创建自愈在 Lane A
     // 引擎写/读入口的内联 mkpath——宿主不 mkdir；引擎无 ensureStoreDirs 函数）。推入点有两类且**缺一不可**：① 构造体内首推（workDir/

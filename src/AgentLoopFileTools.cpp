@@ -7,6 +7,9 @@
 #include "AgentPathGuard.h" // 沙箱围栏多根判定单源（纯头，可进 ctest 直测）
 #include "BashRunner.h"
 #include "LineEnding.h" // 行尾归一单源：edit_file 两级匹配 / write_file 覆盖保真（read_file 交还 LF 文本）
+#include "GrepSearch.h" // 内容检索判据单源（纯头、可进 ctest 直测）+ glob 模式转正则单源
+#include "EditCheckpoint.h" // 编辑快照判据单源（纯头、可进 ctest 直测）
+#include "LitePaths.h" // .checkpoint 落点单源（目录名与 AgentConst::kCheckpointDirName 交叉断言）
 
 #include <QDir>
 #include <QFile>
@@ -16,51 +19,108 @@
 #include <QSet>
 #include <QSaveFile>
 
+// glob 模式转正则**不在本文件**：已迁至 GrepSearch.h::globToRegex（纯头、可进 ctest 直测）。
+// 理由：glob 与 grep 共用同一个模式翻译口，留在本文件的匿名 ns 里等于「glob 匹配语义零直测」，
+// 而 grep 要复用就得复制一份——两处漂移的后果是「glob 列得出的文件 grep 匹配不到」。
+// 迁头后 runGlobIn 与 runGrepIn 都调 GrepSearch::globToRegex，语义逐字不变（tst_grep ① 组钉）。
+
 namespace {
-// glob 模式转正则（供 runGlob 使用）：
-// "**" 匹配任意层级路径；"**/" 允许零层或多层目录；"*" 匹配单层内任意字符（不跨 '/'）；
-// "?" 匹配单个非 '/' 字符；其余字符按字面量转义
-QRegularExpression globToRegex(const QString &pattern)
+
+// 台账逐行读回（脏行整行丢弃、不参与计数，同 ActivityLedger::readDaily 的降级纪律）。
+// 行切分口径同 runReadFileIn / GrepSearch::splitLines：末尾换行不产生空行。
+QStringList readLedgerLines(const QString &ledgerPath)
 {
-    QString rx;
-    const int size = pattern.size();
-    for (int i = 0; i < size; ++i)
+    QStringList lines;
+    QFile lf(ledgerPath);
+    if (!lf.open(QIODevice::ReadOnly))
+        return lines; // 台账不存在 = 尚无快照，正常态（不是错误）
+    const QString text = QString::fromUtf8(lf.readAll());
+    lf.close();
+    int start = 0;
+    for (int i = 0; i < text.size(); ++i)
     {
-        const QChar c = pattern.at(i);
-        if (c == QLatin1Char('*'))
+        if (text.at(i) == QLatin1Char('\n'))
         {
-            if (i + 1 < size && pattern.at(i + 1) == QLatin1Char('*'))
-            {
-                if (i + 2 < size && pattern.at(i + 2) == QLatin1Char('/'))
-                {
-                    rx += QStringLiteral("(?:.*/)?"); // "**/" → 零或多层目录
-                    i += 2;
-                }
-                else
-                {
-                    rx += QStringLiteral(".*"); // 末尾 "**" → 任意剩余（含 '/'）
-                    ++i;
-                }
-            }
-            else
-            {
-                rx += QStringLiteral("[^/]*"); // "*" → 单层通配
-            }
-        }
-        else if (c == QLatin1Char('?'))
-        {
-            rx += QStringLiteral("[^/]");
-        }
-        else
-        {
-            rx += QRegularExpression::escape(QString(c));
+            lines.append(text.mid(start, i - start));
+            start = i + 1;
         }
     }
-
-    QRegularExpression re(QRegularExpression::anchoredPattern(rx));
-    re.setPatternOptions(QRegularExpression::CaseInsensitiveOption); // Windows 文件系统大小写不敏感
-    return re;
+    if (start < text.size())
+        lines.append(text.mid(start));
+    return lines;
 }
+
+// 写前快照：把原文落到 `<会话根>/.checkpoint/`，台账逐行追加（同 .journal.jsonl 的追加纪律）。
+// 三条刻意取舍：
+//  ① `checkpointDir` 为空 = 无会话数据根（子代理/队友），**跳过且不算失败**——这是既有事实，
+//     把「不适用」报成失败会让子代理每次写文件都挂一条噪声提示；
+//  ② 快照失败**不阻断写入**：快照是保险不是写入前置条件，失败折叠为输出尾部的可见提示
+//     （B1：一切失败折叠为可判定文本，且必须可见）；
+//  ③ 超限文件跳过快照：部分快照被 restore 写回会把文件截断——「恢复」洗成「毁文件」比没有
+//     快照更糟，宁可不保。
+bool saveSnapshot(const QString &checkpointDir, const QString &absPath,
+                  const QByteArray &original, QString *note)
+{
+    if (checkpointDir.isEmpty())
+        return true;
+    if (original.isEmpty())
+        return true; // 新建文件无原文可快照（空快照无恢复价值）
+
+    QDir().mkpath(checkpointDir);
+    const QString ledgerPath = LitePaths::checkpointLedgerFor(checkpointDir);
+    const QStringList lines = readLedgerLines(ledgerPath);
+    const QString key = EditCheckpoint::keyForPath(absPath);
+
+    // 下一个 seq = 该文件已有快照条数 + 1（按台账计数，不依赖盘上文件名）
+    int seq = 1;
+    for (const QString &line : lines)
+    {
+        bool ok = false;
+        const QJsonObject o = EditCheckpoint::parseLedgerLine(line, &ok);
+        if (ok && o.value(QStringLiteral("p")).toString() == absPath)
+            ++seq;
+    }
+
+    const QString fileName = EditCheckpoint::snapshotFileName(key, seq);
+    QFile sf(checkpointDir + QLatin1Char('/') + fileName);
+    if (!sf.open(QIODevice::WriteOnly))
+    {
+        if (note)
+            *note = QStringLiteral(" [快照未保存：%1]").arg(sf.errorString());
+        return false;
+    }
+    if (sf.write(original) != original.size())
+    {
+        sf.close();
+        if (note)
+            *note = QStringLiteral(" [快照未保存：写入不完整]");
+        return false;
+    }
+    sf.close();
+
+    const QString rendered = EditCheckpoint::renderLedgerLine(absPath, fileName, original.size());
+    QFile la(ledgerPath);
+    if (!la.open(QIODevice::Append))
+    {
+        if (note)
+            *note = QStringLiteral(" [快照台账未写入：%1]").arg(la.errorString());
+        return false;
+    }
+    const QByteArray lineBytes = (rendered + QLatin1Char('\n')).toUtf8();
+    la.write(lineBytes);
+    la.close();
+
+    // 裁剪：同文件只保最近 kCheckpointMaxPerFile 条正文（台账行保留——追加式台账的删除
+    // 等于重写整文件，与逐行追加纪律冲突；指向已删正文的行是惰性的，restore 按名查盘查不到）
+    QStringList merged = lines;
+    merged.append(rendered);
+    const QStringList doomed = EditCheckpoint::pruneLedger(merged,
+                                                           int(AgentConst::kCheckpointMaxPerFile), absPath);
+    for (const QString &name : doomed)
+        QFile::remove(checkpointDir + QLatin1Char('/') + name);
+    return true;
+}
+
 } // namespace
 
 QString AgentLoop::safePathIn(const QStringList &roots, const QString &p, QString *error)
@@ -157,7 +217,8 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
     return result;
 }
 
-QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &args)
+QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &args,
+                                  const QString &checkpointDir)
 {
     const QString path = args.value(QStringLiteral("path")).toString();
     const QString content = args.value(QStringLiteral("content")).toString();
@@ -165,6 +226,26 @@ QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &a
     const QString abs = safePathIn(roots, path, &err);
     if (abs.isEmpty())
         return err;
+
+    // 写前快照（保险，不是写入前置条件）。新建文件无原文可快照；超限文件快照会残缺——
+    // 两者都跳过，且跳过原因必须可见（模型据此知道「这次改动不可回退」）。
+    QString snapNote;
+    if (!checkpointDir.isEmpty() && QFile::exists(abs))
+    {
+        if (QFileInfo(abs).size() > AgentConst::kReadFileMaxBytes)
+            snapNote = QStringLiteral(" [快照跳过：原文件超过 %1 字节，恢复会截断]")
+                           .arg(AgentConst::kReadFileMaxBytes);
+        else
+        {
+            QFile old(abs);
+            if (old.open(QIODevice::ReadOnly))
+            {
+                const QByteArray orig = old.readAll();
+                old.close();
+                saveSnapshot(checkpointDir, abs, orig, &snapNote);
+            }
+        }
+    }
 
     // 自动创建父目录（对齐 mkdir(parents=True)）
     if (!QDir().mkpath(QFileInfo(abs).dir().absolutePath()))
@@ -197,10 +278,11 @@ QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &a
         file.cancelWriting(); // 丢弃临时文件并关闭句柄，目标路径不受影响
         return QStringLiteral("Error: %1").arg(reason);
     }
-    return QStringLiteral("Wrote %1 bytes to %2").arg(bytes.size()).arg(path);
+    return QStringLiteral("Wrote %1 bytes to %2%3").arg(bytes.size()).arg(path, snapNote);
 }
 
-QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &args)
+QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &args,
+                                 const QString &checkpointDir)
 {
     const QString path = args.value(QStringLiteral("path")).toString();
     // lcc s10 破坏性改名跟随（tools_manager.py EDIT_FILE schema）：old_text/new_text → old_string/new_string，
@@ -276,6 +358,12 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     // 保持"读全文→替换→写回"语义，仅写回改原子（QSaveFile）：防止写回中途失败毁原文件；
     // 先 close 读句柄，避免 Windows 下 commit 的重命名被自身打开句柄阻塞
     file.close();
+    // 写前快照：放在**全部校验通过之后、写回之前**——校验失败的编辑不落快照，
+    // 否则一次会话里的每次失配尝试都会堆快照，把 kCheckpointMaxPerFile 额度吃光，
+    // 真正需要回退的那次改动反而被裁掉。
+    QString snapNote;
+    if (!checkpointDir.isEmpty())
+        saveSnapshot(checkpointDir, abs, raw, &snapNote);
     // BOM 原样补回（见读入处注释）：编辑只应改动匹配区间，不得顺带删掉文件的编码标记
     const QByteArray bytes = hadBom ? (kUtf8Bom + edited.toUtf8()) : edited.toUtf8();
     QSaveFile out(abs);
@@ -286,7 +374,7 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
         out.cancelWriting(); // 丢弃临时文件，不伤目标
         return QStringLiteral("Error:%1").arg(reason);
     }
-    return QStringLiteral("Edited %1").arg(path);
+    return QStringLiteral("Edited %1%2").arg(path, snapNote);
 }
 
 QString AgentLoop::runGlobIn(const QStringList &roots, const QJsonObject &args)
@@ -302,7 +390,7 @@ QString AgentLoop::runGlobIn(const QStringList &roots, const QJsonObject &args)
     QString pattern = args.value(QStringLiteral("pattern")).toString();
     pattern.replace(QLatin1Char('\\'), QLatin1Char('/'));
 
-    const QRegularExpression re = globToRegex(pattern);
+    const QRegularExpression re = GrepSearch::globToRegex(pattern);
     if (!re.isValid())
         return QStringLiteral("Error:%1").arg(re.errorString());
 
@@ -390,4 +478,193 @@ QString AgentLoop::runGlobIn(const QStringList &roots, const QJsonObject &args)
     if (truncated)
         shown.append(QStringLiteral("...(truncated: scan limits reached; narrow the pattern)"));
     return shown.join(QLatin1Char('\n'));
+}
+
+QString AgentLoop::runGrepIn(const QStringList &roots, const QJsonObject &args)
+{
+    // 内容检索（沙箱内同步遍历，与 runGlobIn 同形：显式队列 BFS + 剪枝 + 硬限界）。
+    // 匹配与输出形态全在 GrepSearch.h（纯头直测）；本函数只做遍历、围栏过滤与读盘。
+    // 空根集合 fail-closed，与 safePathIn / runGlobIn 同口径。
+    if (roots.isEmpty())
+        return QStringLiteral("Error: no sandbox root configured");
+
+    const QString pattern = args.value(QStringLiteral("pattern")).toString();
+    if (pattern.trimmed().isEmpty())
+        return QStringLiteral("Error: grep needs a non-empty 'pattern'");
+
+    // 正则非法必须回可判定错误（B1）：QRegularExpression 构造失败不抛，静默空匹配会把
+    // 「正则写错」洗成「代码里没这段」，模型据此判定功能不存在——比报错更糟。
+    const QRegularExpression re(pattern);
+    if (!re.isValid())
+        return QStringLiteral("Error: invalid regex pattern: %1").arg(re.errorString());
+
+    // 检索基准：默认工作区根；path 给出时经 safePathIn 解析——grep 能读到的范围必须与
+    // read_file 能读到的范围一致，否则出现「搜得到、读不到」的假线索。
+    const QString pathArg = args.value(QStringLiteral("path")).toString();
+    QString baseDir;
+    if (pathArg.trimmed().isEmpty())
+    {
+        baseDir = roots.first();
+    }
+    else
+    {
+        QString err;
+        const QString abs = safePathIn(roots, pathArg, &err);
+        if (abs.isEmpty())
+            return err;
+        baseDir = abs;
+    }
+    if (!QFileInfo(baseDir).isDir())
+        return QStringLiteral("Error: path is not a directory: %1").arg(pathArg);
+
+    // 文件过滤（可选）：与 glob 工具同一翻译口（GrepSearch::globToRegex 单源，勿另立）
+    const QString globArg = args.value(QStringLiteral("glob")).toString();
+    const bool useFilter = !globArg.trimmed().isEmpty();
+    QRegularExpression fileFilter;
+    if (useFilter)
+    {
+        QString g = globArg;
+        g.replace(QLatin1Char('\\'), QLatin1Char('/')); // 模型可能给反斜杠模式（同 runGlobIn）
+        fileFilter = GrepSearch::globToRegex(g);
+        if (!fileFilter.isValid())
+            return QStringLiteral("Error:%1").arg(fileFilter.errorString());
+    }
+
+    // 上下文与命中额度：模型给的数钳进常量界，不照单全收——上下文过大等于整文件转储，
+    // 检索退化成读文件；max_results 只允许收窄、不允许超过 kGrepMaxHits（防把截断防线关掉）。
+    int context = args.value(QStringLiteral("context_lines")).toInt();
+    if (context < 0)
+        context = 0;
+    if (context > int(AgentConst::kGrepContextMaxLines))
+        context = int(AgentConst::kGrepContextMaxLines);
+    qsizetype maxHits = AgentConst::kGrepMaxHits;
+    const int requested = args.value(QStringLiteral("max_results")).toInt();
+    if (requested > 0 && requested < maxHits)
+        maxHits = requested;
+
+    // 剪枝名单 O(1) 查找形态：与 runGlobIn 同款（同一份 kGlobPruneDirNames 派生，不另立清单）。
+    // 判定口径 Qt::CaseInsensitive，名单 9 项纯 ASCII，toLower 与大小写折叠逐值同解。
+    static const QSet<QString> pruneLower = [] {
+        QSet<QString> s;
+        for (const QString &name : AgentConst::kGlobPruneDirNames)
+            s.insert(name.toLower());
+        return s;
+    }();
+
+    const QDir relBase(baseDir); // relativeFilePath 基准在遍历期恒定（同 runGlobIn 的提出循环优化）
+    QStringList blocks;
+    qsizetype scanned = 0;   // 已遍历条目数（目录+文件合计，与 runGlobIn 计数粒度一致）
+    qsizetype totalHits = 0; // 跨文件累计命中行
+    bool scanTruncated = false;
+    bool hitCapReached = false;
+
+    QStringList dirQueue;
+    dirQueue.append(baseDir);
+    for (qsizetype head = 0; head < dirQueue.size() && !scanTruncated && !hitCapReached; ++head)
+    {
+        const QDir dir(dirQueue.at(head));
+        // AllEntries|NoDotAndDotDot：目录+文件同表，含隐藏项——与 runGlobIn 纳入口径一致
+        const QFileInfoList entries = dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot);
+        for (const QFileInfo &info : entries)
+        {
+            if (++scanned > AgentConst::kGlobScanEntryLimit)
+            {
+                scanTruncated = true;
+                break;
+            }
+            if (info.isDir())
+            {
+                if (!AgentConst::kGlobPruneDirNames.contains(info.fileName(), Qt::CaseInsensitive))
+                    dirQueue.append(info.absoluteFilePath());
+                continue;
+            }
+            const QString rel = relBase.relativeFilePath(info.absoluteFilePath());
+            if (useFilter && !fileFilter.match(rel).hasMatch())
+                continue;
+            // 越界过滤走**绝对路径**（不是 rel）：rel 的基准是 baseDir，而 safePathIn 把相对路径
+            // 按 roots.first() 解析——path 指向子目录时拿 rel 去判定会把「子目录内文件」解析到
+            // 工作区根的同名路径上，围栏判定与真实文件不是同一个东西。
+            QString err;
+            if (safePathIn(roots, info.absoluteFilePath(), &err).isEmpty())
+                continue;
+            // 体量防线：与 read_file 同一条「超限不整读」——grep 整读大文件会冻结 GUI 线程
+            if (info.size() > AgentConst::kReadFileMaxBytes)
+                continue;
+
+            QFile file(info.absoluteFilePath());
+            if (!file.open(QIODevice::ReadOnly))
+                continue; // 读不了的文件静默跳过（占用/权限），不毁整次检索
+            const QByteArray raw = file.read(AgentConst::kReadFileMaxBytes);
+            file.close();
+            if (GrepSearch::isBinarySample(raw))
+                continue; // 二进制整文件跳过（NUL 嗅探，不引图像插件）
+
+            int hits = 0;
+            const QString block = GrepSearch::formatBlock(rel, QString::fromUtf8(raw), re,
+                                                          context, int(AgentConst::kGrepMaxHitsPerFile),
+                                                          &hits);
+            if (block.isEmpty())
+                continue;
+            blocks.append(block);
+            totalHits += hits;
+            if (totalHits >= maxHits)
+            {
+                hitCapReached = true;
+                break;
+            }
+        }
+    }
+
+    // 终局截断走 BashRunner::truncateOutput 单源（与 read_file / glob / bash 同一条 50000 字符线）
+    return BashRunner::truncateOutput(GrepSearch::render(blocks, hitCapReached, scanTruncated));
+}
+
+QString AgentLoop::runRestoreFile(const QJsonObject &args)
+{
+    const QString path = args.value(QStringLiteral("path")).toString();
+    const QStringList roots = sandboxRoots(leadToolCwd());
+    QString err;
+    const QString abs = safePathIn(roots, path, &err);
+    if (abs.isEmpty())
+        return err;
+
+    const QString sessionRoot = sessionDataRoot();
+    const QString checkpointDir = LitePaths::checkpointDirFor(sessionRoot);
+    const QStringList lines = readLedgerLines(LitePaths::checkpointLedgerFor(sessionRoot));
+    const QString name = EditCheckpoint::latestSnapshot(lines, abs);
+    if (name.isEmpty())
+        return QStringLiteral("Error: no snapshot for %1").arg(path);
+
+    QFile sf(checkpointDir + QLatin1Char('/') + name);
+    if (!sf.open(QIODevice::ReadOnly))
+        return QStringLiteral("Error: snapshot unreadable: %1").arg(name);
+    const QByteArray bytes = sf.readAll();
+    sf.close();
+
+    // 恢复前先把**当前内容**快照：恢复本身也是一次写。不可回退的恢复等于把「撤销」做成单向门
+    // ——恢复错了同样得能退回去。超限文件当前内容不快照，理由与写前快照同。
+    QString snapNote;
+    if (QFile::exists(abs) && QFileInfo(abs).size() <= AgentConst::kReadFileMaxBytes)
+    {
+        QFile cur(abs);
+        if (cur.open(QIODevice::ReadOnly))
+        {
+            const QByteArray curBytes = cur.readAll();
+            cur.close();
+            saveSnapshot(checkpointDir, abs, curBytes, &snapNote);
+        }
+    }
+
+    // 写回原子（QSaveFile），与 write_file / edit_file 同一条纪律：中途失败不毁目标文件
+    QSaveFile out(abs);
+    if (!out.open(QIODevice::WriteOnly))
+        return QStringLiteral("Error: %1").arg(out.errorString());
+    if (out.write(bytes) != bytes.size() || !out.commit())
+    {
+        const QString reason = out.errorString();
+        out.cancelWriting();
+        return QStringLiteral("Error: %1").arg(reason);
+    }
+    return QStringLiteral("Restored %1 from snapshot %2 (%3 bytes)%4")
+        .arg(path, name).arg(bytes.size()).arg(snapNote);
 }

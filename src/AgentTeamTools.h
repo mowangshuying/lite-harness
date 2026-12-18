@@ -93,6 +93,17 @@ inline QJsonArray teammateToolsDefinition()
                           {qMakePair(QString(QStringLiteral("pattern")),
                                      QString(QStringLiteral("string")))},
                           {QStringLiteral("pattern")}));
+        // grep：队友与子代理同享内容检索（探索是队友的本职，白名单加它的理由见 ToolNames.h 注释）。
+        // 描述与主表 grep 的语义同源，措辞按队友面口径精简（lcc parity 不适用于 lite 自有工具）。
+        tools.append(tool(QStringLiteral("grep"),
+                          QStringLiteral("Search file contents under the workspace with a regular expression."),
+                          {qMakePair(QString(QStringLiteral("pattern")),
+                                     QString(QStringLiteral("string"))),
+                           qMakePair(QString(QStringLiteral("path")),
+                                     QString(QStringLiteral("string"))),
+                           qMakePair(QString(QStringLiteral("glob")),
+                                     QString(QStringLiteral("string")))},
+                          {QStringLiteral("pattern")}));
         // —— 团队协作五件（submit_plan 不在 ToolNames：引擎匿名 ns 单源，此处 schema 字面量）
         tools.append(tool(QStringLiteral("send_message"),
                           QStringLiteral("Send an intermediate message to 'lead' or an active teammate."),

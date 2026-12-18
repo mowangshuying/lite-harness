@@ -194,6 +194,21 @@ public:
         return joined(sessionRoot, QStringLiteral(".attachments"));
     }
 
+    // ---- 编辑快照目录（write_file/edit_file 写前的原文副本 + 台账）----
+    // 落点 `<会话根>/.checkpoint/`，与 .activity/.task/.transcripts/.attachments 同族分片惯例：
+    // 删会话即连带清快照，无跨会话共享缓存（同 .attachments 那条裁决理由）。
+    // 目录名字面量与 AgentConstants::kCheckpointDirName 逐字同源——本头**不得** include
+    // AgentConstants.h（AgentConstants → AppSettings → LitePaths 成环），两处相等由
+    // tst_litepaths / tst_agentconst 交叉断言钉死，漂移即红。
+    static QString checkpointDirFor(const QString &sessionRoot)
+    {
+        return joined(sessionRoot, QStringLiteral(".checkpoint"));
+    }
+    static QString checkpointLedgerFor(const QString &sessionRoot)
+    {
+        return joined(checkpointDirFor(sessionRoot), QStringLiteral("ledger.jsonl"));
+    }
+
     // ---- 无参便捷口（生产调用点用这一组）----
     static QString configFilePath() { return configFilePathFor(configRoot()); }
     static QString legacyIndexFilePath() { return legacyIndexFilePathFor(configRoot()); }

@@ -37,6 +37,7 @@
 #include <QStringList>
 #include <QVector>
 #include <functional>
+#include <memory>
 
 // 与 AgentLoop::ToolHandler 同型（std::function<QString(const QJsonObject&)>），可互赋值。
 // 单独 typedef 而不用 AgentLoop 的：本类不依赖 AgentLoop.h（防include环），同型即兼容。
@@ -50,14 +51,23 @@ struct McpToolDef
     QString description;    // 缺省空串（lcc: tool.get("description", "")）
     QJsonObject parameters; // OpenAI JSON Schema 形态的入参对象（lcc 侧即 inputSchema）
     McpToolHandler handler; // 调用执行体；返回文本回流模型，失败折叠为字符串不抛出
+    // stdio 工具的 handler **恒为空**（`async=true`）：JSON-RPC `tools/call` 是请求-响应两拍，
+    // 零线程下不能同步等回包，所以调用走 executeTool 的异步特判、不进 handler 表。
+    // 注册接缝的「handler 缺失即拒」只对同步工具生效（下方 registerServer 的校验同步放宽），
+    // 这是 lite 有意偏差，登记在此。
+    bool async = false;
 };
 
-// 一个可注册 MCP server 的静态描述（注册接缝的数据形态；当前全仓无调用点——真实传输层
-// 接入后由宿主在装配期填充，connect() 按 name 查此表）。
+// 一个可注册 MCP server 的静态描述（注册接缝的数据形态）。
+// s18.9 stdio 传输层接入后，`command`/`arguments` 由 config.json 的 `app/mcpServers` 提供
+// （读侧归 AgentLoop::loadMcpServers，见该处注释），connect 时由本引擎起进程并握手。
 struct McpServerDef
 {
     QString name;              // 注册名（connect_mcp 的参数按此匹配，精确字符串）
-    QList<McpToolDef> tools;   // 该 server 提供的工具清单
+    QList<McpToolDef> tools;   // 该 server 提供的工具清单（stdio server 连接前为空，握手后填充）
+    QString command;           // stdio 可执行体（空 = 非 stdio 定义，connect 走注册表已有工具清单）
+    QStringList arguments;     // 启动参数（原样传给 QProcess，不做 shell 展开——防把用户字符串当命令解析）
+    bool stdio = false;        // true = 由本引擎起进程并握手
 };
 
 class McpManager
@@ -65,12 +75,38 @@ class McpManager
 public:
     McpManager() = default;
 
-    // ---- 注册接缝（方案裁决：机制在、表空。以下两函数当前全仓零调用点，勿删）----
+    // ---- 注册接缝（s18.9 stdio 传输层接入后由宿主在装配期填充）----
 
     // 注册/替换一个 server 定义。server 名为空或工具名净化后为空/name 在 server 内重复
     // 时拒绝并返回错误文本（lcc register 四道校验中「handler 缺失 raise」在 C++ 下退化为
     // 未定义 std::function——调用前以 handler 非空把关，折叠于此）。成功返回空串。
+    // `async=true` 的工具**不要求 handler**（理由见 McpToolDef 注释：调用走异步特判）。
     QString registerServer(const McpServerDef &server);
+
+    // 装配期灌入 config 提供的 server 定义（`app/mcpServers`）。**只灌定义、不建进程**——
+    // 进程在 connect 时才起（同 WorkflowManager「构造不 mkdir」的取舍：装配期不产生副作用）。
+    // 同名整体替换（与 registerServer 同语义）。空 command 的条目被拒（stdio 无进程可起）。
+    void setServerDefinitions(const QList<McpServerDef> &defs);
+
+    // ---- s18.9 stdio 传输层（零线程：QProcess 信号 + QTimer 超时，无阻塞、无线程）----
+
+    // 异步连接：起进程 → `initialize` → `notifications/initialized` → `tools/list` →
+    // 填充注册表并登记已连。完成回调交还交模型的文本（文案与同步 connect() 逐字一致，
+    // 保证两条路径的模型可见输出同源）。`onComplete` 恒被调用恰好一次（超时/启动失败/进程
+    // 退出都收口，不留无回调的悬挂——悬挂会让 tool_use 永无配对 tool_result，下一请求 400）。
+    void connectAsync(const QString &name, std::function<void(QString)> onComplete);
+
+    // 异步调用一个 stdio 工具（`tools/call`）。prefixedName 是组装产物里的拼名，
+    // 内部反查 server 与原始名（授权与路由一律认原始名，同策略表口径）。
+    void callToolAsync(const QString &prefixedName, const QJsonObject &args,
+                       std::function<void(QString)> onComplete);
+
+    // 在途请求数（供宿主挂 1s tick 作事件源，同 BackgroundTasksManager::hasPending 的用法）。
+    bool hasPendingRequests() const;
+
+    // 收口全部在途进程与请求（stop()/析构复用）。回调**被丢弃**、不触发——
+    // 与 cancelSubAgent / cancelActiveWebFetch 同款纪律：析构窗口内不得有任何 emit。
+    void cancelAll();
 
     // ---- 生命周期（lcc connect :97-124 逐字语义）----
 
@@ -134,4 +170,15 @@ private:
     QJsonArray m_dynamicTools;                                  // 组装产物快照 1
     QHash<QString, McpToolHandler> m_dynamicHandlers;           // 组装产物快照 2
     QHash<QString, QString> m_toolPolicies;                     // 组装产物快照 3（prefixed → allow|confirm）
+
+    // s18.9 stdio 连接态：shared_ptr 承载（QProcess 无 parent，随 conn 一起销毁；
+    // 回调捕获 shared_ptr 而非 this，防进程在 McpManager 销毁后回调打空）。
+    // 本类非 QObject，故 QProcess 信号连 lambda——零线程原则下这是唯一合法形态。
+    struct Conn;                                                // 前向声明，定义在 .cpp
+    QHash<QString, std::shared_ptr<Conn>> m_conns;             // server 名 → 连接态
+    int m_nextRequestId = 1;                                    // 请求 id 单增（跨 server 共用，配对只在本 conn 内查）
+    // 拼名 → server 名（调用期反查）。只由 connect 成功路径填充，与组装产物同源；
+    // 组装失败时快照不动，这张表也不动——两侧必须同进退，否则「模型看到的工具」与
+    // 「能路由到的工具」分叉，调用打到已消失的 server 上。
+    QHash<QString, QString> m_prefixedServer;
 };

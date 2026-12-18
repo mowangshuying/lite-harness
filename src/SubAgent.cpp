@@ -34,7 +34,7 @@ QJsonArray filterSubTools(const QJsonArray &all)
 {
     static const QSet<QString> allowed = {
         ToolNames::BASH, ToolNames::READ_FILE, ToolNames::WRITE_FILE,
-        ToolNames::EDIT_FILE, ToolNames::GLOB,
+        ToolNames::EDIT_FILE, ToolNames::GLOB, ToolNames::GREP,
     };
 
     QJsonArray sub;

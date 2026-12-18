@@ -17,7 +17,7 @@ int tst_agentteamtools()
 
     // —— ① 数量与名字集合（submit_plan/send_message 不在 ToolNames.h：引擎匿名 ns
     //      单源，此处集合用字面量，不拿 ToolNames 全集对比）——
-    TestHarness::check(tools.size() == 10, "agents: exactly 10 teammate tools");
+    TestHarness::check(tools.size() == 11, "agents: exactly 11 teammate tools");
     QStringList names;
     for (const auto &v : tools) {
         names << v.toObject()[QStringLiteral("function")]
@@ -26,6 +26,7 @@ int tst_agentteamtools()
     QStringList expectedSorted = {
         QStringLiteral("bash"), QStringLiteral("read_file"),
         QStringLiteral("write_file"), QStringLiteral("edit_file"), QStringLiteral("glob"),
+        QStringLiteral("grep"),
         QStringLiteral("send_message"), QStringLiteral("submit_plan"),
         QStringLiteral("list_tasks"), QStringLiteral("claim_task"),
         QStringLiteral("complete_task")};
@@ -67,7 +68,7 @@ int tst_agentteamtools()
         TestHarness::check(shape, "agents: name/description/parameters.object shape");
     }
 
-    // —— ④ required 约定：list_tasks 刻意省略 required 键（lcc 同型），其余 9 个非空 ——
+    // —— ④ required 约定：list_tasks 刻意省略 required 键（lcc 同型），其余 10 个非空 ——
     int withRequired = 0;
     QJsonObject listTasksParams;
     for (const auto &v : tools) {
@@ -81,7 +82,7 @@ int tst_agentteamtools()
     }
     TestHarness::check(!listTasksParams.contains(QStringLiteral("required")),
                        "agents: list_tasks omits required key (lcc parity)");
-    TestHarness::check(withRequired == 9, "agents: other 9 tools carry non-empty required");
+    TestHarness::check(withRequired == 10, "agents: other 10 tools carry non-empty required");
 
     // —— ⑤ bash 判据：恰一个 command 属性、无 run_in_background（队友不建后台台账）——
     QJsonObject bashFn;

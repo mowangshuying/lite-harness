@@ -1,7 +1,8 @@
 #pragma once
 
 // 工具 schema 单源（header-only、纯 QtCore，纪律同 CompactTokens.h / MemoryRules.h / HeatmapGrid.h）：
-// `createToolsDefinition()` 逐工具构造发给服务端的 OpenAI function 定义，27 个工具。
+// `createToolsDefinition()` 逐工具构造发给服务端的 OpenAI function 定义，31 个工具
+// （本头注释里的计数随批更新；权威计数钉在 tst_toolschema 的 tools.size() 断言上）。
 //
 // 为什么单独成头：本体此前长在 `AgentLoopPrompt.cpp` 里，而该 TU 经 `AgentLoop.h` 传递 include
 // `QOpenAi.h`（链 Qt6::Network），按「仅允许 QtCore-only 引擎进测试清单」的硬纪律进不了 ctest，
@@ -99,6 +100,26 @@ QJsonArray createToolsDefinition()
                           QStringLiteral("Find files matching a glob pattern; ** matches recursively."),
                           { {QStringLiteral("pattern"), QStringLiteral("string")} },
                           {QStringLiteral("pattern")}));
+    // grep (lite-owned capability, no lcc stage counterpart): flat five-property shape, so
+    // makeTool is enough - no nested array, no enum, no pattern. Carries no `default` key
+    // (tst_toolschema red line); description is a C-class string sent to the model:
+    // QStringLiteral, never tr(). Unlike connect_mcp/workflow/web_fetch this one IS in the
+    // SubAgent whitelist and the teammate schema - exploration is the point of the tool.
+    tools.append(makeTool(
+        ToolNames::GREP,
+        QStringLiteral("Search file contents under the workspace with a regular expression. "
+                       "Returns hits as path:line:content, optionally with context lines on "
+                       "both sides. Binary files and files over the read size limit are "
+                       "skipped; .git, build, node_modules and similar directories are pruned. "
+                       "path narrows the search to a subdirectory, glob filters which files are "
+                       "read (same pattern syntax as the glob tool). Matching is case-sensitive. "
+                       "Hits are capped, so narrow the pattern when the result is truncated."),
+        { qMakePair(QStringLiteral("pattern"), QStringLiteral("string")),
+          qMakePair(QStringLiteral("path"), QStringLiteral("string")),
+          qMakePair(QStringLiteral("glob"), QStringLiteral("string")),
+          qMakePair(QStringLiteral("context_lines"), QStringLiteral("integer")),
+          qMakePair(QStringLiteral("max_results"), QStringLiteral("integer")) },
+        { QStringLiteral("pattern") }));
 
     // todo_write（lcc s05）：todos 为嵌套 array<object{content,status}> schema，
     // makeTool lambda 只支持平铺 string/integer 参数，按 lcc 原文手工构造；
@@ -537,6 +558,42 @@ QJsonArray createToolsDefinition()
         { qMakePair(QStringLiteral("url"), QStringLiteral("string")),
           qMakePair(QStringLiteral("max_chars"), QStringLiteral("integer")) },
         { QStringLiteral("url") }));
+
+    // web_search (lite-owned capability, no lcc stage counterpart): flat two-property
+    // shape, so makeTool is enough. Carries no `default` key (tst_toolschema red line);
+    // description is a C-class string sent to the model: QStringLiteral, never tr(). The
+    // description spells out the three config keys because an unconfigured call is
+    // fail-closed folded into an Error line - the model should be able to tell the user
+    // exactly what to set. Lead-only, same as connect_mcp/workflow/web_fetch - SubAgent's
+    // whitelist and the teammate schema skip it.
+    tools.append(makeTool(
+        ToolNames::WEB_SEARCH,
+        QStringLiteral("Search the web and get a numbered list of results (title, url, "
+                       "snippet). Requires one-time configuration in config.json: "
+                       "webSearchProvider = brave | tavily | searxng, plus webSearchApiKey "
+                       "for brave/tavily or webSearchEndpoint for a searxng instance. "
+                       "Follow up interesting results with web_fetch to read the full page. "
+                       "Optional max_results caps the number of results (default 5, max 10)."),
+        { qMakePair(QStringLiteral("query"), QStringLiteral("string")),
+          qMakePair(QStringLiteral("max_results"), QStringLiteral("integer")) },
+        { QStringLiteral("query") }));
+
+    // restore_file (lite-owned capability, no lcc stage counterpart): flat single-property
+    // shape, so makeTool is enough. Carries no `default` key (tst_toolschema red line);
+    // description is a C-class string sent to the model: QStringLiteral, never tr().
+    // Lead-only, same terms as connect_mcp/workflow/web_fetch - snapshots live under the
+    // session data root, which the SubAgent and teammates do not have, so a restore call
+    // from them could never resolve a checkpoint. Deliberately absent from the SubAgent
+    // whitelist and the teammate schema.
+    tools.append(makeTool(
+        ToolNames::RESTORE_FILE,
+        QStringLiteral("Roll a file back to its most recent pre-write snapshot. Snapshots are "
+                       "taken automatically before write_file and edit_file, so this undoes the "
+                       "last write. The current content is snapshotted before restoring, so a "
+                       "wrong restore can itself be undone. Fails when no snapshot exists for "
+                       "the path."),
+        { qMakePair(QStringLiteral("path"), QStringLiteral("string")) },
+        { QStringLiteral("path") }));
 
     return tools;
     }();

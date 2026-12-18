@@ -485,6 +485,140 @@ void MaxRoundsSettingCard::promptEdit()
     updateValue();
 }
 
+// web_search API Key 设置卡（联网搜索批）：config.json 键 app/webSearchApiKey，
+// 展示/回写均经 AgentConst::webSearchApiKeyValue() 单点取值（消费侧与
+// WebSearchRules::configurationProblem 同源不分叉）。密钥值经 maskedApiToken 脱敏展示
+// ——InfoSlot 基类会把值原样写进 ToolTip，机密面必须入参即脱敏。写 config.json 后
+// 下一次 web_search 调用现取即生效，无需重启。
+WebSearchKeySettingCard::WebSearchKeySettingCard(QWidget *parent)
+    : InfoSlotSettingCard(parent)
+{
+    setTitleInfo(tr("搜索 API Key"), QString()); // 说明位归值管
+    setIcon(FluAwesomeType::PasswordKeyShow); // 密钥语义（Lock 已被模型凭据卡占用）
+    getComboBox()->hide(); // 本卡不用下拉，右侧改放自定义操作行
+
+    m_modifyButton = new FluPushButton(tr("修改"), this);
+    m_modifyButton->setFixedSize(cardActionButtonSize());
+    m_clearButton = new FluPushButton(tr("清除"), this);
+    m_clearButton->setFixedSize(cardActionButtonSize());
+
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(8);
+    row->addWidget(m_modifyButton);
+    row->addWidget(m_clearButton);
+    m_mainLayout->addLayout(row, 0); // 追加到卡片右侧（原下拉框位）
+
+    updateValue();
+
+    connect(m_modifyButton, &QPushButton::clicked, this, [this]() { promptEdit(); });
+    // 清除 = 写空串（AppSettings 无 remove()，空串即「未设置」的唯一形态）。
+    // 清掉后 brave/tavily 的 web_search 调用即折 fail-closed 错误——这正是清除的语义。
+    connect(m_clearButton, &QPushButton::clicked, this, [this]() {
+        applySetting(AgentConst::kWebSearchApiKeyKey, QString(), window());
+        updateValue();
+    });
+}
+
+void WebSearchKeySettingCard::retranslate()
+{
+    setTitleInfo(tr("搜索 API Key"), QString());
+    m_modifyButton->setText(tr("修改"));
+    m_clearButton->setText(tr("清除"));
+    updateValue();
+}
+
+void WebSearchKeySettingCard::updateValue()
+{
+    const QString stored = AgentConst::webSearchApiKeyValue();
+    setInfoValue(tr("brave/tavily 必填"),
+                 stored.isEmpty() ? tr("未设置（web_search 拒绝执行）") : maskedApiToken(stored),
+                 stored.isEmpty() ? QString() : maskedApiToken(stored));
+}
+
+void WebSearchKeySettingCard::promptEdit()
+{
+    // InputDialog 约定 parent 传主窗口（遮罩铺满）；预填**脱敏值**不回填原文——
+    // 原文是机密，回填进输入框等于明文复曝；用户要换 key 就整体重输（同模型凭据卡取舍）。
+    const auto [input, accepted] = InputDialog::getInputText(
+        window(), tr("设置搜索 API Key"),
+        tr("输入 provider 签发的 API Key（明文存于 config.json；清除后 web_search 停用）。"),
+        QString());
+    if (!accepted)
+        return; // 取消：保持原值
+    applySetting(AgentConst::kWebSearchApiKeyKey, input.trimmed(), window());
+    updateValue();
+}
+
+// web_search 服务端点卡（联网搜索批）：config.json 键 app/webSearchEndpoint。
+// brave/tavily 留空回落官方默认端点（AgentConst 单源），可覆盖指向代理/自建网关；
+// searxng 必填。非空值在本卡统一校验 http(s):// 前缀——与
+// WebSearchRules::configurationProblem 同一把尺（判据侧有测试钉，设置页不写脏值）。
+WebSearchEndpointSettingCard::WebSearchEndpointSettingCard(QWidget *parent)
+    : InfoSlotSettingCard(parent)
+{
+    setTitleInfo(tr("服务端点"), QString()); // 说明位归值管
+    setIcon(FluAwesomeType::Link); // 链接语义（Globe 已被语言盒占用）
+    getComboBox()->hide();
+
+    m_modifyButton = new FluPushButton(tr("修改"), this);
+    m_modifyButton->setFixedSize(cardActionButtonSize());
+    m_clearButton = new FluPushButton(tr("清除"), this);
+    m_clearButton->setFixedSize(cardActionButtonSize());
+
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(8);
+    row->addWidget(m_modifyButton);
+    row->addWidget(m_clearButton);
+    m_mainLayout->addLayout(row, 0);
+
+    updateValue();
+
+    connect(m_modifyButton, &QPushButton::clicked, this, [this]() { promptEdit(); });
+    connect(m_clearButton, &QPushButton::clicked, this, [this]() {
+        applySetting(AgentConst::kWebSearchEndpointKey, QString(), window());
+        updateValue();
+    });
+}
+
+void WebSearchEndpointSettingCard::retranslate()
+{
+    setTitleInfo(tr("服务端点"), QString());
+    m_modifyButton->setText(tr("修改"));
+    m_clearButton->setText(tr("清除"));
+    updateValue();
+}
+
+void WebSearchEndpointSettingCard::updateValue()
+{
+    const QString stored = AgentConst::webSearchEndpointValue();
+    setInfoValue(tr("brave/tavily 留空走默认"),
+                 stored.isEmpty() ? tr("未设置（官方默认端点）") : stored, stored);
+}
+
+void WebSearchEndpointSettingCard::promptEdit()
+{
+    const auto [input, accepted] = InputDialog::getInputText(
+        window(), tr("设置服务端点"),
+        tr("brave/tavily 留空回落官方默认端点；searxng 填实例基址（须以 http:// 或 https:// 开头）。"),
+        AgentConst::webSearchEndpointValue());
+    if (!accepted)
+        return; // 取消：保持原值
+    const QString trimmed = input.trimmed();
+    const QString lower = trimmed.toLower();
+    if (!trimmed.isEmpty() && !lower.startsWith(QStringLiteral("http://")) &&
+        !lower.startsWith(QStringLiteral("https://")))
+    {
+        FluMessageBox(tr("无效端点"),
+                      tr("端点须以 http:// 或 https:// 开头（留空回落官方默认）。"), window())
+            .exec();
+        return;
+    }
+    applySetting(AgentConst::kWebSearchEndpointKey, trimmed, window());
+    updateValue();
+}
+
 // 可选模型清单设置卡：说明位「下拉候选：<清单>」+「管理」操作钮。
 // s18.3 改造要点（本次「添加模型不方便」的主修对象）：
 //   旧形态是「修改」弹一个输入框、把整份清单当**一条逗号文本**让用户整体重打。三个后果：
@@ -699,6 +833,62 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     scrollView->getMainLayout()->addWidget(m_permissionBox, 0, Qt::AlignTop);
 
     //// add spacing（s17.2 引入「权限」组时漏了这条——页内其余六个组边界一律 20，此处曾是唯一断层）
+    scrollView->getMainLayout()->addSpacing(20);
+
+    /// web search（联网搜索批：web_search 三键可设置。fail-closed 消费侧在
+    /// AgentConst::webSearch*Value() + WebSearchRules::configurationProblem——未配置时
+    /// 工具调用折叠 Error、请求不出门；本组只做输入面，改完下一次调用即生效，无需重启）
+    m_webSearchLabel = new FluLabel;
+    m_webSearchLabel->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
+    m_webSearchLabel->setText(tr("联网搜索"));
+    scrollView->getMainLayout()->addWidget(m_webSearchLabel, 0, Qt::AlignTop);
+
+    m_webSearchProviderBox = new FluSettingsSelectBox;
+    m_webSearchProviderBox->setTitleInfo(tr("搜索服务"), tr("web_search 工具使用的搜索后端。"));
+    m_webSearchProviderBox->setIcon(FluAwesomeType::Search);
+    m_webSearchProviderBox->setToolTip(tr("未配置时 web_search 调用直接折叠为错误（fail-closed）。"
+                                          "Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。"));
+    m_webSearchProviderBox->getComboBox()->addItem(tr("未配置"));
+    // provider 专名不进 tr()（同主题的 AtomOneDark 豁免口径：任何语言下恒等，用户据此对表服务商）
+    m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Brave"));
+    m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Tavily"));
+    m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("SearXNG"));
+    // 初值同步先于 connect：构造期 setCurrentIndex 不会误触发下方写盘流程。
+    // 认不出的存储值落「未配置」展示——消费侧 configurationProblem 对未知值同样 fail-closed，
+    // 展示与行为一致，不会出现「显示未配置实际却在用某家」的错位。
+    {
+        const QString stored = AgentConst::webSearchProviderValue();
+        int initial = 0;
+        if (stored == QStringLiteral("brave"))
+            initial = 1;
+        else if (stored == QStringLiteral("tavily"))
+            initial = 2;
+        else if (stored == QStringLiteral("searxng"))
+            initial = 3;
+        m_webSearchProviderBox->getComboBox()->setCurrentIndex(initial);
+    }
+    connect(m_webSearchProviderBox->getComboBox(), &FluComboBox::currentIndexChanged, this,
+            [this](int index) {
+                static const QStringList values = { QString(), QStringLiteral("brave"),
+                                                    QStringLiteral("tavily"),
+                                                    QStringLiteral("searxng") };
+                if (index < 0 || index >= values.size())
+                    return;
+                // 回选当前值不动作（含「存储值认不出 + 用户选回未配置」的错位形态——此时
+                // 首次写盘把脏值洗成空串，属于想要的修正，放行）
+                if (AgentConst::webSearchProviderValue() == values.at(index))
+                    return;
+                applySetting(AgentConst::kWebSearchProviderKey, values.at(index), window());
+            });
+    scrollView->getMainLayout()->addWidget(m_webSearchProviderBox, 0, Qt::AlignTop);
+
+    m_webSearchKeyCard = new WebSearchKeySettingCard;
+    scrollView->getMainLayout()->addWidget(m_webSearchKeyCard, 0, Qt::AlignTop);
+
+    m_webSearchEndpointCard = new WebSearchEndpointSettingCard;
+    scrollView->getMainLayout()->addWidget(m_webSearchEndpointCard, 0, Qt::AlignTop);
+
+    //// add spacing
     scrollView->getMainLayout()->addSpacing(20);
 
     /// model service（LLM 服务地址 / API Key 可设置，取代原环境变量；写配置文件后即时覆盖全局配置）
@@ -1190,6 +1380,17 @@ void SettingsPage::retranslateUi()
                                    "策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。"));
     m_permissionBox->getComboBox()->setItemText(0, tr("需要审批"));
     m_permissionBox->getComboBox()->setItemText(1, tr("无需审批"));
+
+    // 联网搜索组（provider 专名 1-3 项豁免翻译，同构造期口径）
+    m_webSearchLabel->setText(tr("联网搜索"));
+    m_webSearchProviderBox->setTitleInfo(tr("搜索服务"), tr("web_search 工具使用的搜索后端。"));
+    m_webSearchProviderBox->setToolTip(tr("未配置时 web_search 调用直接折叠为错误（fail-closed）。"
+                                          "Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。"));
+    m_webSearchProviderBox->getComboBox()->setItemText(0, tr("未配置"));
+    if (m_webSearchKeyCard)
+        m_webSearchKeyCard->retranslate();
+    if (m_webSearchEndpointCard)
+        m_webSearchEndpointCard->retranslate();
 
     m_modelLabel->setText(tr("模型服务"));
     if (m_modelListCard)

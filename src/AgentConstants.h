@@ -325,6 +325,41 @@ constexpr qint64 kWebSniffBytes = 4096;
 // long is either a CDN dance (already served by the final hop) or a loop.
 constexpr int kWebMaxRedirects = 5;
 
+// ---- web_search gates（provider 搜索批；判据单源 WebSearchRules.h）----
+// 三配置键（裸名；app/ 前缀由 AppSettings::scopedKey 统一拼，同 fallbackModelId 纪律）。
+// 缺省 fail-closed：provider 未配或键不齐时 web_search 折叠 Error: 交还模型，请求不出门
+// （同 McpManager 缺省策略哲学）。endpoint 是用户配置而非模型输入，故不走字面 IP SSRF 门
+// （自建局域网 SearXNG 是合法用例，登记在 WebSearchRules.h 头注释）。
+inline const QString kWebSearchProviderKey = QStringLiteral("webSearchProvider");
+inline const QString kWebSearchEndpointKey = QStringLiteral("webSearchEndpoint");
+inline const QString kWebSearchApiKeyKey = QStringLiteral("webSearchApiKey");
+// 读值一律经 textValue（裸逗号串纪律，防逗号串形态误判未配置）；provider 大小写不敏感。
+inline QString webSearchProviderValue()
+{
+    return textValue(kWebSearchProviderKey).trimmed().toLower();
+}
+inline QString webSearchEndpointValue()
+{
+    return textValue(kWebSearchEndpointKey).trimmed();
+}
+inline QString webSearchApiKeyValue()
+{
+    return textValue(kWebSearchApiKeyKey).trimmed();
+}
+
+// brave/tavily 官方端点默认值（endpoint 键留空即用官方地址，允许覆盖指向代理/自建网关）；
+// searxng 刻意无默认——实例地址只有用户知道，猜一个等于对内网乱指。
+inline const QString kWebSearchBraveEndpoint =
+    QStringLiteral("https://api.search.brave.com/res/v1/web/search");
+inline const QString kWebSearchTavilyEndpoint = QStringLiteral("https://api.tavily.com/search");
+
+// 结果条数域：默认 5；上限 10。两家商业 API 的硬上限都是 20，取 10 是给回执预算的上界：
+// 10 条 × snippet ≈300 字符 ≈ 3000 字符，仍远低于 kWebMaxCharsDefault=20000 与卸载阈值档，
+// 满额直通不落盘（交付侧 offloadWebFetch 只对极端超配 provider 才可能触发）。
+constexpr int kWebSearchMaxResultsDefault = 5;
+constexpr int kWebSearchMaxResultsMax = 10;
+
+
 // ChatStream 总时长哨兵（毫秒，挂起审计防御加固：对齐同文件 AsyncRequest 的总量防线）：
 // idle 静默超时每收字节即重置，杀不死"慢而不断"的流——上游持续发字节（间隔 < idle 窗口）
 // 却永不发 [DONE]/finish_reason 时，主链回合永不终结。总量上限按主链长回复场景取 30 分钟；
@@ -451,6 +486,12 @@ inline const QString kWorkflowDirName = QStringLiteral(".workflows"); // workflo
 // 拼法单源在此，但 LitePaths.h 不得 include 本头（AgentConstants → AppSettings → LitePaths 成环），
 // 故 LitePaths::sessionAgentsDirFor 里那份字面量由 tst_litepaths/tst_agentconst 交叉断言钉死逐字相等。
 inline const QString kAgentsDirName = QStringLiteral(".agents");
+// 编辑快照（write_file/edit_file 写前的**原文副本**，一次写一份，按内容哈希命名）：
+// 落点 `<会话根>/.checkpoint/`，与 .task/.memory/.transcripts/.attachments 同族分片惯例——
+// 删会话即连带清快照，**不做跨会话共享缓存**（共享会让「删一个会话」牵连别的会话的恢复点，
+// 同 .attachments 那条裁决理由）。
+// 拼法同上方纪律：逐字符不可改，涉及既有落盘数据的读取兼容。
+inline const QString kCheckpointDirName = QStringLiteral(".checkpoint");
 
 // ---- 队友保留名单源（lcc message_bus.py:17 RESERVED_TEAMMATE_NAMES={"lead","agent"}，
 // 原注释「供 Lane B/C/D 复用」——gate① M7 收口进本头，casefold 比较）----
@@ -498,6 +539,31 @@ constexpr qsizetype kGlobScanEntryLimit = 20000;
 // 命中收集硬上限（匹配且过 safePathIn 的文件数；须大于展示条数 200，
 // 否则上限先于展示窗口生效、"more matches omitted" 提示失去意义）
 constexpr qsizetype kGlobCollectLimit = 2000;
+
+// ---- grep 工具（runGrepIn）有界化参数 ----
+// 与 glob 同族：GUI 线程同步遍历（全仓零线程约定），必须硬限界。遍历条目上限与剪枝目录名
+// **复用** kGlobScanEntryLimit / kGlobPruneDirNames——同一套 BFS，另立一份字面量就是两处漂移，
+// 后果是「glob 敢遍历的目录 grep 不敢」，用户看到的是「搜不到那段代码」。
+// 单文件体量复用 kReadFileMaxBytes（与 read_file 同一条「超限不整读」纪律）。
+
+// 全局命中行硬上限（跨文件累计；超限停止收集并附截断说明）。
+// 取值口径：与 glob 的展示上限 200 同量级——grep 的每条命中带正文，比 glob 的纯路径更占字符，
+// 200 条命中 + 上下文在 50000 字符截断（BashRunner::truncateOutput）之内，不触发二次截断。
+constexpr qsizetype kGrepMaxHits = 200;
+
+// 单文件命中硬上限（防一个文件里的海量命中吃掉全局额度、把其余文件全挤掉——
+// 检索的价值在覆盖面，不在单文件的密度）。
+constexpr qsizetype kGrepMaxHitsPerFile = 50;
+
+// 上下文行数硬上限（模型请求超过此数即钳位，不照单全收：
+// 上下文是「命中行两侧各 N 行」，N 越大输出越接近整文件转储，检索退化成读文件）。
+constexpr qsizetype kGrepContextMaxLines = 10;
+
+// ---- 编辑快照（.checkpoint）参数 ----
+// 单文件保留的快照条数上限（超出即删最旧的**快照正文**，台账行保留——追加式台账的删除
+// 等于重写整文件，与逐行追加纪律冲突）。取值口径：一次大改通常十几轮编辑，20 条足够
+// 回退到改动前；再大就是把快照当版本库用了，那是 git 的活。
+constexpr qsizetype kCheckpointMaxPerFile = 20;
 
 // ---- 项目指令文件（AGENTS.md）注入预算（s17.11）----
 // 注入块第 0 段的字符上限（UTF-16 码元计数，与全仓字符计量口径同源）。AGENTS.md 是

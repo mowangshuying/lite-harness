@@ -22,9 +22,13 @@ QString toolSummary(const QString &toolName, const QJsonObject &args)
         return args.value(QStringLiteral("command")).toString();
     if (toolName == ToolNames::GLOB)
         return args.value(QStringLiteral("pattern")).toString();
+    if (toolName == ToolNames::GREP)
+        return args.value(QStringLiteral("pattern")).toString(); // 摘要取正则，同 glob 取模式
     if (toolName == ToolNames::READ_FILE || toolName == ToolNames::WRITE_FILE
         || toolName == ToolNames::EDIT_FILE)
         return args.value(QStringLiteral("path")).toString();
+    if (toolName == ToolNames::RESTORE_FILE)
+        return args.value(QStringLiteral("path")).toString(); // 摘要取路径，同文件三件套
     if (toolName == ToolNames::TODO_WRITE)
         return QStringLiteral("update task list"); // lcc s06 原文（hooks.py）已去掉末尾冒号
     if (toolName == ToolNames::TASK)
@@ -69,6 +73,9 @@ QString toolSummary(const QString &toolName, const QJsonObject &args)
     // the URL is what identifies a fetch, the way a path identifies a file read.
     if (toolName == ToolNames::WEB_FETCH)
         return args.value(QStringLiteral("url")).toString();
+    // the query is what identifies a search, the way a URL identifies a fetch.
+    if (toolName == ToolNames::WEB_SEARCH)
+        return args.value(QStringLiteral("query")).toString();
     return QString();
 }
 
@@ -281,6 +288,30 @@ void AgentLoop::executeTool(const QJsonObject &toolCall,
         return;
     }
 
+    // web_search is the fifth async special-case, same family and same reasons as
+    // web_fetch above (no threads, no nested event loops; handler table is synchronous
+    // and shared with the SubAgent base). Its own fail-closed config gate lives in
+    // startWebSearch - an unconfigured call folds into an Error line without a request.
+    if (toolName == ToolNames::WEB_SEARCH)
+    {
+        startWebSearch(toolCall, args);
+        return;
+    }
+
+    // s18.9：connect_mcp 与 mcp__* 走同一族异步特判。JSON-RPC 是请求-响应两拍，handler 表
+    // 是同步的且与子代理文件工具基座共用，同步条目进去要么阻塞 GUI 线程要么恒空。
+    // 形态逐字仿 web_fetch/workflow（单点收口、取消零 emit），理由见 AgentLoopMcp.cpp 头注释。
+    if (toolName == ToolNames::CONNECT_MCP)
+    {
+        startMcpConnect(toolCall, args);
+        return;
+    }
+    if (toolName.startsWith(ToolNames::MCP_PREFIX))
+    {
+        startMcpCall(toolCall, args);
+        return;
+    }
+
     // 其余工具经 handler 表同步路由；未注册名称不中断循环，错误内容作为结果回填
     // （对齐 lcc Unknown 分支；lite-harness 文案 "Unknown tool: %1" 保持不变）
     // s14: MCP 动态工具兜底路由（lcc s14 7b4ac1c execute_tool 每轮以整表 pool_handlers 查处的
@@ -294,14 +325,11 @@ void AgentLoop::executeTool(const QJsonObject &toolCall,
     {
         output = it.value()(args);
     }
-    else if (toolName.startsWith(ToolNames::MCP_PREFIX))
-    {
-        const McpToolHandler handler = m_mcp.handlerFor(toolName);
-        output = handler ? handler(args)
-                         : QStringLiteral("Unknown tool: %1").arg(toolName);
-    }
     else
     {
+        // s18.9：原先这里有一条 mcp__ 兜底（现查 McpManager::handlerFor），已随异步特判收掉
+        // ——stdio 工具恒无 handler（调用走上方特判），能走到本分支的 mcp__ 名就是**从未组装过**
+        // 的名字，那正是 Unknown tool 的情形，保留旧分支等于留一条恒不可达的死码。
         output = QStringLiteral("Unknown tool: %1").arg(toolName);
     }
 
@@ -349,6 +377,9 @@ QHash<QString, AgentLoop::ToolHandler> AgentLoop::baseFileToolHandlers(const QSt
     handlers.insert(ToolNames::GLOB, [roots](const QJsonObject &args) {
         return runGlobIn(roots, args);
     });
+    handlers.insert(ToolNames::GREP, [roots](const QJsonObject &args) {
+        return runGrepIn(roots, args);
+    });
     return handlers;
 }
 
@@ -373,13 +404,18 @@ QHash<QString, AgentLoop::ToolHandler> AgentLoop::mainToolHandlers()
         return runReadFileIn(sandboxRoots(leadToolCwd()), args);
     });
     handlers.insert(ToolNames::WRITE_FILE, [this](const QJsonObject &args) {
-        return runWriteFileIn(sandboxRoots(leadToolCwd()), args);
+        return runWriteFileIn(sandboxRoots(leadToolCwd()), args,
+                              LitePaths::checkpointDirFor(sessionDataRoot()));
     });
     handlers.insert(ToolNames::EDIT_FILE, [this](const QJsonObject &args) {
-        return runEditFileIn(sandboxRoots(leadToolCwd()), args);
+        return runEditFileIn(sandboxRoots(leadToolCwd()), args,
+                             LitePaths::checkpointDirFor(sessionDataRoot()));
     });
     handlers.insert(ToolNames::GLOB, [this](const QJsonObject &args) {
         return runGlobIn(sandboxRoots(leadToolCwd()), args);
+    });
+    handlers.insert(ToolNames::GREP, [this](const QJsonObject &args) {
+        return runGrepIn(sandboxRoots(leadToolCwd()), args);
     });
     handlers.insert(ToolNames::TODO_WRITE, [this](const QJsonObject &args) {
         return runTodoWrite(args);
@@ -457,9 +493,14 @@ QHash<QString, AgentLoop::ToolHandler> AgentLoop::mainToolHandlers()
             args.value(QStringLiteral("name")).toString(),
             args.value(QStringLiteral("task_id")).toString());
     });
-    // s14: MCP 连接入口（Lead 独占——SubAgent 白名单不含此名，天然排除；lcc s14 7b4ac1c）
-    handlers.insert(ToolNames::CONNECT_MCP, [this](const QJsonObject &args) {
-        return m_mcp.runConnectMcp(args.value(QStringLiteral("name")).toString());
+    // s14: MCP 连接入口（Lead 独占——SubAgent 白名单不含此名，天然排除；lcc s14 7b4ac1c）。
+    // s18.9 stdio 批起**不进本表**：connect 是两拍握手，走 executeTool 的异步特判
+    // （startMcpConnect）。表内留同步条目会阻塞 GUI 线程。引擎的同步 runConnectMcp 保留
+    // 供单测直测（tst_mcpmanager 钉文案），不再是生产路径入口。
+    // restore_file（Lead 独占，理由见 AgentLoop.h 声明处注释：快照落在会话数据根下，
+    // 子代理/队友无会话数据根，restore 对它们永远解析不出快照）
+    handlers.insert(ToolNames::RESTORE_FILE, [this](const QJsonObject &args) {
+        return runRestoreFile(args);
     });
     return handlers;
 }

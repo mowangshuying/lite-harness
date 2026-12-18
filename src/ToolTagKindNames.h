@@ -36,11 +36,19 @@ namespace ToolTagKindNames
     inline QString nameForTool(const QString& toolName)
     {
         if (toolName == QStringLiteral("write_file")
-            || toolName == QStringLiteral("edit_file"))
+            || toolName == QStringLiteral("edit_file")
+            || toolName == QStringLiteral("restore_file"))
             return QStringLiteral("write");
         if (toolName == QStringLiteral("bash"))
             return QStringLiteral("run");
-        if (toolName == QStringLiteral("glob"))
+        // grep 归 search：契约里 search 的定义是「检索」，glob 按文件名检索、grep 按内容检索，
+        // 两者同属一类动作，共用 search 是契约内的正确归类（不是"复用"——web_fetch 那条裁决
+        // 的论证是「它不是检索动作」，对 grep 不成立）。归 search 即三主题 QSS 零改动。
+        // web_search 同依此裁决归 search：带 query 取回命中清单是标准检索动作，web_fetch
+        // 的 `other` 判词（「不是检索动作」）对它同样不成立。零 QSS 改动。
+        if (toolName == QStringLiteral("glob")
+            || toolName == QStringLiteral("grep")
+            || toolName == QStringLiteral("web_search"))
             return QStringLiteral("search");
         if (toolName == QStringLiteral("read_file")
             || toolName == QStringLiteral("list_tasks")

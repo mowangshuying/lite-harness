@@ -34,6 +34,10 @@ QStringList allToolNameConstants()
         ToolNames::SPAWN_TEAMMATE, ToolNames::LIST_TEAMMATES, ToolNames::SEND_MESSAGE,
         ToolNames::REQUEST_SHUTDOWN, ToolNames::REQUEST_PLAN, ToolNames::REVIEW_PLAN,
         ToolNames::CREATE_WORKTREE, ToolNames::CONNECT_MCP,  ToolNames::WORKFLOW,
+        // web_fetch 此前**漏在本清单外**（表是 27 项、ToolNames 实有 28）：本套件的「非空/唯一」
+        // 聚合断言覆盖不到它，正是本套件存在价值所防的那类漏登记。补上，连同 grep/restore_file。
+        // web_search 登记即入表（不重蹈 web_fetch 的漏登记覆辙）。
+        ToolNames::WEB_FETCH, ToolNames::WEB_SEARCH, ToolNames::GREP, ToolNames::RESTORE_FILE,
     };
 }
 

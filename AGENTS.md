@@ -9,9 +9,9 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - 导航键取 `NavItem.h::NavKey`，页面注册与导航项同键。
 - 魔法数字进 `AgentConstants.h`（agent）或 `LayoutConstants.h`（布局），不散落。
 - 工具失败折叠为输出字符串交还 LLM，不抛异常、不弹窗（团队/队友/`worktree` 同口径）。
-- lcc 注释以 `lcc sXX + hash` 标阶段（s03–s17），`3rdparty/lcc` 不入构建。
+- lcc 注释以 `lcc sXX + hash` 标阶段，`3rdparty/lcc` 不入构建。
 - FluentUI 头在 `3rdparty/FluentUI/{controls,utils}`。
-- **日志单源 `FluLogUtils`**：`App.cpp` 在 `QApplication` 后 `mkpath("../log")` + `__init()`，`exec()` 返回后 `__deinit()`（缺它丢末段；自重启 `qApp->exit(931)` 故必达；`mkpath` 必需——`QFile::open` 不建目录，缺失即静默全丢）。`LOG_*` 前缀是唯一时间/定位来源，调用点经 `src/LiteLog.h`；测试侧 `LITE_NO_FLU_LOG` 退化 `qDebug().nospace().noquote()`。**写法 `LOG_XXX << …`**（裸写、无括号、无 `.noquote()`），多参数空格靠字面量。级别 `qDebug→DEBUG`/`qInfo→INFO`/`qWarning→WARN`；2 处 `qCritical` 保留（`LOG_ERR` 底层是 `qDebug()`）。每启动一个新文件、无轮转。
+- **日志单源 `FluLogUtils`**：`App.cpp` 在 `QApplication` 后 `mkpath("../log")` + `__init()`，`exec()` 返回后 `__deinit()`（缺它丢末段；`mkpath` 必需——`QFile::open` 不建目录，缺失即静默全丢）。`LOG_*` 前缀是唯一时间/定位来源，调用点经 `src/LiteLog.h`；测试侧 `LITE_NO_FLU_LOG` 退化 `qDebug().nospace().noquote()`。**写法 `LOG_XXX << …`**（裸写、无括号、无 `.noquote()`），多参数空格靠字面量。级别 `qDebug→DEBUG`/`qInfo→INFO`/`qWarning→WARN`；2 处 `qCritical` 保留（`LOG_ERR` 底层是 `qDebug()`）。每启动一个新文件、无轮转。
 
 ## Git 提交
 采用中文日志
@@ -34,15 +34,15 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - **构建工具不在 PATH:** 从 `build/CMakeCache.txt` 取 `CMAKE_COMMAND`，`ctest`/`cpack` 同目录、勿写死。
 - **目录/输出:** `build/`（`lite-harness.sln`）→ `build/bin/lite-harness.exe`。
 - **编译:** `/W4 /utf-8`（无 `/WX`）；仅链 Qt6 Widgets/Svg/Network + FluentUI::Controls/Utils，另需 LinguistTools。
-- **必须全目标**（勿 `--target` 单跑）：FluentUI install 规则 configure 期入全树清单，缺 cmark.exe 等即 cpack `file(INSTALL)` 硬错误。**死重裁剪（勿改回）**：`set(BUILD_GALLERY OFF)` 置于 FluentUI `add_subdirectory` 之前（option 不覆盖父作用域已有变量，gallery 连 install 规则退出构建图）；examples 无门无 install 规则，根侧设 `EXCLUDE_FROM_ALL`（`if (TARGET)` 卫兵）。
+- **必须全目标**（勿 `--target` 单跑）：FluentUI install 规则 configure 期入全树清单，缺 cmark.exe 等即 cpack `file(INSTALL)` 硬错误。**死重裁剪（勿改回）**：`set(BUILD_GALLERY OFF)` 置于 FluentUI `add_subdirectory` 之前；examples 根侧设 `EXCLUDE_FROM_ALL`（`if (TARGET)` 卫兵）。
 - **CI:** `.github/workflows/Windows-Qt6.9.0.yml`（push/PR 按 paths 触发构建+ctest+cpack；`v*`/`s*` tag 同流水线上传 zip）；`branches`/`tags` 必须同写。
 - **前置:** `git submodule update --init 3rdparty/FluentUI`（必需）；`3rdparty/lcc` 不参与构建。
-- **打包（唯一部署路径）:** `LITE_PACKAGE` 默认 ON；`cpack --config build/CPackConfig.cmake -B build`（`--config` 必带）→ `build/lite-harness-s<版本>-win64.zip`。**条目数分本地包与 CI 资产两产物，分开登记、每次实测重记**；自更新校验取 CI 资产 API `digest`。顶层 `bin/`= exe+Qt 运行时+VC 库+qt.conf，根级 `plugins/`+`translations/`。机制：① windeployqt 固定 `--dir . --libdir bin`，exe 故须 `RUNTIME DESTINATION bin`；② FluentUI 子项目在同一 staging 注册 install，根级 `install(CODE)` 整删垃圾 + 删 `bin/` 内非 lite-harness.exe（子目录规则先于父目录）；③ FluentUI 泄漏过 `include(CPack)`，根尾后发覆盖才生效；④ cpack 不触发编译，staging 取 `build/bin/` 当前 exe。
-- **链接坑:** Debug/Release 共用 `build/bin/`；运行中 exe 占文件 → LNK1168，重链前结束占用进程（**按路径过滤，绝不按名**：`Get-Process | Where-Object { $_.Path -eq "$PWD\build\bin\lite-harness.exe" } | Stop-Process -Force`——安装版同名，按名全杀会打掉用户实例）。FluentUI 首编 >15 分钟；主程序全量重编 PCH 后实测 86 秒（后台跑不受限），勿拆目标。清 `cl`/`msbuild`/`link`/`vctip` 须确认该轮结束后，否则可能杀掉在途构建。
+- **打包（唯一部署路径）:** `LITE_PACKAGE` 默认 ON；`cpack --config build/CPackConfig.cmake -B build`（`--config` 必带）→ `build/lite-harness-s<版本>-win64.zip`。**条目数分本地包与 CI 资产两产物，分开登记、每次实测重记**；自更新校验取 CI 资产 API `digest`。顶层 `bin/`= exe+Qt 运行时+VC 库+qt.conf，根级 `plugins/`+`translations/`。机制：① windeployqt 固定 `--dir . --libdir bin`，exe 故须 `RUNTIME DESTINATION bin`；② FluentUI 子项目在同一 staging 注册 install，根级 `install(CODE)` 整删垃圾 + 删 `bin/` 内非 lite-harness.exe；③ 根尾后发 install 覆盖才生效；④ cpack 不触发编译，staging 取 `build/bin/` 当前 exe。
+- **链接坑:** Debug/Release 共用 `build/bin/`；运行中 exe 占文件 → LNK1168，重链前结束占用进程（**按路径过滤，绝不按名**——安装版同名，按名全杀会打掉用户实例；精确命令见台账）。清 `cl`/`msbuild`/`link`/`vctip` 须确认该轮结束后，否则可能杀掉在途构建。
 - **后台构建终局可能不投递:** 不等 `task_notification`；核验 `cl`/`msbuild`/`link`/`vctip`/`cmake` 清空、exe/obj 时间戳更新到本轮，再跑 `ctest`；`Select-Object -Last N` 吞中间输出，看进度 `*> build/rel-build.log` + `Get-Content -Wait`。
 - **源文件收集:** `file(GLOB CONFIGURE_DEPENDS "src/*.cpp" "src/*.h")` + `GLOB_RECURSE "stylesheet/*.qss"`；新增无需改 CMakeLists，但 GLOB 只在 configure 期求值——新增 `.cpp` 后先重配置，否则链接期 unresolved external。
 - **手工回归:** 冒烟清单 `docs/doc.md` 第三部分（`#checklist`），按改动面选 P0/P1/P2。
-- **冒烟起法:** 起 exe 用 `[System.Diagnostics.Process]::Start` + `UseShellExecute=$false`（`Start-Process` 的 ShellExecute 对未签名 exe 弹安全警告），Qt bin 注入 PATH。UIA：`FluPushButton` 可 Invoke；**导航项是 Text 节点，Invoke 不切页，须坐标点击**；截屏 `CopyFromScreen`；关窗 `WindowPattern.Close()`。
+- **冒烟起法:** 起 exe 用 `[System.Diagnostics.Process]::Start` + `UseShellExecute=$false`（为何不用 `Start-Process` 见台账），Qt bin 注入 PATH。UIA：`FluPushButton` 可 Invoke；**导航项是 Text 节点，Invoke 不切页，须坐标点击**；截屏 `CopyFromScreen`；关窗 `WindowPattern.Close()`。
 
 ## 测试（tests/ + ctest）
 
@@ -53,7 +53,7 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - **新增套件:** `tests/tst_<模块>.cpp` 暴露 `int tst_<模块>()`（`TestHarness::check`、返回本套件失败数），`tests/main.cpp` 加一行；GLOB 自动纳入。测试直接 `#include` 生产头。
 - **骨架取舍:** 不引 `Qt6::Test`/moc；`check` 失败不中断；计数用 C++17 inline 函数内 static。
 - **三条 durable:** ① 气泡账本守「视图分配不碰账本 / 取视图先于写账本 / 置空视图必配清零账本」；② 带非 QtCore 依赖的 TU 不得为凑覆盖率塞进测试目标，先抽纯头；③ **勿高估覆盖面**——`AgentLoop` 家族、`SubAgent`、`TeammateRuntime`、`QOpenAi` 仍零覆盖（`QOpenAi` 函数局部 static 单例无注入点），靠编译期等价 + 冒烟 + 清单篇。套件/断言数见台账。
-- **行数口径:** `Get-Content` 默认按 GBK 解码无 BOM UTF-8，中文尾字节吞 `0x0A` 并两行（实测低估 4.06%）。**登记行数须用 `-Encoding UTF8` 或 `[IO.File]::ReadAllLines`，并与 LF 字节计数交叉验证**。
+- **行数口径:** `Get-Content` 默认按 GBK 解码无 BOM UTF-8，中文尾字节吞 `0x0A` 并两行。**登记行数须用 `-Encoding UTF8` 或 `[IO.File]::ReadAllLines`，并与 LF 字节计数交叉验证**。
 - **断言数口径:** 提交信息只写实跑数，静态点数（`check` 调用点）须另标、不可混写；推算链不得当实跑。**CI 下界留约 10% 余量**，勿逼到满量（夹具缺 TMPROOT 整组 SKIP 会误红）。
 - **StreamRate 两层口径:** 聚合与 last 归属是两件事。`Meter::beginTurn()` 每请求置位、**只降级归属不清账**；纯 tool_calls 回合无增量起点时 last 仍是上一个可定窗，UI 措辞必须说「上一可定窗」而非「本轮」。文案走 `tr()`，措辞分叉即新词条——跑 `scripts/update-i18n.ps1`（不是 `update_i18n` 陷阱目标）。
 ## 架构（src/）
@@ -62,7 +62,7 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 
 ### Agent 核心链
 
-- **AgentLoop** — 主循环 + 28 工具（`ToolNames.h` 唯一来源）。权限门 bash 硬拒表 + ASK；**异步回合 fail-closed**（返 `asyncApprovalDenied()` 定值拒）；`permissionApproval` 关闭只撤询问门，deny 表与 workflow 硬拒不变。max_tokens 两拍（8000→16000、续打 ≤2）；流错误终局 append `"[Error] "+msg`。`workflow`/`web_fetch` 第三/第四异步特判，取消零 emit、半批 `"(stopped)"` 直写历史。`estimatedContextTokens()` 单源；`appendActivityLedger` 落 `.activity/daily.json`；`run(msg, images)` 无附件时 content 纯串、`expandForWire` 只改副本。
+- **AgentLoop** — 主循环 + 31 工具（`ToolNames.h` 唯一来源）。权限门 bash 硬拒表 + ASK；**异步回合 fail-closed**（返 `asyncApprovalDenied()` 定值拒）；`permissionApproval` 关闭只撤询问门，deny 表与 workflow 硬拒不变。max_tokens 两拍（8000→16000、续打 ≤2）；流错误终局 append `"[Error] "+msg`。`workflow`/`web_fetch`/`web_search` 第三/第四/第五异步特判，取消零 emit、半批 `"(stopped)"` 直写历史。`estimatedContextTokens()` 单源；`appendActivityLedger` 落 `.activity/daily.json`；`run(msg, images)` 无附件时 content 纯串、`expandForWire` 只改副本。
 - **提示词单源与注入块** — `makeSystemPrompt` 静态化；每轮变化的数据**严禁写回 system**，由 `makeContextInjection` 生成 `<agent_context>` 随 payload 尾部下发。**第 0 段 = 项目指令索引**：`<workDir>/AGENTS.md` → `<configRoot>/AGENTS.md` **命中即止不叠加**，命中即拆到会话 `.agents/`（`AGENTS.md` 索引 + `agents-<模块>.md`，切分判据单源 `AgentsSplit.h`），**只注入索引**（`kAgentsIndexCharBudget = 4000`），模块按需 `read_file`；拆分/写盘失败回退整份注入（`kProjectInstructionsCharBudget = 16000` 截断并标注 `first N of M characters shown`）；**仅主循环生效**。`createToolsDefinition` 与本段属**禁翻区**；workflow 信封单源 `WorkflowManager::toolInfo()`。
 - **QOpenAi** — `ChatStream` SSE + `AsyncRequest`（done 恒一次/取消静默/超时兜底）。429/5xx 指数退避（1s…64s，`maxRetries` 默认 2、界 0~5，**无抖动**）；idle 60s 转可重试、同一预算；529 连续 2 次且配 `fallbackModelId` → 换 model；**可重试判定先于 4xx 分支**。**usage 捕获先于 choices 检查**；`kUsageGraceMs`(1500ms) 单次宽限。
 - **TaskStore** — 每任务 `.task/task_<hex8>.json`，每次操作直读盘；失败折叠为字符串。租约版 claim 六门 / complete 后**不退租** / `Claimed ` 承重前缀。
@@ -88,12 +88,12 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 
 - **AgentConstants.h** — 模型清单经 `textValue()`（ini 落 `QStringList`、json 落 `QVariantList`，`toString()` 都是空串，禁裸用）；含恢复/goal 常量组、`contextCharLimitValue()`、`permissionApprovalEnabled()`（缺省 true）、数据目录名（`.task`/`.temp`/`.transcripts`/`.task_outputs/tool-results`/`.mailboxes`/`.worktrees`/`.workflows`/`.agents`）+ `{lead,agent}`。**数据目录名拼法不可改**。
 - **LayoutConstants.h** — `kNavWidth`=225 / `kPageVMargin`=35 与 `kHeroVMargin`=24 / `kColGap`=15。**禁在消费点重抄字面量**。
-- **NavItem.h** — 导航键 + NavItem。**ToolNames.h** — 28 工具名 + `MCP_PREFIX`。**ToolTagKind.h** — 工具→样式标签。
+- **NavItem.h** — 导航键 + NavItem。**ToolNames.h** — 31 工具名 + `MCP_PREFIX`。**ToolTagKind.h** — 工具→样式标签。
 - **LineEnding.h** — **匹配域归一到 LF、写回域按文件主导行尾还原**。**`edit_file` 三道防线**：空 `old_string` 拒绝；体量上限 `kEditFileMaxBytes`(5MB) 且不部分写；**多处命中拒绝**（有意偏离 lcc 的静默替换第一处）。
 - **AgentRecovery.h** — `continuationPrompt()`/`asyncApprovalDenied()` 是承重措辞（禁翻区），改文案须同步 `tst_agentrecovery`、`isToolFailure` 的 `startsWith("Permission denied")` 与 TeammateRuntime 镜像。
 - **StreamRate.h** — **三条不可混口径**：分母 t1→t2 **不含 TTFT**；无增量起点即窗口作废；聚合 = Σtokens ÷ ΣgenerationMs，**不是**速率算术平均。空账整行隐藏。
 - **GoalRules.h** — 七决策 + `isClearAlias` 六词 + 契约串族（禁翻区）。**`parseEvaluatorJson` 六门**：剥 code fence 在最前，**顶层标量探针**拆门2/门3。`transcriptText`：最新一条独占超限就地插 `\n...[middle omitted]...\n`（头 3/4 + 尾 1/4）；其余旧条目超限**不进**而非截断。
-- **WebRules.h / WebFetcher / AgentLoopWeb.cpp** — `WebRules.h`（零 IO）：URL 归一、**字面 IP SSRF 门**（IPv4 零填充/十进制；IPv6 `::1`/`::`/`fc00::/7`/`fe80::/10`/内嵌 v4）、重定向逐跳过门且 https→http 拒收（≤5）、双闸（2MiB / 20000）、魔数嗅探**未知即不可读**。`WebFetcher` 链 Qt6::Network，**不得**进测试目标。`startWebFetch` + `cancelActiveWebFetch`（零 emit）。**权限门刻意不接**（只读 GET）。
+- **WebRules.h / WebFetcher / AgentLoopWeb.cpp** — `WebRules.h`（零 IO）：URL 归一、**字面 IP SSRF 门**（IPv4 零填充/十进制；IPv6 `::1`/`::`/`fc00::/7`/`fe80::/10`/内嵌 v4）、重定向逐跳过门且 https→http 拒收（≤5）、双闸（2MiB / 20000）、魔数嗅探**未知即不可读**。`WebFetcher` 链 Qt6::Network，**不得**进测试目标。`startWebFetch` + `cancelActiveWebFetch`（零 emit）。**权限门刻意不接**（只读 GET）。`web_search` 同形挂网络批：三键 `webSearchProvider`/`webSearchEndpoint`/`webSearchApiKey` 缺一 fail-closed，判据单源 `WebSearchRules.h`，Lead 独占、不跟随重定向。
 - **LitePaths.h** — **唯一存储根** `configRootFor(exeDir)` = `QDir::cleanPath(exeDir + "/../config")`（空入参返空串绝不猜根），无参 `configRoot()` 无实例当场 `Q_ASSERT`。派生 `configFilePathFor`/`storeRootFor`/`sessionsRootFor`/`skillsDirFor`/`agentsFileFor`+`globalAgentsFile`/`update*`（落 `.update`，与安装根同卷故换体是原子重命名）/`sessionDataRootFor`（空 dataId 回退会话存储区）/`sessionAgentsDirFor`+`sessionAgentsIndexFor`（会话级 `.agents/`，字面量与 `AgentConstants::kAgentsDirName` 交叉断言同源）。**`.lite-harness` 中间层只在本头拼一次**（`tst_litepaths` 钉次数）。
 - **AgentPathGuard.h::isWithinSandboxRoots** — ① **分隔符边界**（只认 `root + '/'` 或相等，纯 `startsWith` 放行 `work-evil`）；② **大小写不敏感**但不越界；③ **fail-closed**（空根集合拒一切）。调用方 `sandboxRoots(toolCwd)` = `{toolCwd, sessionDataRoot()}`——**第二根是会话数据根**。
 - **ActivityLedger.h** — `dateKey`/`dateFromKey` **严格 ISO 口径**（10 字符、破折号第 4/7 位、全数字、`isValid()`——`QDate::fromString` 对 `2026/11/07` 宽松接受）；`readDaily` 脏文件降级空表；`writeDaily` 走 `QSaveFile`；`levelForTokens` 五档固定值不落配置。

@@ -4,36 +4,39 @@
 #include "ToolNames.h"
 #include "WebFetcher.h"
 #include "WebRules.h"
+#include "WebSearchRules.h"
 
 #include <QJsonObject>
 #include <QPointer>
 
 // ============================================================================
-// AgentLoopWeb.cpp - host wiring for the web_fetch tool (network batch).
+// AgentLoopWeb.cpp - host wiring for the web_fetch / web_search tools (network batch).
 //
 // Why this file exists at all: web_fetch is the fourth tool whose answer cannot
-// be produced inside executeTool's call frame (after bash / task / workflow).
-// Two hard repo rules force the shape - no threads, and no nested event loops -
-// so "GET and wait" is not available, and the only honest option is to hand the
-// result back later through onToolFinished, the same collection point the
-// workflow engine already uses.
+// be produced inside executeTool's call frame (after bash / task / workflow), and
+// web_search is the fifth, wired identically. Two hard repo rules force the shape - no
+// threads, and no nested event loops - so "GET and wait" is not available, and the only
+// honest option is to hand the result back later through onToolFinished, the same
+// collection point the workflow engine already uses.
 //
 // Deliberately NOT registered in mainToolHandlers(): that table is synchronous
 // and is shared with the SubAgent file-tool base, so a handler entry there would
 // either block the GUI thread or silently return nothing. Like connect_mcp and
-// workflow, web_fetch is Lead-only and reaches the engine through the special
-// case in executeTool.
+// workflow, both web tools are Lead-only and reach their engines through the special
+// cases in executeTool.
 //
-// Lifetime: WebFetch::Request is a child of this AgentLoop, so destroying the
-// loop destroys the request and its callback can never fire against a dead page.
-// The single-flight slot plus Request's own delivery latch is what keeps a
-// cancelled fetch from writing a second result for the same tool_use id:
-// cancel() drops the stored callback before aborting the reply, so the teardown
-// that follows has nothing to call.
+// Lifetime: WebFetch::Request / WebSearch::Request are children of this AgentLoop, so
+// destroying the loop destroys the request and its callback can never fire against a
+// dead page. The single-flight slots plus each Request's own delivery latch are what
+// keep a cancelled call from writing a second result for the same tool_use id: cancel()
+// drops the stored callback before aborting the reply, so the teardown that follows has
+// nothing to call. The two tools hold SEPARATE slots on purpose - a search and a fetch
+// in the same batch may run concurrently without racing, while a second call of the same
+// tool folds into an "Error: another ... is already running" line.
 //
 // Failure never throws and never opens a dialog: the text is either a receipt or
-// an "Error: ..." line built by WebRules, the one prefix AgentLoop::isToolFailure
-// keys off, so the model always receives something it can act on.
+// an "Error: ..." line built by WebRules / WebSearchRules, the one prefix
+// AgentLoop::isToolFailure keys off, so the model always receives something it can act on.
 // ============================================================================
 
 void AgentLoop::startWebFetch(const QJsonObject &toolCall, const QJsonObject &args)
@@ -98,6 +101,124 @@ void AgentLoop::cancelActiveWebFetch()
             QStringLiteral("(stopped)"));
         m_messages.append(result);
         m_pendingWebCall = QJsonObject();
+    }
+
+    request->cancel();
+}
+
+// ---- web_search: provider-backed search, same wiring family as web_fetch above ----
+//
+// Config gate before anything else, and fail-closed: the three keys are read once here
+// and an unconfigured or half-configured search never sends a request - the model gets
+// "Error: web_search is not configured: ..." plus what to set, the same philosophy as
+// the McpManager default policy. The endpoint is user configuration, not model input, so
+// the WebRules literal-IP SSRF guard deliberately does not apply (a self-hosted SearXNG
+// on the LAN is half the reason that backend exists; registered in WebSearchRules.h).
+void AgentLoop::startWebSearch(const QJsonObject &toolCall, const QJsonObject &args)
+{
+    const QString summary = AgentLoopDetail::toolSummary(ToolNames::WEB_SEARCH, args);
+
+    // Single-flight guard, same race as web_fetch: a second web_search while one is in
+    // flight would race for the slot and leave the first tool_use without a paired result.
+    if (m_activeWebSearch)
+    {
+        onToolFinished(toolCall, ToolNames::WEB_SEARCH, summary,
+                       QStringLiteral("Error: another web_search is already running"));
+        return;
+    }
+
+    const QString providerStored = AgentConst::webSearchProviderValue();
+    const WebSearchRules::Provider provider = WebSearchRules::providerForName(providerStored);
+    const QString clause = WebSearchRules::configurationProblem(
+        providerStored, AgentConst::webSearchEndpointValue(), AgentConst::webSearchApiKeyValue());
+    if (!clause.isEmpty())
+    {
+        onToolFinished(toolCall, ToolNames::WEB_SEARCH, summary,
+                       WebSearchRules::notConfiguredText(clause));
+        return;
+    }
+
+    const QString query = args.value(QStringLiteral("query")).toString().trimmed();
+    if (query.isEmpty())
+    {
+        onToolFinished(toolCall, ToolNames::WEB_SEARCH, summary,
+                       WebSearchRules::queryProblemText());
+        return;
+    }
+
+    const int maxResults =
+        WebSearchRules::maxResultsFromArg(args.value(QStringLiteral("max_results")));
+
+    // Recorded before the request starts, so a stop during name resolution or the
+    // transfer still finds a tool_use id to pair with "(stopped)".
+    m_pendingWebSearchCall = toolCall;
+
+    const WebSearchRules::RequestSpec spec = WebSearchRules::buildRequest(
+        provider, AgentConst::webSearchEndpointValue(), AgentConst::webSearchApiKeyValue(),
+        query, maxResults);
+
+    WebSearch::Request *request = WebSearch::Request::send(
+        spec, this,
+        [this, toolCall, summary, provider, query, maxResults](const WebSearch::Result &result)
+        {
+            // Clear the slot before collecting: onToolFinished may end this turn
+            // and a follow-up tool call in the same batch must see a free slot.
+            m_activeWebSearch.clear();
+            m_pendingWebSearchCall = QJsonObject();
+
+            QString delivered;
+            if (!result.ok)
+            {
+                delivered = result.errorText;
+            }
+            else
+            {
+                // 判据全走纯头：内容类型闸 → 形状卫兵解析 → 回执装配（同 WebRules
+                // 在 web_fetch 交付侧的地位）。交付侧复用 offloadWebFetch 卸载档——
+                // 满额 web_search 回执与满额网页正文同属「单条结果相对对话太大」，
+                // 没有理由两套口径；失败串在 shouldOffload 先挡，Error: 前缀绝不会被
+                // <persisted-output> 裹掉。
+                const QString gate =
+                    WebSearchRules::responseProblem(result.contentType, result.body);
+                QString parseClause;
+                QVector<WebSearchRules::SearchResult> results;
+                if (!gate.isEmpty())
+                    delivered = WebSearchRules::badResponseText(gate);
+                else if (!WebSearchRules::parseResponse(provider, result.body, &results,
+                                                        &parseClause))
+                    delivered = WebSearchRules::badResponseText(parseClause);
+                else
+                {
+                    const QString receipt = WebSearchRules::formatReceipt(
+                        query, provider, results, maxResults, AgentConst::kWebMaxCharsDefault);
+                    delivered = m_compact.offloadWebFetch(
+                        toolCall.value(QStringLiteral("id")).toString(), receipt);
+                }
+            }
+            onToolFinished(toolCall, ToolNames::WEB_SEARCH, summary, delivered);
+        });
+
+    m_activeWebSearch = request;
+}
+
+// Settle an in-flight search on stop() and on destruction. Verbatim mirror of
+// cancelActiveWebFetch above - slot first, "(stopped)" pairing written straight into
+// history, zero emit (destructor window red-line family).
+void AgentLoop::cancelActiveWebSearch()
+{
+    if (!m_activeWebSearch)
+        return;
+
+    WebSearch::Request *request = m_activeWebSearch;
+    m_activeWebSearch.clear();
+
+    if (!m_pendingWebSearchCall.isEmpty())
+    {
+        QJsonObject result = AgentLoopDetail::makeToolResult(
+            m_pendingWebSearchCall.value(QStringLiteral("id")).toString(),
+            QStringLiteral("(stopped)"));
+        m_messages.append(result);
+        m_pendingWebSearchCall = QJsonObject();
     }
 
     request->cancel();

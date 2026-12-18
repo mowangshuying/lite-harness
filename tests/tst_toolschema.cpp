@@ -77,19 +77,20 @@ QStringList requiredOf(const QJsonObject &tool)
     return out;
 }
 
-// 全仓 28 个工具的名单：27 个来自 ToolNames 单源，workflow 信封来自 WorkflowManager::toolInfo()
+// 全仓 31 个工具的名单：30 个来自 ToolNames 单源，workflow 信封来自 WorkflowManager::toolInfo()
 QStringList allToolNames()
 {
     return {
         ToolNames::BASH, ToolNames::READ_FILE, ToolNames::WRITE_FILE, ToolNames::EDIT_FILE,
-        ToolNames::GLOB, ToolNames::TODO_WRITE, ToolNames::TASK, ToolNames::LOAD_SKILL,
-        ToolNames::COMPACT, ToolNames::CREATE_TASK, ToolNames::UPDATE_TASK, ToolNames::LIST_TASKS,
-        ToolNames::GET_TASK, ToolNames::CLAIM_TASK, ToolNames::COMPLETE_TASK,
+        ToolNames::GLOB, ToolNames::GREP, ToolNames::TODO_WRITE, ToolNames::TASK,
+        ToolNames::LOAD_SKILL, ToolNames::COMPACT, ToolNames::CREATE_TASK,
+        ToolNames::UPDATE_TASK, ToolNames::LIST_TASKS, ToolNames::GET_TASK,
+        ToolNames::CLAIM_TASK, ToolNames::COMPLETE_TASK,
         ToolNames::SCHEDULE_CRON, ToolNames::LIST_CRONS, ToolNames::CANCEL_CRON,
         ToolNames::SPAWN_TEAMMATE, ToolNames::LIST_TEAMMATES, ToolNames::SEND_MESSAGE,
         ToolNames::REQUEST_SHUTDOWN, ToolNames::REQUEST_PLAN, ToolNames::REVIEW_PLAN,
         ToolNames::CREATE_WORKTREE, ToolNames::CONNECT_MCP, ToolNames::WORKFLOW,
-        ToolNames::WEB_FETCH,
+        ToolNames::WEB_FETCH, ToolNames::WEB_SEARCH, ToolNames::RESTORE_FILE,
     };
 }
 
@@ -97,7 +98,7 @@ QStringList allToolNames()
 
 void testEnvelopeAndNames(const QJsonArray &tools)
 {
-    TestHarness::check(tools.size() == 28, "schema: 恰好 28 个工具");
+    TestHarness::check(tools.size() == 31, "schema: 恰好 31 个工具");
 
     QSet<QString> seen;
     int badEnvelopeType = 0;
@@ -395,7 +396,7 @@ void testPatternAndSubTools(const QJsonArray &tools)
 
     // SubAgent 白名单必须是 schema 产出名的子集，否则子代理拿到一个不存在的工具定义
     const QStringList subWhitelist = {ToolNames::BASH, ToolNames::READ_FILE, ToolNames::WRITE_FILE,
-                                      ToolNames::EDIT_FILE, ToolNames::GLOB};
+                                      ToolNames::EDIT_FILE, ToolNames::GLOB, ToolNames::GREP};
     QSet<QString> produced;
     for (const QJsonValue &v : tools)
         produced.insert(funcName(v.toObject()));
@@ -403,7 +404,7 @@ void testPatternAndSubTools(const QJsonArray &tools)
     for (const QString &n : subWhitelist)
         if (!produced.contains(n))
             ++absent;
-    TestHarness::check(absent == 0, "subagent: 白名单五个工具全部在 schema 内");
+    TestHarness::check(absent == 0, "subagent: 白名单六个工具全部在 schema 内");
 }
 
 // ---- 组 10：惰性缓存语义（同一进程内两次取值必须等价，且不得随调用漂移）----

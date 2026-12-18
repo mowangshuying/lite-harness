@@ -127,6 +127,46 @@ private:
     FluPushButton* m_modifyButton = nullptr;
 };
 
+// web_search API Key 设置卡（联网搜索批）：config.json 键 app/webSearchApiKey。
+// 密钥值经 maskedApiToken 脱敏展示（InfoSlot 基类会把值原样写进 ToolTip，故入参必已脱敏）。
+// fail-closed 消费侧在 WebSearchRules::configurationProblem——key 未配时 web_search 调用
+// 折叠 Error、请求不出门；本卡只做输入面，不校验 key 形态（形态由 provider 决定）。
+class WebSearchKeySettingCard : public InfoSlotSettingCard
+{
+    Q_OBJECT
+public:
+    explicit WebSearchKeySettingCard(QWidget* parent = nullptr);
+
+    void retranslate();
+
+private:
+    void updateValue();
+    void promptEdit();
+
+    FluPushButton* m_modifyButton = nullptr;
+    FluPushButton* m_clearButton = nullptr;
+};
+
+// web_search 服务端点设置卡（联网搜索批）：config.json 键 app/webSearchEndpoint。
+// brave/tavily 留空回落官方默认端点（可覆盖指向代理/自建网关）；searxng 必填且不代猜
+// scheme——非空值在本卡统一校验 http(s):// 前缀，与 WebSearchRules::configurationProblem
+// 同一把尺（判据侧有测试钉，设置页不写脏值）。
+class WebSearchEndpointSettingCard : public InfoSlotSettingCard
+{
+    Q_OBJECT
+public:
+    explicit WebSearchEndpointSettingCard(QWidget* parent = nullptr);
+
+    void retranslate();
+
+private:
+    void updateValue();
+    void promptEdit();
+
+    FluPushButton* m_modifyButton = nullptr;
+    FluPushButton* m_clearButton = nullptr;
+};
+
 // 模型服务组共享的「当前在编辑哪个服务商」。
 //
 // 为什么要有这个对象：s18.3 多 Provider 之前，端点/密钥/模型清单各自直读写三个全局
@@ -288,6 +328,13 @@ private:
     // 的子对象（parent=this）并**先于卡片构造**创建——否则卡片拿到空指针。
     ModelServiceTarget* m_modelTarget = nullptr;
     ModelListSettingCard* m_modelListCard = nullptr;
+    // ---- web_search 三键（联网搜索批）：provider 下拉盒 + 密钥卡 + 端点卡。
+    // fail-closed 消费侧在 AgentConst::webSearch*Value() + WebSearchRules::configurationProblem，
+    // 未配置时 web_search 调用折叠 Error、请求不出门；本组只做输入面。
+    FluLabel* m_webSearchLabel = nullptr;
+    FluSettingsSelectBox* m_webSearchProviderBox = nullptr;
+    WebSearchKeySettingCard* m_webSearchKeyCard = nullptr;
+    WebSearchEndpointSettingCard* m_webSearchEndpointCard = nullptr;
     FluLabel* m_aboutLabel = nullptr;
     FluSettingsVersionBox* m_versionBox = nullptr;
     FluLabel* m_infoLabel = nullptr;

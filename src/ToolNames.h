@@ -32,6 +32,17 @@ inline const QString READ_FILE = QStringLiteral("read_file");
 inline const QString WRITE_FILE = QStringLiteral("write_file");
 inline const QString EDIT_FILE = QStringLiteral("edit_file");
 inline const QString GLOB = QStringLiteral("glob");
+// grep: content search over the sandbox tree (lite-owned capability, no lcc stage counterpart).
+// Unlike connect_mcp/workflow/web_fetch it IS given to the SubAgent whitelist and to the
+// teammate schema: exploration is the whole point of this tool, and the sub-agent whitelist is
+// exactly the exploration surface (bash/read/write/edit/glob). Lead-only would make the
+// sub-agent keep calling bash Select-String, which is the gap this tool exists to close.
+inline const QString GREP = QStringLiteral("grep");
+// restore_file: rolls a file back to its most recent pre-write snapshot. Lead-only on the
+// same terms as connect_mcp/workflow/web_fetch - the snapshots live under the session data
+// root, which the SubAgent does not have, so a teammate/sub-agent restore call could never
+// resolve a checkpoint. Deliberately absent from the SubAgent whitelist and teammate schema.
+inline const QString RESTORE_FILE = QStringLiteral("restore_file");
 inline const QString TODO_WRITE = QStringLiteral("todo_write");
 inline const QString TASK = QStringLiteral("task");
 inline const QString LOAD_SKILL = QStringLiteral("load_skill");
@@ -65,5 +76,11 @@ inline const QString MCP_PREFIX = QStringLiteral("mcp__");
 inline const QString WORKFLOW = QStringLiteral("workflow");
 // network batch: Lead-only, no lcc stage counterpart (lite self-owned capability).
 inline const QString WEB_FETCH = QStringLiteral("web_fetch");
+// web_search adds one provider-backed search tool name (31 tool names total, main pool
+// 31): Lead-only on the same terms as connect_mcp/workflow/web_fetch - deliberately absent
+// from the SubAgent whitelist and from the teammate schema. Fail-closed until config.json
+// carries webSearchProvider (+ webSearchApiKey or webSearchEndpoint); judgment single
+// source WebSearchRules.h, engine WebSearcher, host wiring still AgentLoopWeb.cpp.
+inline const QString WEB_SEARCH = QStringLiteral("web_search");
 
 } // namespace ToolNames

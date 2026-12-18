@@ -74,8 +74,12 @@ QString ToolBlock::toolTitleText(const QString &toolName)
         return tr("已写入");
     if (toolName == ToolNames::EDIT_FILE)
         return tr("已编辑");
+    if (toolName == ToolNames::RESTORE_FILE)
+        return tr("已恢复"); // 回滚到写前快照（快照机制的出口，见 EditCheckpoint.h）
     if (toolName == ToolNames::GLOB)
         return tr("已查找");
+    if (toolName == ToolNames::GREP)
+        return tr("已检索"); // 内容检索（与 glob 的按名查找区分：一个是找文件、一个是找代码）
     if (toolName == ToolNames::TASK)
         return tr("已代办"); // 子代理代为完成该任务（s06 task 工具）
     if (toolName == ToolNames::LOAD_SKILL)
@@ -143,8 +147,12 @@ QString ToolBlock::toolFailText(const QString &toolName)
         return tr("写入失败");
     if (toolName == ToolNames::EDIT_FILE)
         return tr("编辑失败");
+    if (toolName == ToolNames::RESTORE_FILE)
+        return tr("恢复失败"); // 无快照 / 快照不可读 / 写回失败，均折叠为可判定错误文本
     if (toolName == ToolNames::GLOB)
         return tr("查找失败");
+    if (toolName == ToolNames::GREP)
+        return tr("检索失败"); // 内容检索失败（正则非法 / 越界 / 遍历超限均折叠为可判定错误文本）
     if (toolName == ToolNames::TASK)
         return tr("代办失败"); // 子代理任务未达成（s06 task 工具）
     if (toolName == ToolNames::LOAD_SKILL)

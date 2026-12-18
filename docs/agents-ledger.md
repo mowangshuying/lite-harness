@@ -1703,3 +1703,74 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **工程教训（跨会话有效）**：Windows GUI 下抓 Qt 日志必须 `QT_FORCE_STDERR_LOGGING=1` + cmd
   字节级重定向；UIA 导航项撞名（多个 'hi'）会点错目标——测试条目用唯一标题串。
 - **清理**：插桩已还原（改动面仅剩 +2 行优化）；build 树复刻数据与 config 注入条目不入库。
+
+### web_search 工具批 + AGENTS.md 搬出批（2026-12-17 实现，provider 三键 fail-closed）
+
+- **目的**：新增 web_search 工具（用户裁决按推荐形态：provider 抽象 + 三配置键，缺省 fail-closed
+  折叠 `Error:` 交还模型，同 McpManager 缺省策略哲学）。
+- **新面**：
+  - `ToolNames::WEB_SEARCH`（31 工具）；`ToolSchema.h` makeTool（query 必填 + max_results 可选
+    整数，无 default 键）；executeTool 第五异步特判（单飞槽 `m_activeWebSearch` 与 web_fetch
+    **分槽**——同批并发互不抢，同工具二击折 "Error: another web_search is already running"）；
+    stop()/析构收口紧随 cancelActiveWebFetch 之后（零 emit 族）。
+  - `WebSearchRules.h` 纯头（461 行）：配置门 fail-closed / max_results 钳制 / 三 provider 请求
+    装配（brave GET+token 头 / tavily POST+Bearer+JSON 体 / searxng GET+format=json）/ 内容类型
+    闸 / 两族 JSON 解析+形状卫兵（`{"detail":...}` 错误载荷不得读成零命中）/ 回执装配（预算裁剪
+    时 Results 行只计实含块数）/ 终局失败折叠（优先级序镜像 WebFetchDecide）。
+  - `WebSearcher.h/.cpp` 引擎（268 行）：一请求一终局回调，总时长 `kWebTimeoutMs`、字节闸
+    `kWebMaxBytes`（溢出边界复用 `WebFetchDecide::bodyOverflow`）、UA 复用 `userAgentFor`。
+  - 配置三键 `webSearchProvider`/`webSearchEndpoint`/`webSearchApiKey` + brave/tavily 默认端点 +
+    条数域（默认 5 / 上限 10）入 `AgentConstants.h`（读值经 textValue，provider toLower）。
+  - toolSummary 取 query；`ToolTagKindNames` 归 `search` 类（grep 先例「检索动作即 search」，
+    web_fetch 的 `other` 裁决不外延——它不是检索动作）；三主题 QSS 零改动。
+  - 交付侧复用 `offloadWebFetch` 卸载档（满额回执与满额网页正文同属「单条结果相对对话太大」，
+    不设第二口径；失败串在 shouldOffload 先挡，`Error:` 前缀不会被 `<persisted-output>` 裹掉）。
+- **登记偏差（相对 web_fetch）**：
+  ① endpoint 是用户配置非模型输入 → **不走字面 IP SSRF 门**（自建局域网 SearXNG 是合法用例）；
+  ② 3xx **不跟随**（API 端点重定向一律按非 2xx 折叠，无重定向链再验证面）；
+  ③ 内容闸收窄：仅 application/json 与 text/plain 放行——首轮实测撞出宽松 `startsWith("text/")`
+  会把 text/html 验证码页放进来，已修并由 `tst_websearchrules` 钉死。
+- **配置形态**（config.json，app/ 前缀由 scopedKey 拼）：brave/tavily 需 `webSearchApiKey`
+  （endpoint 可省，官方默认端点顶上，可覆盖指向代理/自建网关）；searxng 需 `webSearchEndpoint`
+  （无默认——实例地址只有用户知道；不代猜 scheme，http/https 必须显式）。未配置时调用折叠
+  `Error: web_search is not configured: ...`（点名要配的键），请求不出门。
+- **测试**：新增整套 `tst_websearchrules` 133 条（零夹具恒跑，不发真实网络请求）；tst_toolschema
+  30→31 名单同源、计数钉更新；tst_toolnames 清单 +WEB_SEARCH（不重蹈 web_fetch 漏登记）；
+  下界表 +133 → 求和 2909。实测：带夹具全量 pass=3943 fail=0 skip=1（套件 60，三口径
+  60/60/60）。首轮 ctest 实撞 3 红：text/html 漏放（生产 bug，见偏差③）+ 2 条测试自身用例参数
+  错（terminalFailure 的 status=0 用例误传 503；text/* 断言措辞与实现同步收窄），修后全绿。
+- **AGENTS.md 搬出批（棘轮压力处置）**：本批净增 180 码元后 AGENTS.md 峰值 28,171 > 棘轮 28,000
+  （HEAD 基线 27,991，余量仅 9）。按「正文涨到贴线 → 搬逐批实测/历史成因进台账」纪律搬出 7 处
+  共 314 码元并压缩本批从句（−23），终态 27,834（余量 166），tst_agentsize 15/0 恢复绿。搬出
+  内容存证如下（原文照录，作为 AGENTS.md 现行文本「见台账」指钔的落点）：
+  1. 链接坑条目的 PowerShell 精确命令：`Get-Process | Where-Object { $_.Path -eq "$PWD\build\bin\lite-harness.exe" } | Stop-Process -Force`；
+  2. 链接坑条目的时长实测：FluentUI 首编 >15 分钟；主程序全量重编 PCH 后实测 86 秒（后台跑不受限），勿拆目标；
+  3. FluLogUtils 条目：自重启 `qApp->exit(931)` 故 `__deinit()` 必达；
+  4. 必须全目标条目：BUILD_GALLERY OFF 生效机制 = option 不覆盖父作用域已有变量，gallery 连 install 规则退出构建图；examples 无门无 install 规则（EXCLUDE_FROM_ALL 的由来）；
+  5. 打包机制：② 子目录 install 规则先于父目录（故根级整删才收得干净）；③ FluentUI 泄漏过 `include(CPack)`（故根尾后发覆盖才生效）；
+  6. 行数口径：GBK 误读实测低估 4.06%；
+  7. 冒烟起法：不用 `Start-Process` 的原因 = 其 ShellExecute 对未签名 exe 弹安全警告。
+- **设置页面（追加面，用户问「设置页面不可以配置吗」后补）**：SettingsPage「权限」组之后新增「联网搜索」组——搜索服务下拉盒（未配置/Brave/Tavily/SearXNG 四项，专名不进 tr()；认不出的存储值落「未配置」展示，与消费侧 fail-closed 同口径）+ WebSearchKeySettingCard（maskedApiToken 脱敏展示；预填刻意不回填原文防明文复曝，同模型凭据卡取舍）+ WebSearchEndpointSettingCard（非空值校验 http(s):// 前缀，与 WebSearchRules::configurationProblem 同一把尺）。UI 冒烟实录（跨会话有效的工程教训）：FluentUI 标签**不暴露** UIA ScrollPattern/ScrollItemPattern、FluVScrollView 无 ScrollPattern——UIA 只能做 Name 探测（FindFirst by Name，z-order 无关、可靠）；截图路径连撞三坑（窗口被压→置前被焦点锁挡→截图抓到覆盖窗），终解 = WM_LBUTTONDOWN 直接投递 hwnd（无需前台）+ SW_RESTORE 先还原最小化窗口（GetWindowRect -32000 特征）+ SetWindowPos 拉高窗口后 PrintWindow(PW_RENDERFULLCONTENT) 抓整窗（不受屏幕边界与 z-order 限制）；`.ps1` 含中文必带 BOM（已在册教训，本轮再撞一次 scroll-probe）。
+- **发布**：本批未 bump、未 tag、未提交（发布须用户明确授权，口径「本批未发布」）。
+
+### 欠账补登：grep / 编辑快照与 restore_file / MCP stdio 三批随折叠提交补记（2026-12-18）
+
+- 三个此前会话完成但未登记的批随本次折叠提交一并入库。本条只补**事实登记**（原始过程实录缺失，
+  实测数字以今日全量复跑为准，不虚构历史）：
+  - **grep 内容检索批**：`GrepSearch.h` 纯头（glob 模式翻译单源迁入 / 二进制 NUL 嗅探 / 行切分
+    末尾换行不产空行 / 命中与上下文装配）；`runGrepIn` 遍历与围栏在 AgentLoopFileTools.cpp；
+    SubAgent 白名单放行 GREP；tst_grep 31 条零夹具恒跑。
+  - **编辑快照与 restore_file 批**：`EditCheckpoint.h` 纯头（路径键大小写不敏感 / seq 零填充
+    字典序 / 台账行渲染往返 / 坏行降级 / pruneLedger 按文件额度裁最旧）+ `LitePaths::checkpointDirFor`
+    （`.checkpoint/` 会话根分片，与 kCheckpointDirName 交叉断言同源）+ runWriteFileIn/runEditFileIn
+    挂 checkpointDir + `runRestoreFile`（Lead 独占：快照在会话数据根，子代理/队友解析不出）；
+    tst_editcheckpoint 21 条零夹具恒跑。
+  - **MCP stdio 传输层批**：`McpProtocol.h` 纯头（请求帧四键 / '\n' 分帧 / frameId 只认 double /
+    错误帧承重前缀）+ McpManager stdio 连接态（QProcess + QTimer + 回调）+ AgentLoopMcp.cpp
+    宿主接线（connect_mcp 与 mcp__* 走 executeTool 异步特判，原同步 mcp__ 兜底分支随批收掉，
+    引擎同步 runConnectMcp 保留供 tst_mcpmanager 直测）；tst_mcpprotocol 37 条零夹具恒跑。
+  - 联动面：ToolBlock 标题表新增 已恢复/已检索/恢复失败/检索失败 词条（en_US.ts 该四条仍
+    unfinished，属原批欠账未代填）、ToolNames/ToolSchema/SubAgent 白名单/i18n 再生成、
+    tst_agentteamtools 与 tst_toolschema 计数钉同步。
+- 今日全量实测（含本日 web_search 批一并复跑）：带夹具 ctest pass=3943 fail=0 skip=1，
+  1/1 Passed，套件 60（三口径 60/60/60）。

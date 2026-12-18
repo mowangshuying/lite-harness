@@ -81,7 +81,11 @@ int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h
 int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamTools.h 抽头批，AgentLoopTeam.cpp 首个可测切口）：数量与名字集合逐字（submit_plan/send_message 不在 ToolNames 用字面量）/ D5 Lead 独占件与 mcp__ 零出现 / OpenAI 信封与 parameters.object / list_tasks 省略 required 键（lcc 同型）/ bash 无 run_in_background / desc 句号 parity 逐字 / static 缓存稳定性，零夹具恒跑
 int tst_webfetchdecide();      // WebFetcher 编排层纯决策判据（WebFetchDecide.h 抽头批，WebFetcher 链 Qt6::Network 进不了测试目标）：重定向判定 3xx 且带 Location（300/399 边界含）/ body 溢出按实际累积字节判且恰在上限不触发 / 终局失败折叠优先级序（溢出 > 超时 > 无响应 > 非 2xx > 200 但 transport 错）逐场景钉死，文案单源仍在 WebRules，零夹具恒跑
 int tst_memoryrecall();       // 召回链纯逻辑判据（MemoryRecall.h 抽头批，MemoryManager include QOpenAi.h 进不了测试目标）：recentUserText 倒序取非空 user 正序拼接与 4000 截断 / dialogueText 12 条窗口与 unknown 兜底 / keywordMemorySelection 分词规则（英文 3+、CJK 2+，lcc 逐字）与计分降序文件名升序 tie-break 及零分排除 / buildRecallPrompt catalog 空白折叠与模板逐字 / parseRecallSelection 整数门槛越界去重封顶，零夹具恒跑
-int tst_todostate();          // todo 三态归一判据（TodoState.h 渲染收口批，setTodos/rebuildRows 两处逐字一致映射抽头）：in_progress→active（●）/ completed→done（✓）/ 其余→pending（○）记号码点与行状态字符串逐字钉死 + 未知空串前向兼容，零夹具恒跑
+int tst_todostate();
+int tst_grep();            // 内容检索判据纯头（GrepSearch.h）：glob 模式转正则（自 runGlobIn 迁入，glob/grep 共用）/ 二进制 NUL 嗅探 / 行切分末尾换行不产空行 / 命中与上下文装配（相邻命中合并、远距分段、上下文钳边界、单文件上限、CRLF 归一）/ 空命中与两条截断说明各自独立，零夹具恒跑
+int tst_editcheckpoint();  // 编辑快照判据纯头（EditCheckpoint.h）：路径→键大小写不敏感同键 / seq 零填充保字典序==写入序 / 台账行渲染解析往返 / 坏行降级 / latestSnapshot 取末条且不被别家与脏行干扰 / pruneLedger 按文件额度裁最旧正文，零夹具恒跑
+int tst_mcpprotocol();     // MCP stdio 传输层判据纯头（McpProtocol.h）：请求帧四键+结尾换行 / 通知帧不带 id / initialize 参数 / 按 '\n' 分帧且尾段留缓冲 / 空行不是消息 / frameId 只认 double（字符串 id 不是配对键，悬挂请求永不收口）/ 错误帧承重前缀 / tools/list 丢无名工具 / tools/call 取文与 isError 前缀 / 非 text 项不拼接，零夹具恒跑，不发任何进程或网络请求          // todo 三态归一判据（TodoState.h 渲染收口批，setTodos/rebuildRows 两处逐字一致映射抽头）：in_progress→active（●）/ completed→done（✓）/ 其余→pending（○）记号码点与行状态字符串逐字钉死 + 未知空串前向兼容，零夹具恒跑
+int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 IO）：provider 名单解析 / 配置门 fail-closed（brave/tavily 要 key、searxng 要 endpoint 且不代猜 scheme）/ max_results 钳制 / 三 provider 请求装配（GET/POST、URL 编码承重、header 与 body 形态）/ 内容类型闸（验证码页拒收）/ 两族 JSON 解析与形状卫兵（错误载荷不得读成零命中）/ 回执诚实标注 / 终局失败折叠优先级序，零夹具恒跑，不发任何真实网络请求
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -180,6 +184,15 @@ int tst_todostate();          // todo 三态归一判据（TodoState.h 渲染收
 // 与本机无夹具全量实跑 pass=2694 fail=0 skip=35 逐条对上；带夹具实跑 pass=3710 fail=0 skip=1
 // （套件 52 个，三口径 52/52/52）。上面 3403/2456 那组是 web_fetch 判据批的现值，原样保留。
 // CI LITE_TEST_MIN_PASS 现值 2851 本批未上调（3710 > 2851，门禁效力不减，口径同前几批）。
+// web_search 判据批 +133（新增整套 tst_websearchrules 133 条，守 src/WebSearchRules.h 纯头：
+// provider 名单解析 / 配置门 fail-closed（brave/tavily 要 key、searxng 要 endpoint 且不代猜
+// scheme）/ max_results 钳制 / 三 provider 请求装配（GET/POST、URL 编码承重、header 与 body
+// 形态）/ 内容类型闸（text/html 验证码页拒收，text/* 宽松前缀已收窄为仅 text/plain）/ 两族
+// JSON 解析与形状卫兵（{"detail":...} 错误载荷不得读成零命中）/ 回执诚实标注（预算裁剪时
+// Results 行只计实含块数）/ 终局失败折叠优先级序镜像 WebFetchDecide，零夹具恒跑）后全表
+// 求和 = 2909，与本机带夹具全量实跑 pass=3943 fail=0 skip=1 逐条对上（套件 60 个，三口径
+// 60/60/60）。同批 AGENTS.md 搬出批把 7 处实测数字/历史成因搬进台账并压缩本批从句，
+// AGENTS.md 终态 27,834 < 28,000 棘轮内（本批前 HEAD 基线 27,991，峰值曾触 28,171）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -219,6 +232,10 @@ static const SuiteFloor kSuiteFloors[] = {
     {"webfetchdecide", 19},
     {"memoryrecall", 23},
     {"todostate", 7},
+    {"grep", 31},
+    {"editcheckpoint", 21},
+    {"mcpprotocol", 37},
+    {"websearchrules", 133},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -254,6 +271,11 @@ static int runSuite(const char *name, int (*fn)())
 
 int main()
 {
+    // 崩溃取证：stdout 被重定向时（ctest 正是读 stdout）是**全缓冲**的，进程段错误时缓冲区
+    // 永不刷出——日志一片空白，看不到崩在哪个套件（实测：崩掉的跑法 0 行输出）。关掉缓冲，
+    // 让最后一条 SUITE 行留在盘上。逐行 flush 的开销在本规模可忽略。
+    setvbuf(stdout, nullptr, _IONBF, 0);
+
     // -1 = 本轮未跑到。必须显式初始化：静态数组零初始化会让「套件被删/改名」与
     // 「跑到了一次、产出 0 条」不可区分，而前者正是本门禁要抓的失效。
     for (int i = 0; i < kSuiteFloorCount; ++i)
@@ -328,6 +350,17 @@ int main()
  failed += runSuite("webfetchdecide", tst_webfetchdecide);
  failed += runSuite("memoryrecall", tst_memoryrecall);
  failed += runSuite("todostate", tst_todostate);
+ // 内容检索判据批：GrepSearch.h 纯头（遍历与围栏在 AgentLoopFileTools.cpp，include AgentLoop.h
+ // 进不了测试目标），判据全为纯函数，零夹具恒跑
+ failed += runSuite("grep", tst_grep);
+ // 编辑快照判据批：EditCheckpoint.h 纯头（落盘归消费点），判据全为纯函数，零夹具恒跑
+ failed += runSuite("editcheckpoint", tst_editcheckpoint);
+ // MCP stdio 传输层判据批：McpProtocol.h 纯头（连接态长在 McpManager.cpp，QProcess 信号 +
+ // QTimer + 回调，形态上进不了纯函数直测），判据全为纯函数，零夹具恒跑、不起任何进程
+ failed += runSuite("mcpprotocol", tst_mcpprotocol);
+ // web_search 判据批：WebSearchRules.h 纯头（引擎 WebSearcher.cpp 链 Qt6::Network 进不了本
+ // 目标），判据全为纯函数，零夹具恒跑、不发任何真实网络请求
+ failed += runSuite("websearchrules", tst_websearchrules);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

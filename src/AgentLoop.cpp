@@ -136,6 +136,10 @@ AgentLoop::AgentLoop(const QString &sessionDataId, const QString &workDir, QObje
     m_cronTick->start();
     m_cron.start();
 
+    // s18.9：MCP server 定义装载（config.json 键 app/mcpServers）。只灌定义、不起进程——
+    // 进程在 connect 时才起（同 WorkflowManager「构造不 mkdir」：装配期不产生副作用）。
+    loadMcpServers();
+
     // s16 接线补漏（本次修复主体）：workflow 台账目录首推。
     // 【原登记已失效】s16 落地时在 setWorkDir 内注释写「构造体首调本函数即完成首推，
     // 故不在构造体另加行」——该前提在 s12 把 workDir/会话 ID 改走构造注入（init-list 直接
@@ -258,6 +262,13 @@ AgentLoop::~AgentLoop()
     // cleared first, the pending tool_use is paired with "(stopped)" straight into history,
     // and no signal fires (destructor window, same red-line family).
     cancelActiveWebFetch();
+
+    // web_search in flight: verbatim same treatment, immediately after its sibling above.
+    cancelActiveWebSearch();
+
+    // s18.9：MCP 在途 connect/call 收口（同上方 web_fetch 的析构窗口红线：回调丢弃、
+    // 不触发，待决 tool_use 直写历史配对）。
+    cancelActiveMcp();
 
     // s17：goal 评估器在途则收口（挂起终局弃置、AsyncRequest cancel 后 done 永不触发）。
     // 与 stop() 同调用、同静默纪律——全路径零 emit（析构窗口红线一族）
@@ -500,6 +511,13 @@ void AgentLoop::stop()
     // (pair the pending tool_use with "(stopped)", zero emit). Serial queue means it cannot
     // overlap the sub-agent or pending-permission branches below, so this order is safe.
     cancelActiveWebFetch();
+
+    // an in-flight web_search settles the same way, immediately after its sibling.
+    cancelActiveWebSearch();
+
+    // s18.9：MCP 在途 connect/call 在此收口（丢回调 + 杀进程 + 待决 tool_use 配 "(stopped)"
+    // 直写历史）。全路径零 emit，仿 cancelActiveWebFetch / cancelActiveWorkflow 纪律。
+    cancelActiveMcp();
 
     // s17：goal 评估器在途则先收口（挂起终局弃置——门不产生 tool_use，无配对问题；
     // stop 自身终局序列照常收口本回合）。全路径零 emit，仿 cancelActiveWorkflow 纪律
