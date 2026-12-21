@@ -3,6 +3,7 @@
 #include "UiScale.h" // s18.6 图片显示宽度按界面字号倍率同批放大（与全仓 px 口径一致）
 #include "ThinkingBlock.h"
 #include "ToolBlock.h"
+#include "ThemeLinkColor.h" // 主题链接色单源：markdown 写入后文档后处理着色（见 applyThemeLinkColor）
 #include <QFrame>
 #include <QEvent>
 #include <QFontMetrics>
@@ -16,6 +17,8 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QStringList>
+#include <QColor>
+#include <QTextObject> // QTextBlock::iterator / QTextFragment 完整定义（链接字符格式遍历）
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
@@ -24,6 +27,7 @@
 #include <functional>
 #include <FluAction.h>
 #include <FluPMenu.h>
+#include <FluThemeUtils.h> // 当前主题谓词：链接前景色取 ThemeLinkColor 对应档
 
 
 // 图片段与缺图标记各占**一个独立块**，且显式写 margin:0。
@@ -120,6 +124,44 @@ MessageBubbleWidget::MessageBubbleWidget(Role role, QWidget *parent) : FluWidget
     setRole(role);
 }
 
+// 主题链接色后处理（色值单源 ThemeLinkColor.h）：setMarkdown 生成的链接字符格式只带
+// anchor 属性、无显式前景色，渲染落 Qt 调色板默认蓝、与三主题脱节（用户实测深色主题
+// 亮蓝刺眼）。setDefaultStyleSheet 对 setMarkdown 无效（QTextMarkdownImporter 不读它），
+// 故在每次 markdown 写入后遍历文档，给全部 anchor fragment 显式 setForeground——
+// 显式色恒赢调色板。调用点：setContent 与 finalizeStreamedText 的三处 setMarkdown 之后；
+// 主题切换由 ChatSessionPage 的 bind extraRefresh 调 refreshThemeLinks() 全量重刷。
+static void applyThemeLinkColor(QTextBrowser *view)
+{
+    if (!view || !view->document())
+        return;
+    const QColor link(ThemeLinkColor::hexFor(
+        static_cast<int>(FluThemeUtils::getUtils()->getTheme())));
+    if (!link.isValid())
+        return;
+    QTextDocument *doc = view->document();
+    QTextCursor cursor(doc);
+    cursor.beginEditBlock();
+    for (QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+    {
+        for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
+        {
+            const QTextFragment fragment = it.fragment();
+            if (!fragment.isValid())
+                continue;
+            const QTextCharFormat fmt = fragment.charFormat();
+            // markdown [text](url) 只产 anchorHref；isAnchor 认 Anchor 布尔位——两口径并查
+            if (!fmt.isAnchor() && fmt.anchorHref().isEmpty())
+                continue;
+            QTextCharFormat patched = fmt;
+            patched.setForeground(link);
+            cursor.setPosition(fragment.position());
+            cursor.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+            cursor.setCharFormat(patched);
+        }
+    }
+    cursor.endEditBlock();
+}
+
 QTextBrowser *MessageBubbleWidget::makeTextView()
 {
     auto *view = new QTextBrowser(this);
@@ -145,7 +187,10 @@ QTextBrowser *MessageBubbleWidget::makeTextView()
 
     // 文档内样式不在这里设：setDefaultStyleSheet 对 setMarkdown 无效
     // （QTextMarkdownImporter 不读它）。按用户裁决，引用块/代码块不做任何样式 ——
-    // 原先的逐块回填（半透明底 + 灰斜体）已整体删除。
+    // 原先的逐块回填（半透明底 + 灰斜体）已整体删除。唯一例外是链接前景色：
+    // 不着色会落 Qt 调色板默认蓝、与三主题脱节（用户实测），由 applyThemeLinkColor
+    // 在每次 markdown 写入后显式补色（色值单源 ThemeLinkColor.h，主题切换走
+    // refreshThemeLinks 重刷）。
 
     // Prevent cursor navigation from exposing a hidden horizontal range.
     view->setLineWrapMode(QTextEdit::WidgetWidth);
@@ -188,6 +233,14 @@ QTextBrowser *MessageBubbleWidget::makeTextView()
 
     m_textViews.append(view);
     return view;
+}
+
+void MessageBubbleWidget::refreshThemeLinks()
+{
+    // 主题切换重刷：全部文段视图（主视图 + 时间线各段）重跑链接前景色后处理。
+    // 消费点 ChatSessionPage 的 bind extraRefresh——与气泡重 polish 同一循环顺带调用。
+    for (QTextBrowser *view : m_textViews)
+        applyThemeLinkColor(view);
 }
 
 void MessageBubbleWidget::rebuildAsTimeline()
@@ -272,6 +325,7 @@ void MessageBubbleWidget::setContent(const QString &content, bool asMarkdown)
     else
     {
         m_content->setMarkdown(content);
+        applyThemeLinkColor(m_content); // 链接前景色随主题（Qt 默认调色板蓝与主题脱节，见函数注释）
     }
 
     // Defer measurement so the document finishes its internal layout pass
@@ -780,6 +834,7 @@ void MessageBubbleWidget::finalizeStreamedText()
         if (!m_plainRendered)
         {
             m_content->setMarkdown(m_liveText);
+            applyThemeLinkColor(m_content);
             m_plainRendered = true;
             m_lastMeasuredW = -1;   // markdown 重建改变文档高度，宽度键必须作废
         }
@@ -803,6 +858,7 @@ void MessageBubbleWidget::finalizeStreamedText()
         else if (!run.rendered)
         {
             run.view->setMarkdown(run.markdown);
+            applyThemeLinkColor(run.view);
             run.rendered = true;
             anyRendered = true;
         }

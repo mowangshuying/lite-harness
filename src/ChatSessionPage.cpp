@@ -329,6 +329,10 @@ ChatSessionPage::ChatSessionPage(const QString &sessionDataId, const QString &wo
             {
                 widget->style()->unpolish(widget);
                 widget->style()->polish(widget);
+                // 链接前景色不归 QSS（文档内字符格式，QSS 与 setDefaultStyleSheet 都够不着），
+                // 随主题重刷在本循环顺带执行（色值单源 ThemeLinkColor.h，见 MessageBubbleWidget）
+                if (auto *bubble = qobject_cast<MessageBubbleWidget *>(widget))
+                    bubble->refreshThemeLinks();
             }
         }
     });

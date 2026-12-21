@@ -328,7 +328,9 @@ jobs:
           # 同批清掉 kSuiteFloors 的跨批欠账：登记前全表求和 2909 而实跑已到 2979，五处陈旧下界
           # （providerspec 110→158、projectinstructions 49→60、agentteamtools 35→41、litepaths 29→32、
           # agentconst 16→18）按当轮实跑补齐——下界表口径是**无夹具**实跑条数，勿与带夹具值混列。
-          $env:LITE_TEST_MIN_PASS = '3591'
+          # 主题链接色批：新增套件 themelink +5 断言（零夹具恒跑、两形态等量上浮），实跑
+          # 3991→3996、kSuiteFloors 求和 2979→2984，3591→3596 = 3996×0.9≈3596.4 取整。
+          $env:LITE_TEST_MIN_PASS = '3596'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log

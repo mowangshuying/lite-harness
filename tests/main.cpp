@@ -81,6 +81,7 @@ int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h
 int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamTools.h 抽头批，AgentLoopTeam.cpp 首个可测切口）：数量与名字集合逐字（submit_plan/send_message 不在 ToolNames 用字面量）/ D5 Lead 独占件与 mcp__ 零出现 / OpenAI 信封与 parameters.object / list_tasks 省略 required 键（lcc 同型）/ bash 无 run_in_background / desc 句号 parity 逐字 / static 缓存稳定性，零夹具恒跑
 int tst_webfetchdecide();      // WebFetcher 编排层纯决策判据（WebFetchDecide.h 抽头批，WebFetcher 链 Qt6::Network 进不了测试目标）：重定向判定 3xx 且带 Location（300/399 边界含）/ body 溢出按实际累积字节判且恰在上限不触发 / 终局失败折叠优先级序（溢出 > 超时 > 无响应 > 非 2xx > 200 但 transport 错）逐场景钉死，文案单源仍在 WebRules，零夹具恒跑
 int tst_memoryrecall();       // 召回链纯逻辑判据（MemoryRecall.h 抽头批，MemoryManager include QOpenAi.h 进不了测试目标）：recentUserText 倒序取非空 user 正序拼接与 4000 截断 / dialogueText 12 条窗口与 unknown 兜底 / keywordMemorySelection 分词规则（英文 3+、CJK 2+，lcc 逐字）与计分降序文件名升序 tie-break 及零分排除 / buildRecallPrompt catalog 空白折叠与模板逐字 / parseRecallSelection 整数门槛越界去重封顶，零夹具恒跑
+int tst_themelink();           // 主题链接色单源纯头（ThemeLinkColor.h）：三主题映射 / 未知回落 / #RRGGBB 字面格式，零夹具恒跑
 int tst_todostate();
 int tst_grep();            // 内容检索判据纯头（GrepSearch.h）：glob 模式转正则（自 runGlobIn 迁入，glob/grep 共用）/ 二进制 NUL 嗅探 / 行切分末尾换行不产空行 / 命中与上下文装配（相邻命中合并、远距分段、上下文钳边界、单文件上限、CRLF 归一）/ 空命中与两条截断说明各自独立，零夹具恒跑
 int tst_editcheckpoint();  // 编辑快照判据纯头（EditCheckpoint.h）：路径→键大小写不敏感同键 / seq 零填充保字典序==写入序 / 台账行渲染解析往返 / 坏行降级 / latestSnapshot 取末条且不被别家与脏行干扰 / pruneLedger 按文件额度裁最旧正文，零夹具恒跑
@@ -207,6 +208,8 @@ int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 I
 // LITE_TEST_TMPROOT 的实跑条数，故求和应对**无夹具**值）矛盾——2909 恰是当时的无夹具求和，
 // 那句是拿错了对照列、不是判据变了。此后各批：求和对无夹具、CI 下界对带夹具，两列别混。
 // CI LITE_TEST_MIN_PASS 3581→**3591**（3991×0.9≈3591.9 取整，仍留约 10% 余量）。
+// 主题链接色批：新套件 themelink +5（ThemeLinkColor.h 纯头，零夹具恒跑、两形态等量上浮）
+// → 求和 2979→2984、带夹具 3991→3996，CI 下界 3591→**3596**（3996×0.9≈3596.4 取整）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -250,6 +253,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"editcheckpoint", 21},
     {"mcpprotocol", 37},
     {"websearchrules", 133},
+    {"themelink", 5},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -375,6 +379,9 @@ int main()
  // web_search 判据批：WebSearchRules.h 纯头（引擎 WebSearcher.cpp 链 Qt6::Network 进不了本
  // 目标），判据全为纯函数，零夹具恒跑、不发任何真实网络请求
  failed += runSuite("websearchrules", tst_websearchrules);
+ // 主题链接色单源批：ThemeLinkColor.h 纯头（消费点 MessageBubbleWidget 文档后处理，
+ // QTextDocument 链 QtGui 进不了本目标），三主题映射 + 未知回落 + 字面格式，零夹具恒跑
+ failed += runSuite("themelink", tst_themelink);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

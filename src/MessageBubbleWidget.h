@@ -32,6 +32,12 @@ public:
     // 「肉眼无法区分」）；② /goal 会把用户目标条件里的 * _ ` 当强调语法静默改写，
     // 用户看到的不是自己写的那句话。默认 true 保持模型回复与 `*Error:*` 气泡的既有行为。
     void setContent(const QString &content, bool asMarkdown = true);
+
+    // 主题切换重刷：对全部文段视图重跑链接前景色后处理（色值单源 ThemeLinkColor.h）。
+    // 链接色不归 QSS（文档内字符格式，QSS 与 setDefaultStyleSheet 都够不着），只能
+    // 代码侧显式补色；消费点 ChatSessionPage 的 bind extraRefresh（气泡重 polish 同一
+    // 循环里顺带调用），避免主题切换后链接残留上一主题（或 Qt 默认）的蓝色。
+    void refreshThemeLinks();
     QString content() const;
     void refreshSize();
     /// 容器宽度变化引发的测量抑制（拖动防抖）：置 true 后本气泡的 eventFilter/

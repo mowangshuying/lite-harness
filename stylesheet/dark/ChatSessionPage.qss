@@ -21,9 +21,10 @@ MessageBubbleWidget {
 
 /* 文档内 blockquote / pre / code 的样式**不在这里**：Qt 样式表只匹配 QWidget，
    setMarkdown 生成的富文本内容根本不参与选择器匹配（本条此前是一条解析期
-   静默丢弃的死规则，三套主题各写了一遍）。实际样式见
-   MessageBubbleWidget::makeTextView 的 QTextDocument::setDefaultStyleSheet，
-   取值半透明灰，三主题共用一份、无需随主题切换重刷。 */
+   静默丢弃的死规则，三套主题各写了一遍）；blockquote/pre/code 按用户裁决不做
+   任何样式。链接前景色同样不归本表——Qt 默认调色板蓝与主题脱节，由
+   MessageBubbleWidget 在 markdown 写入后遍历文档显式着色（setDefaultStyleSheet
+   对 setMarkdown 无效），色值单源 src/ThemeLinkColor.h，三主题各一档。 */
 
 /* 只读工作目录页眉：12px 次要灰字（字号在代码设定以对齐 elide 量纲），
    题头比路径更浅一档，与 NewChatPage 路径条同一套灰阶 token */

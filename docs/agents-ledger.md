@@ -2083,15 +2083,43 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **未做**：P0 会话生命周期与主循环组需真实凭据发请求，本轮未跑（改动面是版本标识与显示串拼接，已由 3991 条带夹具断言与上一批下拉去空格的 UIA 实测覆盖）；发布包在**新解压目录**的首启冒烟未跑（需 GUI 目测），按清单篇 P1 抽查口径留待下轮。
 - **发布动作**：`chore(release)` 提交 → push main → 等 main CI 绿 → 附注 tag `s18.7.8`（`--cleanup=verbatim`，正文即 Release 简介单源）→ push tag。
 
-### 发布登记：s18.7.8（2026-12-21）
+### 气泡链接色随主题批（2026-12-21 实测，非发布物）
 
-- **授权**：用户本轮明确要求「发布版本 s18.7.8」，发布流程整条启动（上一批显示口径去空格批已单独提交推送，此处即该批的折叠发布轮）。
-- **段数闸门**：`18.7.8` 仍是主.补丁.修订**三段形**，`parseVersion` 自 s18 起已认一/二/三段，本次 bump **无需放宽判据**；本批未触碰 `UpdateRules`，`tst_updaterules` 的三段形断言（同 s18.7.6/s18.7.7 登记口径）随 ctest 全绿继续生效。
-- **发布内容**：自 s18.7.7（`bc58f50`）后唯一新提交 `4b5dd41`（模型下拉显示去空格批）：显示口径单源 `ProviderSpec::dropdownLabelForRef` 的分隔符由 `" / "` 改为 `QLatin1Char('/')`，会话页模型下拉（`ChatMsgEdit::modelCandidates`）与右侧栏模型名（`AgentConst::modelDisplayFor` → `SessionSidebar`）一处改两处同步；`tst_providerspec` 四条期望串同步（断言条数不变，`kSuiteFloors` 与 CI 下界不动）；`AGENTS.md`/`docs/doc.md` 措辞同步。ref 形态、wire 裸名、`modelPrefs`/`customModelNames` 裸名键与盘上配置零改动。
-- **bump 面**（5 文件）：`CMakeLists.txt`（`project VERSION` 18.7.7→18.7.8、发布历史链**追加** `→ s18.7.8` 而非替换、新增 s18.7.8 说明块、首行与 `LITE_VERSION` 注释同步）、`README.md` 3 行、`docs/doc.md` 3 行 6 处（含 L57「当前版本当示例」自指句）、`src/App.cpp` 1 处、`src/SettingsPage.cpp` 1 处。`git grep "18\.7\.7"` 复核残留只剩真实历史：CMakeLists 第 7 行发布链与第 54 行上一批说明块两处，示例串零残留；台账历史登记不动。
-- **验证**：全目标 Release 构建日志 487 行、`error C`/`LNK[0-9]{4}`/`: error`/`FAILED` 0 命中；带夹具 `ctest` `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`；直跑测试 exe `pass=3991 fail=0 skip=1`、`EXE_EXIT=0`（与 s18.7.7 发布轮同数，本批未增减断言）；`cpack --config build/CPackConfig.cmake -B build` `CPACK_EXIT=0` → `build/lite-harness-s18.7.8-win64.zip` 57,293,627 字节（≈54.6 MB）、75 条目、顶层仅 `lite-harness-s18.7.8-win64/`、**config 条目 0**（staging 清理生效）、包内主 exe 36,308,992 字节与 `build/bin` 同尺寸。
-- **exe 内版本串按 UTF-16 核对**（`QStringLiteral` 存 UTF-16，只搜 ASCII 会假报）：`s18.7.8` UTF-16LE 命中 **1**、UTF-8/ASCII 命中 **0**；`18.7.8` UTF-16LE 1；旧串 `s18.7.7`/`18.7.7` 两种编码均 **0** 命中，零残留。
-- **P0 冒烟**（改动面=版本 bump + 显示串，跑清单篇一组「启动与构建」+ L810 版本项）：起 `build/bin/lite-harness.exe`（配置根 `build/config`，与安装实例隔离）→ 顶层窗口 1 个、类名 `LiteHarness`、首屏 31 后代、首屏**无**版本节点（既有口径：版本串在设置页「关于」卡，见 UIA 假阴性条目）；坐标点击 `设置`（273,993）→ 切页成功（31→75）、命中 `VERNODE [Text] offscreen=False :: s18.7.8`、`HAS_S1878=True`、`HAS_S1877=False`，版本单源在运行期兑现。收尾 `WindowPattern.Close()` + 按 PID 兜底，`ALIVE=False`；安装版实例（另一路径 pid 12096）未受影响。启动期 stdout 一条 `can't open file for write !` 为 s18.5 起登记的既有良性警告，非本批回归。
-- **UIA 取证踩坑三条（本轮新增，登记以免重犯）**：① 同 PID 可能有多个顶层窗口，`FindFirst(Children, pid)` 取到的第一个是 `SoPY_Status`（子树 0 节点），会被误读成「UI 没渲染」——必须 `FindAll` 后按类名 `LiteHarness` 选定（兜底取面积最大者）。② `Add-Type` 内联 C# 里直接写 `System.Windows.Forms.Cursor` / `System.Drawing.Point` 会因缺程序集引用编译失败——C# 侧只 P/Invoke `mouse_event`，光标定位交给 PowerShell 侧并先 `Add-Type -AssemblyName System.Windows.Forms/System.Drawing`。③ 部分顶层窗口不支持 `WindowPattern`，`GetCurrentPattern` 抛「不支持的模式」——关窗须 try/catch 再按 PID 兜底 `Kill`（**按路径核对后再杀**，绝不按名全杀）。
-- **未做**：P0 会话生命周期与主循环组需真实凭据发请求，本轮未跑（改动面是版本标识与显示串拼接，已由 3991 条带夹具断言与上一批下拉去空格的 UIA 实测覆盖）；发布包在**新解压目录**的首启冒烟未跑（需 GUI 目测），按清单篇 P1 抽查口径留待下轮。
-- **发布动作**：`chore(release)` 提交 → push main → 等 main CI 绿 → 附注 tag `s18.7.8`（`--cleanup=verbatim`，正文即 Release 简介单源）→ push tag。
+- **需求原话是「链接的颜色有点不正常呀，应该没有和主题色对上呀」**（附截图：深色主题下气泡里 GitHub 链接是亮蓝）。
+  根因：链接是 `setMarkdown` 生成的**文档内字符格式**（只有 anchor 属性、无显式前景色），渲染落 Qt 调色板默认蓝；
+  QSS 够不着文档内富文本，`setDefaultStyleSheet` 对 setMarkdown 也无效（QTextMarkdownImporter 不读它）——
+  `makeTextView` 处注释与三主题 QSS 注释原本就登记过这一点，但**链接色此前无人补**。
+- **改动面**：① 新纯头 `src/ThemeLinkColor.h`（QtCore-only）：三主题链接色**单源**——light `#0066CC` /
+  dark `#4CA3FF` / atomOneDark `#61AFEF`，未知主题回落 dark 档（深色链接色落浅底仍可读，反向才不可救）；
+  ② `MessageBubbleWidget` 新增静态 `applyThemeLinkColor`：遍历文档给 anchor fragment 显式 `setForeground`
+  （`isAnchor` 与 `anchorHref` 双口径并查；显式色恒赢调色板），挂 `setContent` 与 `finalizeStreamedText`
+  的**三处** `setMarkdown` 之后；公开 `refreshThemeLinks()`（遍历 `m_textViews` 重跑）；③ 主题切换联动挂
+  `ChatSessionPage` bind extraRefresh 的气泡循环（与重 polish 同循环 `qobject_cast` 顺带调，不新增连接）；
+  ④ 新套件 `tst_themelink`（5 条：三主题逐字 + 未知回落 + `#RRGGBB` 字面格式，零夹具恒跑）；
+  ⑤ 三主题 QSS 里指向**已删除** `setDefaultStyleSheet` 的过时注释修正（原注「取值半透明灰」是被删的
+  blockquote 样式残留，与链接无关）。
+- **不动的**：User 气泡纯文本无链接；ThinkingBlock/ToolBlock 内容走纯文本通道（`insertText`/`setPlainText`
+  不产 anchor）不涉及；blockquote/pre/code 仍按用户裁决零样式；流式期 `appendText` 是纯文本增量，链接只在
+  markdown 渲染点出现，后处理挂在渲染点即全覆盖。
+- **断言数（当轮实跑，非推算）**：`themelink` 新套件 +5，`kSuiteFloors` 登记 `{"themelink",5}`、求和
+  2979→**2984**；无夹具 `pass=2984 fail=0 skip=35`、带夹具 `pass=3996 fail=0 skip=1`（3991+5）、套件
+  61 个三口径 61/61/61；CI `LITE_TEST_MIN_PASS` 3591→**3596**（3996×0.9≈3596.4 取整）。
+- **验证**：新增 `.cpp` 后**先重 configure**（GLOB 只在 configure 期求值，跳过即链接期 unresolved）再全目标
+  Release 构建——日志 156 行、`error C`/`LNK[0-9]{4}`/`: error`/`FAILED` 0 命中，`build/bin/lite-harness.exe`
+  与 `build/tests/lite-harness-tests.exe` 均重链；带夹具 `ctest` `1/1 Test #1: lite-harness-tests ... Passed`、
+  `100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`；直跑两口径 EXIT 均 0。
+- **真机目测冒烟未完成（如实登记，待用户确认）**：造合成会话（`build/config` 备份-插索引条目-合成
+  `history.json` 含 markdown 链接）后 UIA 打开会话子项反复受阻，像素法因截图里无会话页（三类色全窗散布、
+  无 User 气泡实心簇）无法判定。**取证踩坑四条**：① 会话分组点击是 **toggle**——`restoreSessions` 构造期
+  已 `revealChildren()`，点分组反而把子项收起，冒烟应优先在点击前的首屏树里找子项标题；② UIA `Current.Name`
+  对部分节点返回 **null**（非空串），收集侧必须 `[string]` 归一，否则下游 `.Contains` 抛 InvokeMethodOnNull；
+  ③ 全量 RawView 遍历（含无名节点）会让 UIA COM 调用慢到超时，只收集有名节点；④ **UTF-8 无 BOM 的 .ps1
+  里写中文注释**会被 PowerShell 5.1 按 GBK 解码破坏脚本逻辑——本轮 prep 脚本第二次运行把 config.json 写坏
+  即此因，冒烟脚本必须 ASCII-only（中文一律 `[regex]::Unescape`）。
+- **现场清理**：`config.json` 从备份还原并逐字（hash）比对相同 + JSON 合法、合成 `sessions/a51c9d02/` 目录
+  已删、遗留 build 实例按路径 Kill、安装实例（pid 3868）未受影响。
+- **已知取舍**：三档色值为首版协调值（与各主题正文色/底色配比），真机目测待用户确认；改色只动
+  `ThemeLinkColor.h` 三值 + `tst_themelink` 期望串，floors/CI 下界不动。
+- **AGENTS.md 未动**：改后 27,967 码元距棘轮 28,000 仅余 33，本批细节全落本节。
+- **未做**：未 bump `project VERSION`、未打 tag、未提交（等用户裁决）；UIA 打开会话的真机目测留待用户
+  真机确认颜色效果后随下一批收口。
