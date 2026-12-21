@@ -321,7 +321,7 @@
 <context>
     <name>ContextLimitSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="+348"/>
+        <location filename="../src/SettingsPage.cpp" line="+350"/>
         <location line="+17"/>
         <source>修改</source>
         <translation>修改</translation>
@@ -618,12 +618,12 @@
 <context>
     <name>ModelManageDialog</name>
     <message>
-        <location filename="../src/ModelManageDialog.cpp" line="+146"/>
+        <location filename="../src/ModelManageDialog.cpp" line="+153"/>
         <source>拉取</source>
         <translation>拉取</translation>
     </message>
     <message>
-        <location line="-49"/>
+        <location line="-56"/>
         <source>服务商</source>
         <translation>服务商</translation>
     </message>
@@ -633,12 +633,17 @@
         <translation>新增</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
+        <source>修改当前服务商的显示名</source>
+        <translation>修改当前服务商的显示名</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>删除</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>添加</source>
         <translation>添加</translation>
     </message>
@@ -678,12 +683,12 @@
         <translation>保存设置</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+78"/>
         <source>至少需保留一个服务商。</source>
         <translation>至少需保留一个服务商。</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>新增服务商</source>
         <translation>新增服务商</translation>
     </message>
@@ -693,7 +698,17 @@
         <translation>给这个服务商起个名字，如 DeepSeek。</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
+        <source>修改服务商名称</source>
+        <translation>修改服务商名称</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>仅改显示名，端点、密钥与模型清单都不受影响。</source>
+        <translation>仅改显示名，端点、密钥与模型清单都不受影响。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>删除服务商</source>
         <translation>删除服务商</translation>
     </message>
@@ -703,7 +718,7 @@
         <translation>确定删除「%1」？其端点、密钥与模型清单都会移除。</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+103"/>
         <source>低</source>
         <translation>低</translation>
     </message>
@@ -733,12 +748,13 @@
         <translation>移除</translation>
     </message>
     <message>
-        <location line="-363"/>
+        <location line="-399"/>
         <source>自定义模型</source>
         <translation>自定义模型</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+30"/>
+        <location line="+33"/>
         <location line="+5"/>
         <source>修改</source>
         <translation>修改</translation>
@@ -765,7 +781,7 @@
         <translation>这些自定义模型的偏好对所有任务生效。运行中的回复保持当前设置，下一轮开始使用新设置。</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+165"/>
         <location line="+3"/>
         <source>未设置</source>
         <translation>未设置</translation>
@@ -786,7 +802,8 @@
         <translation>以 /v1 等版本路径结尾，不含补全端点。</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-53"/>
+        <location line="+60"/>
         <source>无法保存</source>
         <translation>无法保存</translation>
     </message>
@@ -830,22 +847,22 @@
         <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
-        <location line="+21"/>
-        <location line="+18"/>
+        <location line="+27"/>
+        <location line="+19"/>
         <source>保存失败</source>
         <translation>保存失败</translation>
     </message>
     <message>
-        <location line="-300"/>
+        <location line="-307"/>
         <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
-        <location line="+21"/>
+        <location line="+27"/>
         <source>config.json 写入失败，模型来源记录未保存。</source>
         <translation>config.json 写入失败，模型来源记录未保存。</translation>
     </message>
     <message>
-        <location line="-111"/>
+        <location line="-117"/>
         <source>该模型已在本服务商清单中。</source>
         <translation>该模型已在本服务商清单中。</translation>
     </message>
@@ -880,7 +897,7 @@
         <translation>服务端返回 %1 个模型，均已在本服务商清单中。</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+65"/>
         <source>config.json 写入失败，偏好未保存。</source>
         <translation>config.json 写入失败，偏好未保存。</translation>
     </message>
@@ -888,7 +905,7 @@
 <context>
     <name>ModelServiceTarget</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-509"/>
+        <location filename="../src/SettingsPage.cpp" line="-511"/>
         <source>保存失败</source>
         <translation>保存失败</translation>
     </message>
@@ -1048,6 +1065,11 @@
         <location line="+2"/>
         <source>模型名不能为空。</source>
         <translation>模型名不能为空。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>服务商名称不能为空。</source>
+        <translation>服务商名称不能为空。</translation>
     </message>
     <message>
         <location line="+2"/>

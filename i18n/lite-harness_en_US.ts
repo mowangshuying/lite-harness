@@ -321,7 +321,7 @@ After a restart the turn count is seeded from the number of user messages in his
 <context>
     <name>ContextLimitSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="+348"/>
+        <location filename="../src/SettingsPage.cpp" line="+350"/>
         <location line="+17"/>
         <source>修改</source>
         <translation>Change</translation>
@@ -618,12 +618,12 @@ No consumption recorded</translation>
 <context>
     <name>ModelManageDialog</name>
     <message>
-        <location filename="../src/ModelManageDialog.cpp" line="+146"/>
+        <location filename="../src/ModelManageDialog.cpp" line="+153"/>
         <source>拉取</source>
         <translation>Fetch</translation>
     </message>
     <message>
-        <location line="-49"/>
+        <location line="-56"/>
         <source>服务商</source>
         <translation>Provider</translation>
     </message>
@@ -633,12 +633,17 @@ No consumption recorded</translation>
         <translation>Add</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+7"/>
+        <source>修改当前服务商的显示名</source>
+        <translation>Rename the current provider</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>删除</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>添加</source>
         <translation>Add</translation>
     </message>
@@ -678,12 +683,12 @@ No consumption recorded</translation>
         <translation>Save Settings</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+78"/>
         <source>至少需保留一个服务商。</source>
         <translation>At least one provider must be kept.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>新增服务商</source>
         <translation>Add Provider</translation>
     </message>
@@ -693,7 +698,17 @@ No consumption recorded</translation>
         <translation>Give this provider a name, e.g. DeepSeek.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
+        <source>修改服务商名称</source>
+        <translation>Rename provider</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>仅改显示名，端点、密钥与模型清单都不受影响。</source>
+        <translation>Only the display name changes; endpoints, keys and model lists are unaffected.</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>删除服务商</source>
         <translation>Delete Provider</translation>
     </message>
@@ -703,7 +718,7 @@ No consumption recorded</translation>
         <translation>Delete &quot;%1&quot;? Its endpoint, key and model list will all be removed.</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+103"/>
         <source>低</source>
         <translation>Low</translation>
     </message>
@@ -733,12 +748,13 @@ No consumption recorded</translation>
         <translation>Remove</translation>
     </message>
     <message>
-        <location line="-363"/>
+        <location line="-399"/>
         <source>自定义模型</source>
         <translation>Custom Models</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+30"/>
+        <location line="+33"/>
         <location line="+5"/>
         <source>修改</source>
         <translation>Change</translation>
@@ -765,7 +781,7 @@ No consumption recorded</translation>
         <translation>These custom-model preferences apply to all tasks. In-flight replies keep their current settings; new settings apply from the next turn.</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+165"/>
         <location line="+3"/>
         <source>未设置</source>
         <translation>Not set</translation>
@@ -786,7 +802,8 @@ No consumption recorded</translation>
         <translation>End with a version path such as /v1; do not include the completion endpoint.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-53"/>
+        <location line="+60"/>
         <source>无法保存</source>
         <translation>Cannot Save</translation>
     </message>
@@ -830,22 +847,22 @@ No consumption recorded</translation>
         <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
-        <location line="+21"/>
-        <location line="+18"/>
+        <location line="+27"/>
+        <location line="+19"/>
         <source>保存失败</source>
         <translation>Save Failed</translation>
     </message>
     <message>
-        <location line="-300"/>
+        <location line="-307"/>
         <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
-        <location line="+21"/>
+        <location line="+27"/>
         <source>config.json 写入失败，模型来源记录未保存。</source>
         <translation>Failed to write config.json; the model origin record was not saved.</translation>
     </message>
     <message>
-        <location line="-111"/>
+        <location line="-117"/>
         <source>该模型已在本服务商清单中。</source>
         <translation>This model is already in this provider&apos;s list</translation>
     </message>
@@ -880,7 +897,7 @@ No consumption recorded</translation>
         <translation>The server returned %1 models, all already in this provider&apos;s list.</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+65"/>
         <source>config.json 写入失败，偏好未保存。</source>
         <translation>Failed to write config.json; preferences were not saved.</translation>
     </message>
@@ -888,7 +905,7 @@ No consumption recorded</translation>
 <context>
     <name>ModelServiceTarget</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-509"/>
+        <location filename="../src/SettingsPage.cpp" line="-511"/>
         <source>保存失败</source>
         <translation>Save Failed</translation>
     </message>
@@ -1048,6 +1065,11 @@ No consumption recorded</translation>
         <location line="+2"/>
         <source>模型名不能为空。</source>
         <translation>The model name cannot be empty.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>服务商名称不能为空。</source>
+        <translation>The provider name cannot be empty.</translation>
     </message>
     <message>
         <location line="+2"/>

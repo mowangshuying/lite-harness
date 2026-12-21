@@ -322,7 +322,13 @@ jobs:
           # 复核修正批 3973，本批 providerspec 140→146（+6 条 orphanedModels 与 providerId
           # 形态判据往返，零夹具恒跑）到 3979，一并补调到 3581，仍留约 10% 余量。
           # 教训同源于 agentsize 那条：登记数字必须来自**当轮实跑**，改完正文/断言不重跑就是假数。
-          $env:LITE_TEST_MIN_PASS = '3581'
+          # 3591 = 当轮带夹具实跑 3991×0.9≈3591.9 取整（口径见上块注释）。上一登记 3581 系
+          # 服务商 ref 批；本批给 tst_providerspec 补 ⑤'''' 组 renameProvider 判据 12 条
+          # （服务商改名入口批，零夹具恒跑故两形态等量上浮），providerspec 146→158、实跑 3979→3991。
+          # 同批清掉 kSuiteFloors 的跨批欠账：登记前全表求和 2909 而实跑已到 2979，五处陈旧下界
+          # （providerspec 110→158、projectinstructions 49→60、agentteamtools 35→41、litepaths 29→32、
+          # agentconst 16→18）按当轮实跑补齐——下界表口径是**无夹具**实跑条数，勿与带夹具值混列。
+          $env:LITE_TEST_MIN_PASS = '3591'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log

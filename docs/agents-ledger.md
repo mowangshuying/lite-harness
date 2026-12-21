@@ -1966,3 +1966,57 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   冒烟未跑（需 GUI 目测），按清单篇 P1 抽查口径留待下轮。
 - **发布动作**：`chore(release)` 提交 → push main → 附注 tag `s18.7.6`（`--cleanup=verbatim`，
   正文即 Release 简介单源）→ push tag。
+
+### 服务商改名入口批（2026-12-21 实测，非发布物）
+
+- **需求原话是「预设名无法被修改」**，而 `git grep -i preset` 与 `预设` 在 `src/` 均零命中——
+  「预设」不是代码术语，是用户对**服务商条目**（名字+端点+密钥+模型清单的具名组合）的称呼。
+  定位依据是缺口本身：弹窗内服务商行只有「新增/删除」，而同页服务地址、API Key 都有「修改」，
+  名字打错只能整条删除重建、连带丢端点与密钥。模型行的名字是服务端 model ID、不可任意改，故排除。
+- **改动面**：① `ProviderSpec.h` 新增纯函数 `renameProvider(current, providerId, newName, error)`
+  ——只写 `name`，`id/baseUrl/token/models` 原样带过，空名报 `empty-provider-name`、未知 id 报
+  `unknown-provider`，收旧表返新表不改入参；② `ModelManageDialog` 服务商行补「修改」钮（顺序
+  新增/修改/删除）+ `promptRenameProvider()`（预填现名）+ `refreshProviderCombo` 里
+  `setEnabled(!list.isEmpty())`（闸门与「删除」不同：删空会回落旧三键、改名不会）；
+  ③ `SettingsPage.cpp::providerErrorText` 补 `empty-provider-name` 文案（机器码→文案单源，两处必须同改）；
+  ④ i18n 4 条新串补英译、zh 镜像；⑤ `AGENTS.md` 架构条目加一句、`docs/doc.md` 两处（SettingsPage 行
+  与清单篇弹窗项加 ⓪ 判据）。
+- **改名安全性前提（先验证再动手）**：ref 前缀是 `providerId` 不是 `providerName`，故改名不断存量
+  引用；`ChatMsgEdit.cpp:357-360` 的 `reloadModelOptions` 早退判据**同时比 ref 与 display**，
+  只改名（ref 逐字不变）也会刷新下拉——这条正是上一批为「服务商改名不刷新」预留的，本批首次有真实消费方。
+- **断言数（当轮实跑，非推算）**：`providerspec 146→158`（+12 条 ⑤'''' 组：改名与 trim、
+  四字段保留、别家不受牵连、纯函数不改入参、改名后 `routeRef` 仍按 providerId 精确命中、
+  `dropdownLabelForRef` 显新名、空名/纯空白拒绝并报 `empty-provider-name`、未知 id 拒绝、
+  与他家重名**放行**、超长截到 `kProviderNameMax`，零夹具恒跑）。无夹具 `pass=2979 fail=0 skip=35`、
+  带夹具 `pass=3991 fail=0 skip=1`，套件三口径 60/60/60。全量构建 `BUILD_EXIT=0`、`ctest CTEST_EXIT=0`。
+- **同批清掉 `kSuiteFloors` 跨批欠账**：登记前全表求和 2909，而无夹具实跑已到 2979，差 70 分处五处
+  陈旧下界——`providerspec 110→158`（+48：本批 +12、此前各批欠 36）、`projectinstructions 49→60`（+11）、
+  `agentteamtools 35→41`（+6）、`litepaths 29→32`（+3）、`agentconst 16→18`（+2）。补齐后求和 2979
+  与实跑逐条对上。**四处欠账不属本批，按归属如实标注、不记到本批头上。**
+- **口径纠正**：`tests/main.cpp` 上一条登记把「求和 2909」写成与**带夹具** 3943 对上，与本表自述口径
+  （floor = 不设 `LITE_TEST_TMPROOT` 的实跑条数，求和应对**无夹具**值）矛盾——2909 恰是当时的无夹具求和，
+  那句是拿错对照列、不是判据变了。此后：求和对无夹具、CI 下界对带夹具，两列别混。
+- **CI 下界**：`LITE_TEST_MIN_PASS 3581→3591`（3991×0.9≈3591.9 取整，仍留约 10%）。
+- **AGENTS.md 尺寸**：改前 27918 → 改后 **27964** 去 CR 码元，棘轮 28000 内（余 36）。本批正文只加一句，
+  逐批数字全落本节。
+- **i18n 实测**：`lupdate` 报 437 源串（4 新 / 433 既有）。新串 4 条已全部落译文；两个 .ts 的
+  `type="unfinished"` 计数**改动前后完全不变**（en 4→4、zh 25→25），残留者是历史遗留
+  （`已恢复/已检索/恢复失败/检索失败`、`联网搜索/服务端点` 等），非本批引入。`修改` 未进新串清单，
+  证明按钮复用了同 context 既有条目。
+- **UIA 端到端（真机，非纯函数覆盖）**：起 `build/bin/lite-harness.exe`（配置根 `build/config`，
+  与安装版实例隔离）→ 坐标点 `设置` → Invoke `管理` → 取与「服务商」标签**同一行 Y 最近**的「修改」钮
+  → 输入框 `BEFORE_VALUE=[default]` → 写 `renamed-by-e2e` 并**读回确认** → 点确定 →
+  落盘 `name=[renamed-by-e2e]`、`id=p-68714006`、`models=23`、`tokenLen=115`、`baseUrl` 原样，
+  别家 `local` 未受牵连，UI 显新名；收尾改回原名后 config.json **与备份逐字相同**。
+- **取证踩坑四条（登记以免重犯）**：① `write_file` 落的是**无 BOM** UTF-8，PowerShell 5.1 按系统 GBK
+  解码 .ps1，中文尾字节吞掉引号，报「字符串缺少终止符」——跑前必须补 BOM（首三字节 239,187,191）。
+  ② UIA 的 `$e.Current.RuntimeId` 对部分元素为 **null**，`hashtable.ContainsKey($null)` 抛 .NET 异常会
+  **中止整个函数**，把明明存在的 `设置` 误报成 missing——去重键必须 null 兜底。③ 全进程有 **24 个 Edit
+  控件**（聊天输入框、设置页各 FluLineEdit 皆在内），按「第一个非 offscreen」取值会把新名写进**别的控件**，
+  改名框仍是预填同名，点确定等于没改（首轮 `A1_NAME_CHANGED=False` 即此因，非功能缺陷）——须以标题节点
+  做几何锚定，并**写后读回**自证。④ 把主窗口子树与同 PID 顶层窗口合并计数会让整棵树**数两遍**
+  （`移除 46 = 23 行 ×2`、`修改 16`），此类计数不可直接采信，只采信布尔存在性。
+- **另一处自纠**：读 `build/config/config.json` 时取 `$j.providers` 得「0 条」，实为**键带 `app/` 组前缀**
+  （`AppSettings::scopedKey`），正确路径是 `$j.app.providers`（2 条）。拿错数据差点误判应用未配服务商。
+- **未做**：未 bump `project VERSION`、未打 tag（用户本轮只要求加功能，发布动作未授权）；
+  清单篇该弹窗项标的是「发版必跑」，本批已按同口径跑过端到端，发布轮再复。

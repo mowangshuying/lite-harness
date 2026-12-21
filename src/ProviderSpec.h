@@ -796,6 +796,46 @@ inline QList<Provider> removeModelFromProvider(const QList<Provider> &current,
     return next;
 }
 
+// 改某 provider 的显示名：只写 name，id / baseUrl / token / models 一律原样带过。
+// 收旧表、返新表、不改入参，与 upsertProvider 同形态。
+//
+// 【为什么不直接让调用方改完 Provider 再走 upsertProvider】
+// 那样两条只有本层能守的不变量就落到调用方自觉上：
+//  ① **空名必须拦**。normalizeProviderName 只做 trim 与截断、刻意不猜名字，空串会原样返回；
+//     放行则服务商下拉与设置页按 `p.name.isEmpty() ? p.id : p.name` 回显成裸 id
+//     （`p-1a2b3c4d`）——用户视角是「名字变成了乱码」，且没有任何报错。
+//  ② **id 绝不能被顺带换掉**。id 是模型 ref 的前缀（`providerId/裸名`）与 routeRef 精确命中的
+//     键，改名若换了 id，存量会话与 defaultModel 里的 ref 全部指不到服务商，静默回落
+//     route() 首个命中——跨服务商同名时即串号发请求。本函数按 id 定位后只动 name，
+//     把这条钉在数据层。
+//
+// 【重名不拦】服务商名只用于显示，路由与 ref 全按 id；新增路径（upsertProvider）本就不拦重名，
+// 改名若另加判据反而两处口径不一致。
+inline QList<Provider> renameProvider(const QList<Provider> &current,
+                                      const QString &providerId,
+                                      const QString &newName,
+                                      QString &error)
+{
+    error.clear();
+    const int at = indexOfId(current, providerId);
+    if (at < 0)
+    {
+        error = QStringLiteral("unknown-provider");
+        return current;
+    }
+    const QString name = normalizeProviderName(newName);
+    if (name.isEmpty())
+    {
+        error = QStringLiteral("empty-provider-name");
+        return current;
+    }
+    QList<Provider> next = current;
+    Provider target = next.at(at);
+    target.name = name;
+    next[at] = target;
+    return next;
+}
+
 // ============================================================================
 // 读盘薄壳：本头唯一触配置的地方。测试不覆盖它（口径同 AgentConstants.h 的 *_value 族——
 // 经 AppSettings::reader() 要求 QCoreApplication 实例且路径钉死在 exe 目录），

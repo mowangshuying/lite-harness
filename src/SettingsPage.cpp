@@ -190,6 +190,8 @@ QString providerErrorText(const QString &error)
         return QObject::tr("本服务商模型数已达上限。");
     if (error == QLatin1String("empty-model-name"))
         return QObject::tr("模型名不能为空。");
+    if (error == QLatin1String("empty-provider-name"))
+        return QObject::tr("服务商名称不能为空。");
     if (error == QLatin1String("unknown-provider"))
         return QObject::tr("目标服务商已不存在，请重新选择。");
     return QObject::tr("配置被拒绝写入。");

@@ -590,6 +590,81 @@ int tst_providerspec()
               "route uniqueness: freed model name becomes reusable by another provider");
     }
 
+    // ---- ⑤'''' renameProvider：只动显示名，id 与其余字段恒不变 ----
+    // 为什么单独钉：弹窗「修改」按钮走的就是这条。改名最怕两件事——① 顺带换了 id，
+    // 存量 ref（providerId/裸名）全部指不到服务商，静默回落 route() 首个命中，跨家同名即串号；
+    // ② 放行空名，combo 按 `name.isEmpty() ? id : name` 回显成裸 id，用户看到「名字变乱码」。
+    {
+        QList<ProviderSpec::Provider> base;
+        base.append(makeProvider(QStringLiteral("p-11111111"), QStringLiteral("甲"),
+                                 {QStringLiteral("m-a"), QStringLiteral("m-b")}));
+        base.append(makeProvider(QStringLiteral("p-22222222"), QStringLiteral("乙"),
+                                 {QStringLiteral("m-a")})); // 跨家同名，改名后仍须各自路由
+        QString err;
+
+        const QList<ProviderSpec::Provider> renamed =
+            ProviderSpec::renameProvider(base, QStringLiteral("p-11111111"),
+                                         QStringLiteral("  阿里云  "), err);
+        check(err.isEmpty() && renamed.at(0).name == QStringLiteral("阿里云"),
+              "renameProvider: renames and trims surrounding whitespace");
+        check(renamed.at(0).id == QStringLiteral("p-11111111")
+                  && renamed.at(0).baseUrl == base.at(0).baseUrl
+                  && renamed.at(0).token == base.at(0).token
+                  && renamed.at(0).models == base.at(0).models,
+              "renameProvider: id/baseUrl/token/models all preserved (ref prefix must not move)");
+        check(renamed.at(1).name == QStringLiteral("乙") && renamed.size() == 2,
+              "renameProvider: other providers untouched, no row added or dropped");
+        check(base.at(0).name == QStringLiteral("甲"),
+              "renameProvider: pure — input table not mutated");
+
+        // 改名后 ref 必须还能按 providerId 精确命中（这是「改名安全」的真正判据）
+        check(ProviderSpec::routeRef(renamed, QStringLiteral("p-11111111/m-a")) == 0
+                  && ProviderSpec::routeRef(renamed, QStringLiteral("p-22222222/m-a")) == 1,
+              "renameProvider: existing refs still route to their own provider");
+        // 显示口径跟着名字走（下拉与侧栏共用），改名后必须立刻是新名
+        check(ProviderSpec::dropdownLabelForRef(renamed, QStringLiteral("p-11111111/m-a"))
+                  == QStringLiteral("阿里云 / m-a"),
+              "renameProvider: dropdownLabelForRef reflects the new name");
+
+        // 空名与纯空白一律拒绝、不改表
+        err.clear();
+        const QList<ProviderSpec::Provider> blank =
+            ProviderSpec::renameProvider(base, QStringLiteral("p-11111111"),
+                                         QStringLiteral("   "), err);
+        check(!err.isEmpty() && blank.at(0).name == QStringLiteral("甲")
+                  && blank.size() == base.size(),
+              "renameProvider: blank name rejected and table unchanged");
+        check(err == QStringLiteral("empty-provider-name"),
+              "renameProvider: blank name reports empty-provider-name");
+        err.clear();
+        check(ProviderSpec::renameProvider(base, QStringLiteral("p-11111111"), QString(), err).size()
+                  == base.size()
+              && !err.isEmpty(),
+              "renameProvider: empty name rejected");
+
+        // 未知 id：拒绝且不新增行（弹窗开着时别处删了这家即此形态）
+        err.clear();
+        const QList<ProviderSpec::Provider> ghost =
+            ProviderSpec::renameProvider(base, QStringLiteral("p-none"), QStringLiteral("丙"), err);
+        check(!err.isEmpty() && ghost.size() == base.size() && err == QStringLiteral("unknown-provider"),
+              "renameProvider: unknown provider id rejected as a no-op");
+
+        // 与别家重名：放行——服务商名只是显示用，路由与 ref 全按 id，新增路径也不拦重名
+        err.clear();
+        const QList<ProviderSpec::Provider> dupe =
+            ProviderSpec::renameProvider(base, QStringLiteral("p-11111111"), QStringLiteral("乙"), err);
+        check(err.isEmpty() && dupe.at(0).name == QStringLiteral("乙")
+                  && dupe.at(1).name == QStringLiteral("乙"),
+              "renameProvider: renaming onto another provider's name is allowed (id is the identity)");
+
+        // 超长截断到 kProviderNameMax（与 normalizeProviderName 同源，不静默丢弃整条改名）
+        err.clear();
+        const QList<ProviderSpec::Provider> longName = ProviderSpec::renameProvider(
+            base, QStringLiteral("p-11111111"), QString(ProviderSpec::kProviderNameMax + 20, QLatin1Char('n')), err);
+        check(err.isEmpty() && longName.at(0).name.size() == ProviderSpec::kProviderNameMax,
+              "renameProvider: over-long name truncated to kProviderNameMax");
+    }
+
     // ---- ⑱ 键名是裸名（组前缀 app/ 由 AppSettings::scopedKey 统一拼）----
     check(!ProviderSpec::kProvidersKey.contains(QLatin1Char('/'))
               && !ProviderSpec::kProvidersKey.isEmpty(),

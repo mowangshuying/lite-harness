@@ -193,6 +193,20 @@ int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 I
 // 求和 = 2909，与本机带夹具全量实跑 pass=3943 fail=0 skip=1 逐条对上（套件 60 个，三口径
 // 60/60/60）。同批 AGENTS.md 搬出批把 7 处实测数字/历史成因搬进台账并压缩本批从句，
 // AGENTS.md 终态 27,834 < 28,000 棘轮内（本批前 HEAD 基线 27,991，峰值曾触 28,171）。
+// 服务商改名入口批 +12（给 tst_providerspec 补 ⑤'''' 组 renameProvider 判据：改名与 trim、
+// id/baseUrl/token/models 全字段保留、别家不受牵连、纯函数不改入参、改名后 ref 仍按 providerId
+// 精确路由、dropdownLabelForRef 显新名、空名与纯空白拒绝并报 empty-provider-name、未知 id 拒绝、
+// 与他家重名放行、超长截到 kProviderNameMax，零夹具恒跑）后 providerspec 146→158。
+// **本批同时清掉 kSuiteFloors 的跨批欠账**：登记前全表求和 2909，无夹具实跑已到 2979，
+// 差 70 分处五套件的陈旧下界——providerspec 110→158（+48，其中本批 +12、此前各批欠 36）、
+// projectinstructions 49→60（+11）、agentteamtools 35→41（+6）、litepaths 29→32（+3）、
+// agentconst 16→18（+2）。逐处按当轮实跑核对后补齐，求和 2909+70 = **2979** 与本机无夹具
+// 全量实跑 `pass=2979 fail=0 skip=35` 逐条对上；带夹具实跑 `pass=3991 fail=0 skip=1`
+// （套件 60 个，三口径 60/60/60，本批不新增套件）。
+// **口径纠正**：上一条把「求和 2909」写成与**带夹具** 3943 对上，与本表自述口径（floor = 不设
+// LITE_TEST_TMPROOT 的实跑条数，故求和应对**无夹具**值）矛盾——2909 恰是当时的无夹具求和，
+// 那句是拿错了对照列、不是判据变了。此后各批：求和对无夹具、CI 下界对带夹具，两列别混。
+// CI LITE_TEST_MIN_PASS 3581→**3591**（3991×0.9≈3591.9 取整，仍留约 10% 余量）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -204,18 +218,18 @@ static const SuiteFloor kSuiteFloors[] = {
     {"workflowruntime", 3},     {"compacttokens", 54},      {"settingscache", 35},
     {"usagetokens", 82},        {"streamrate", 30},         {"goalmanager", 209},
     {"cronmanager", 55},        {"uiscale", 68},            {"fluconfigstore", 49},
-    {"fluconfigutils", 4},      {"litepaths", 29},          {"pathguard", 21},
+    {"fluconfigutils", 4},      {"litepaths", 32},          {"pathguard", 21},
     {"configmerge", 14},        {"sessionstore", 3},        {"uiux", 7},
     {"tooltagkind", 26},        {"toolnames", 16},          {"navkeys", 6},
-    {"layoutconst", 4},         {"agentconst", 16},         {"compacttranscript", 40},
+    {"layoutconst", 4},         {"agentconst", 18},         {"compacttranscript", 40},
     {"activityledger", 37},        {"heatmapgrid", 39},
     {"memoryrules", 76},
     {"toolschema", 54},
     {"sessionkeys", 44},
-    {"projectinstructions", 49},
+    {"projectinstructions", 60},
     {"agentssplit", 66},
     {"updaterules", 195},
-    {"contexttrim", 48},         {"providerspec", 110},
+    {"contexttrim", 48},         {"providerspec", 158},
     {"scrollsettle", 35},
     {"modelprefs", 73},
     {"toolcallacc", 25},
@@ -228,7 +242,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"webrules", 303},
     {"weboffload", 36},
     {"slashcommands", 101},
-    {"agentteamtools", 35},
+    {"agentteamtools", 41},
     {"webfetchdecide", 19},
     {"memoryrecall", 23},
     {"todostate", 7},

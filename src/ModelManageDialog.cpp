@@ -101,12 +101,19 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
     m_providerCombo->setFixedWidth(UiScale::scaled(200));
     m_providerAddButton = new FluPushButton(tr("新增"), m_card);
     m_providerAddButton->setFixedSize(actionSize);
+    // 改名入口：此前服务商行只有「新增/删除」，而同页服务地址与 API Key 都有「修改」——
+    // 名字打错只能整条删除重建，连带丢掉已填的端点、密钥与模型清单。文案沿用同页「修改」，
+    // 靠 ToolTip 说明它改的是显示名（不改 id，故不动模型 ref 与凭据）。
+    m_providerRenameButton = new FluPushButton(tr("修改"), m_card);
+    m_providerRenameButton->setFixedSize(actionSize);
+    m_providerRenameButton->setToolTip(tr("修改当前服务商的显示名"));
     m_providerRemoveButton = new FluPushButton(tr("删除"), m_card);
     m_providerRemoveButton->setFixedSize(actionSize);
     providerRow->addWidget(providerLabel);
     providerRow->addWidget(m_providerCombo);
     providerRow->addStretch(1);
     providerRow->addWidget(m_providerAddButton);
+    providerRow->addWidget(m_providerRenameButton);
     providerRow->addWidget(m_providerRemoveButton);
     service->addLayout(providerRow);
     auto serviceRow = [this, service, actionSize](const QString &labelText, QLabel *value,
@@ -245,6 +252,7 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
             m_target->setProviderId(list.at(index).id);
     });
     connect(m_providerAddButton, &FluPushButton::clicked, this, [this]() { promptAddProvider(); });
+    connect(m_providerRenameButton, &FluPushButton::clicked, this, [this]() { promptRenameProvider(); });
     connect(m_providerRemoveButton, &FluPushButton::clicked, this, [this]() { promptRemoveProvider(); });
 
     if (m_parentWidget) {
@@ -282,6 +290,8 @@ void ModelManageDialog::refreshProviderCombo()
     m_providerRemoveButton->setEnabled(list.size() > 1);
     m_providerRemoveButton->setToolTip(list.size() > 1 ? QString()
                                                        : tr("至少需保留一个服务商。"));
+    // 改名与删除的闸门不同：删空会让 loadProviders() 回落旧三键，改名不会，故空表才禁。
+    m_providerRenameButton->setEnabled(!list.isEmpty());
 }
 
 void ModelManageDialog::promptAddProvider()
@@ -297,6 +307,29 @@ void ModelManageDialog::promptAddProvider()
     const QList<ProviderSpec::Provider> after = m_target->providers();
     if (!after.isEmpty())
         m_target->setProviderId(after.last().id);
+}
+
+void ModelManageDialog::promptRenameProvider()
+{
+    const ProviderSpec::Provider cur = m_target->current();
+    if (cur.id.isEmpty())
+        return; // 空表（旧三键也没配）：没有可改名的对象
+    // 预填现名：改名是「在既有名字上编辑」，留空会让用户以为名字被清空了。
+    const auto [input, accepted] = InputDialog::getInputText(
+        this, tr("修改服务商名称"), tr("仅改显示名，端点、密钥与模型清单都不受影响。"), cur.name);
+    if (!accepted)
+        return;
+    // 判据单源 ProviderSpec::renameProvider：空名拒绝、id 恒不变（ref 前缀靠它）。
+    QString error;
+    const QList<ProviderSpec::Provider> next =
+        ProviderSpec::renameProvider(m_target->providers(), cur.id, input, error);
+    if (!error.isEmpty()) {
+        FluMessageBox(tr("无法保存"), providerErrorText(error), this).exec();
+        return;
+    }
+    // 不再手动重画：commit() 内部 emit targetChanged，构造期那个槽已连着做
+    // refreshProviderCombo + updateServiceValues + rebuildRows。此处再调一次即重复重绘。
+    m_target->commit(next, this);
 }
 
 void ModelManageDialog::promptRemoveProvider()

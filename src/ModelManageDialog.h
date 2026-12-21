@@ -35,6 +35,7 @@ private:
     QWidget *buildRow(const QString &model);
     void refreshProviderCombo();
     void promptAddProvider();
+    void promptRenameProvider();
     void promptRemoveProvider();
     void updateServiceValues();
     void promptEditUrl();
@@ -54,6 +55,7 @@ private:
 
     FluComboBox *m_providerCombo = nullptr;
     FluPushButton *m_providerAddButton = nullptr;
+    FluPushButton *m_providerRenameButton = nullptr;
     FluPushButton *m_providerRemoveButton = nullptr;
     QLabel *m_urlValue = nullptr;
     QLabel *m_tokenValue = nullptr;
