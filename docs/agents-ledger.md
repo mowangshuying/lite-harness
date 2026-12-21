@@ -2020,3 +2020,15 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   （`AppSettings::scopedKey`），正确路径是 `$j.app.providers`（2 条）。拿错数据差点误判应用未配服务商。
 - **未做**：未 bump `project VERSION`、未打 tag（用户本轮只要求加功能，发布动作未授权）；
   清单篇该弹窗项标的是「发版必跑」，本批已按同口径跑过端到端，发布轮再复。
+
+### 发布登记：s18.7.7（2026-12-21）
+
+- **授权**：用户本轮明确要求「发布版本 s18.7.7」，发布流程整条启动（上一批服务商改名批按「本批未发布」口径未 bump、未 tag，此处即该批的折叠发布轮）。
+- **段数闸门**：`18.7.7` 仍是主.补丁.修订**三段形**，`parseVersion` 自 s18 起已认一/二/三段，本次 bump **无需放宽判据**；本批未触碰 `UpdateRules`，`tst_updaterules` 的三段形断言（同 s18.7.6 登记口径）随 ctest 全绿继续生效。
+- **发布内容**：自 s18.7.6（`651c4bf`）后唯一新提交 `ff051dd`（服务商改名批）：`ProviderSpec.h` 新增纯函数 `renameProvider`（只写 name、四字段原样保留、ref 前缀是 providerId 故改名不断存量引用）、模型管理弹窗服务商行补「修改」钮（顺序 新增/修改/删除）+ `promptRenameProvider()` 预填现名 + `refreshProviderCombo` 闸门改 `setEnabled(!list.isEmpty())`、`SettingsPage::providerErrorText` 补 `empty-provider-name` 机器码文案（机器码→文案单源两处同改）、i18n 4 条新串补英译 zh 镜像、`AGENTS.md` 架构条目与 `docs/doc.md` 两处同步。
+- **bump 面**（5 文件）：`CMakeLists.txt`（`project VERSION` 18.7.6→18.7.7、发布历史链**追加** `→ s18.7.7` 而非替换、新增 s18.7.7 说明块、首行与 `LITE_VERSION` 注释同步）、`README.md` 3 行、`docs/doc.md` 3 行 6 处（含 L57「当前版本当示例」自指句）、`src/App.cpp` 1 处、`src/SettingsPage.cpp` 1 处。`git grep "18\.7\.6"` 复核残留只剩真实历史：CMakeLists 第 7 行发布链与第 49 行上一批说明块两处，示例串零残留；台账历史登记不动。
+- **验证**：全目标 Release 构建 `BUILD_EXIT=0`、日志 2319 行 `error`/`FAILED` 0 命中；带夹具 `ctest` `100% tests passed, 0 tests failed out of 1`、直跑测试 exe `pass=3991 fail=0 skip=1`、`CTEST_EXIT=0`；`cpack --config build/CPackConfig.cmake -B build` `CPACK_EXIT=0` → `build/lite-harness-s18.7.7-win64.zip` 57,293,609 字节（≈54.6 MB）、75 条目、顶层仅 `lite-harness-s18.7.7-win64/`、**config 条目 0**（staging 清理生效）、包内主 exe 36,309,504 字节与 `build/bin` 同尺寸。
+- **exe 内版本串按 UTF-16 核对**（`QStringLiteral` 存 UTF-16，只搜 ASCII 会假报）：`s18.7.7` UTF-16LE 命中 **1**、UTF-8/ASCII 命中 **0**；`18.7.7` UTF-16LE 1；旧串 `s18.7.6`/`18.7.6` 两种编码均 **0** 命中，零残留。
+- **P0 冒烟**（改动面=版本 bump，跑清单篇一组「启动与构建」+ L810 版本项）：起 `build/bin/lite-harness.exe`（配置根 `build/config`，与安装实例隔离）→ 存活 ≥15s、UIA 窗口类名 `LiteHarness`、首屏 172 后代；按纪律「导航项是 Text 节点、Invoke 不切页、须坐标点击」坐标点击 `设置` → 切页成功（172→244）、命中 `VERSIONNODE [Text] offscreen=False :: s18.7.7`、`HAS_S1877=True`、`HAS_S1876=False`，版本单源在运行期兑现。收尾 `CloseMainWindow` 正常退出、按路径只关本实例，安装版实例（另一路径）未受影响。启动期 stdout 一条 `can't open file for write !` 为 s18.5 起登记的既有良性警告（台账 L1602/L36），非本批回归。
+- **未做**：P0 会话生命周期与主循环组需真实凭据发请求，本轮未跑（改动面是版本标识，已由 3991 条零夹具+夹具覆盖判据与上一批改名端到端 UIA 覆盖）；发布包在**新解压目录**的首启冒烟未跑（需 GUI 目测），按清单篇 P1 抽查口径留待下轮。
+- **发布动作**：`chore(release)` 提交 → push main → 等 main CI 绿 → 附注 tag `s18.7.7`（`--cleanup=verbatim`，正文即 Release 简介单源）→ push tag。
