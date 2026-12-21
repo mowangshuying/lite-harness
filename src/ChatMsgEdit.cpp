@@ -51,11 +51,16 @@ struct ModelOption
 // **不去重**的 ref 摊平，同名模型在两家下各占一条；否则旧 modelOptions 裸名）。显示名按 ref
 // 的 providerId 反查服务商拼「providerName / 裸名」，legacy 裸名原样。显隐过滤按**裸名**
 // （modelPrefs 仍按裸名键，B 方案：同名模型跨服务商共享一份偏好）。最后按显示名排序。
-static QList<ModelOption> modelCandidates()
+// providersOut 把本次解析出的 provider 表带出去（reloadModelOptions 定位兜底项要用）：
+// 下拉清单与兜底定位必须看**同一张表**，否则「按表序首个命中」在下拉里对不上路由侧。
+// 带出而非让调用方再 parseProviders 一次，沿用本文件「清单取一次复用」的既有口径。
+static QList<ModelOption> modelCandidates(QList<ProviderSpec::Provider> *providersOut = nullptr)
 {
     const QStringList refs = AgentConst::modelRefs();
     const QList<ProviderSpec::Provider> providers =
         ProviderSpec::parseProviders(AppSettings::value(ProviderSpec::kProvidersKey));
+    if (providersOut)
+        *providersOut = providers;
     const QHash<QString, ModelPrefs::Prefs> prefs = ModelPrefs::allPrefs();
 
     QList<ModelOption> options;
@@ -89,10 +94,16 @@ static int modelComboWidth(const QStringList &options)
     return UiScale::scaled(qMin(340, qMax(130, 24 + longest * 8)));
 }
 
-// 在 refs 里定位 model 对应的下拉项下标（B 方案）：先精确匹配 ref，再按裸名匹配——
-// 存量会话/旧配置盘上是裸名，而下拉项是 ref，靠裸名兜底命中（同名模型跨服务商时命中
-// 首条，与 routeRef 的首个命中口径一致）。查无 -1。
-static int findOptionIndex(const QStringList &refs, const QString &model)
+// 在 refs 里定位 model 对应的下拉项下标：先精确匹配 ref，再按裸名兜底——存量会话/旧配置
+// 盘上是裸名，而下拉项是 ref。
+// 【兜底必须与路由同口径】裸名兜底**不能**取「排序后首条」：候选末尾按 display 排过序
+// （ChatMsgEdit.cpp modelCandidates），而 routeRef 查无 providerId 时回落的是 route() 按
+// **providers 表序**首个命中。两个「首条」不同源——同名模型挂两家时，下拉会显示选中甲家、
+// 请求实际打到乙家（用乙的 key/端点）。故兜底先问 routeRef「这一发究竟落哪家」，再按那家的
+// id 反推出应当选中的 ref；该条不在清单里（被显隐过滤等）才退回裸名首条。
+static int findOptionIndex(const QStringList &refs,
+                           const QList<ProviderSpec::Provider> &providers,
+                           const QString &model)
 {
     if (model.isEmpty())
         return -1;
@@ -102,13 +113,25 @@ static int findOptionIndex(const QStringList &refs, const QString &model)
             return i;
     }
     const QString bare = ProviderSpec::bareNameOfRef(model);
-    if (!bare.isEmpty())
+    if (bare.isEmpty())
+        return -1;
+    const int at = ProviderSpec::routeRef(providers, bare);
+    if (at >= 0 && at < providers.size())
     {
+        // 非规范 id 那侧 allModelRefs 给的是裸名（形态闸门），这里同口径反推
+        const QString want = ProviderSpec::isProviderIdConforming(providers.at(at).id)
+            ? ProviderSpec::makeModelRef(providers.at(at).id, bare)
+            : bare;
         for (int i = 0; i < refs.size(); ++i)
         {
-            if (ProviderSpec::bareNameOfRef(refs.at(i)) == bare)
+            if (refs.at(i) == want)
                 return i;
         }
+    }
+    for (int i = 0; i < refs.size(); ++i)
+    {
+        if (ProviderSpec::bareNameOfRef(refs.at(i)) == bare)
+            return i;
     }
     return -1;
 }
@@ -235,6 +258,7 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
         m_modelRefs.append(opt.ref);
     }
     m_modelComboBox->addItems(modelDisplays);
+    m_modelDisplays = modelDisplays; // 早退判据的基线（见 reloadModelOptions）
     m_modelComboBox->setFixedWidth(modelComboWidth(modelDisplays)); // 占位宽随清单最长显示名自适应，理由见 modelComboWidth
     // B 方案：每项挂全文 tooltip——宽度上限截断长名时，悬停仍能看到完整「providerName / 裸名」
     for (int i = 0; i < modelDisplays.size(); ++i)
@@ -289,10 +313,13 @@ void ChatMsgEdit::setCurrentModel(const QString &model)
     // 不在清单内回落默认项（AgentConst::defaultModel()：config.json 的 defaultModel 键，
     // 未配置即生效清单首项）；blockSignals 抑制 currentIndexChanged，
     // 程序化设置不对外回环 emit modelChanged。
-    // B 方案：model 是 ref（或 legacy 裸名），findOptionIndex 先精确匹配 ref、再按裸名兜底。
-    int index = findOptionIndex(m_modelRefs, model);
+    // model 是 ref（或 legacy 裸名）：findOptionIndex 先精确匹配 ref、再按裸名兜底，兜底走
+    // routeRef 取表序首条（与发请求时同一张表，否则下拉显示选中甲家而实际打到乙家）。
+    const QList<ProviderSpec::Provider> providers =
+        ProviderSpec::parseProviders(AppSettings::value(ProviderSpec::kProvidersKey));
+    int index = findOptionIndex(m_modelRefs, providers, model);
     if (index < 0)
-        index = findOptionIndex(m_modelRefs, AgentConst::defaultModel());
+        index = findOptionIndex(m_modelRefs, providers, AgentConst::defaultModel());
     if (index < 0)
         index = 0; // 默认项也不在清单内（配置写坏的极端情形）：取首项保底
     m_modelComboBox->blockSignals(true);
@@ -316,31 +343,36 @@ QString ChatMsgEdit::currentModel() const
 // B 方案：比对与保持选中都按 **ref**（选择身份），不是显示文本。
 void ChatMsgEdit::reloadModelOptions()
 {
-    const QList<ModelOption> options = modelCandidates();
+    QList<ProviderSpec::Provider> providers;
+    const QList<ModelOption> options = modelCandidates(&providers);
     QStringList newRefs;
+    QStringList newDisplays;
     newRefs.reserve(options.size());
+    newDisplays.reserve(options.size());
     for (const ModelOption &opt : options)
+    {
         newRefs.append(opt.ref);
-    if (newRefs == m_modelRefs)
-        return; // 清单未变（按 ref 判）：整体早退
+        newDisplays.append(opt.display);
+    }
+    // 早退判据同时比 ref 与 display：只比 ref 时，改服务商显示名（id 不变→ref 逐字不变）
+    // 会整段早退，下拉文本/tooltip/占位宽全不刷新，而侧栏现读已换新名——两处显示口径分叉。
+    if (newRefs == m_modelRefs && newDisplays == m_modelDisplays)
+        return; // 清单未变：整体早退
 
     // 清单变了才重算占位宽：配置里新写长的模型名不再被固定宽截断
-    QStringList displays;
-    displays.reserve(options.size());
-    for (const ModelOption &opt : options)
-        displays.append(opt.display);
-    m_modelComboBox->setFixedWidth(modelComboWidth(displays));
+    m_modelComboBox->setFixedWidth(modelComboWidth(newDisplays));
 
     const QString keep = currentModel(); // 当前选中项的 ref（重建后保持选中）
     m_modelComboBox->blockSignals(true);
     m_modelComboBox->clear();
-    m_modelComboBox->addItems(displays);
-    for (int i = 0; i < displays.size(); ++i)
-        m_modelComboBox->setItemToolTip(i, displays.at(i));
+    m_modelComboBox->addItems(newDisplays);
+    for (int i = 0; i < newDisplays.size(); ++i)
+        m_modelComboBox->setItemToolTip(i, newDisplays.at(i));
     m_modelRefs = newRefs;
-    int index = findOptionIndex(m_modelRefs, keep);
+    m_modelDisplays = newDisplays;
+    int index = findOptionIndex(m_modelRefs, providers, keep);
     if (index < 0)
-        index = findOptionIndex(m_modelRefs, AgentConst::defaultModel());
+        index = findOptionIndex(m_modelRefs, providers, AgentConst::defaultModel());
     m_modelComboBox->setCurrentIndex(index < 0 ? 0 : index);
     m_modelComboBox->blockSignals(false);
     if (currentModel() != keep)

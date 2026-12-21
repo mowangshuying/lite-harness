@@ -73,7 +73,7 @@
 <context>
     <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="+118"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="+195"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</source>
         <translation>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</translation>
     </message>
@@ -108,7 +108,7 @@
         <translation>全选</translation>
     </message>
     <message>
-        <location line="+191"/>
+        <location line="+227"/>
         <source>图片超过 %1 MB，已拒收</source>
         <translation>图片超过 %1 MB，已拒收</translation>
     </message>
@@ -321,7 +321,7 @@
 <context>
     <name>ContextLimitSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="+350"/>
+        <location filename="../src/SettingsPage.cpp" line="+348"/>
         <location line="+17"/>
         <source>修改</source>
         <translation>修改</translation>
@@ -801,7 +801,7 @@
         <translation>输入新的 Key 并保存；留空表示不修改。</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+115"/>
         <source>暂无自定义模型，可添加或从服务端拉取。</source>
         <translation>暂无自定义模型，可添加或从服务端拉取。</translation>
     </message>
@@ -816,19 +816,18 @@
         <translation>输入模型 ID（大小写敏感，须与服务端一致），如 qwen3.8-flash。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+7"/>
         <source>无需添加</source>
         <translation>无需添加</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+12"/>
+        <location line="+11"/>
         <source>无法添加</source>
         <translation>无法添加</translation>
     </message>
     <message>
-        <location line="-196"/>
-        <location line="+205"/>
+        <location line="-182"/>
+        <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
         <location line="+21"/>
@@ -837,8 +836,8 @@
         <translation>保存失败</translation>
     </message>
     <message>
-        <location line="-314"/>
-        <location line="+205"/>
+        <location line="-300"/>
+        <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
         <location line="+21"/>
@@ -846,14 +845,9 @@
         <translation>config.json 写入失败，模型来源记录未保存。</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-111"/>
         <source>该模型已在本服务商清单中。</source>
         <translation>该模型已在本服务商清单中。</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>模型名跨服务商必须唯一：「%1」已属于服务商「%2」。</source>
-        <translation>模型名跨服务商必须唯一：「%1」已属于服务商「%2」。</translation>
     </message>
     <message>
         <location line="+28"/>
@@ -894,7 +888,7 @@
 <context>
     <name>ModelServiceTarget</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-511"/>
+        <location filename="../src/SettingsPage.cpp" line="-509"/>
         <source>保存失败</source>
         <translation>保存失败</translation>
     </message>
@@ -1041,11 +1035,6 @@
         <translation>服务地址须以 http:// 或 https:// 开头。</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>以下模型名已被其它服务商占用：%1</source>
-        <translation>以下模型名已被其它服务商占用：%1</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <source>服务商数量已达上限。</source>
         <translation>服务商数量已达上限。</translation>
@@ -1099,7 +1088,7 @@
 <context>
     <name>QOpenAi::AsyncRequest</name>
     <message>
-        <location filename="../src/QOpenAi.cpp" line="+730"/>
+        <location filename="../src/QOpenAi.cpp" line="+737"/>
         <source>请求超时（%1 ms）。</source>
         <translation>请求超时（%1 ms）。</translation>
     </message>
@@ -1107,12 +1096,12 @@
 <context>
     <name>QOpenAi::ChatStream</name>
     <message>
-        <location line="-490"/>
+        <location line="-494"/>
         <source>未配置模型服务地址或 API Key，请在设置页的「模型服务」中填写。</source>
         <translation>未配置模型服务地址或 API Key，请在设置页的「模型服务」中填写。</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+117"/>
         <source>SSE 帧 JSON 解析失败: %1</source>
         <translation>SSE 帧 JSON 解析失败: %1</translation>
     </message>
@@ -1162,7 +1151,7 @@
 <context>
     <name>SessionSidebar</name>
     <message>
-        <location filename="../src/SessionSidebar.cpp" line="+365"/>
+        <location filename="../src/SessionSidebar.cpp" line="+366"/>
         <source>会话面板</source>
         <translation>会话面板</translation>
     </message>

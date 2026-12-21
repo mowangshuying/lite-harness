@@ -815,6 +815,45 @@ int tst_providerspec()
                                   QStringLiteral("p-22222222/m-dup")}),
               "allModelRefs: one ref per provider, cross-provider duplicate kept (B)");
 
+        // 非规范 providerId：旧三键合成的行 id 是字面量 "legacy"，用户手改 config.json
+        // 也能写进任意串。这类 id 一旦拼进 ref，parseModelRef 判它是 legacy 裸名、整串
+        // 原样还原，于是 `legacy/` 前缀会漏进请求体的 model 字段（服务端必报 model not
+        // found），且偏好键查不到。allModelRefs 必须退化成裸名 = 改造前行为。
+        {
+            check(ProviderSpec::isProviderIdConforming(QStringLiteral("p-1234abcd")),
+                  "isProviderIdConforming: p- plus 8 lowercase hex is conforming");
+            check(!ProviderSpec::isProviderIdConforming(QStringLiteral("legacy")),
+                  "isProviderIdConforming: the synthesized legacy row id is NOT conforming");
+            check(!ProviderSpec::isProviderIdConforming(QStringLiteral("p-1234ABCD")),
+                  "isProviderIdConforming: uppercase hex is not conforming");
+            check(!ProviderSpec::isProviderIdConforming(QStringLiteral("p-1234abc")),
+                  "isProviderIdConforming: short id is not conforming");
+
+            QList<ProviderSpec::Provider> ragged;
+            ragged.append(makeProvider(QStringLiteral("legacy"), QStringLiteral("默认"),
+                                       {QStringLiteral("m-legacy")}));
+            ragged.append(makeProvider(QStringLiteral("custom-id-12345"), QStringLiteral("手改"),
+                                       {QStringLiteral("m-hand")}));
+            ragged.append(makeProvider(QStringLiteral("p-44444444"), QStringLiteral("规范"),
+                                       {QStringLiteral("m-ok")}));
+            const QStringList refs = ProviderSpec::allModelRefs(ragged);
+            check(refs == QStringList({QStringLiteral("m-legacy"),
+                                       QStringLiteral("m-hand"),
+                                       QStringLiteral("p-44444444/m-ok")}),
+                  "allModelRefs: non-conforming ids emit bare names, conforming ids emit refs");
+            // 关键往返：拼出来的每一项还原后都必须等于裸模型名——前缀绝不漏到 wire
+            check(ProviderSpec::bareNameOfRef(refs.at(0)) == QStringLiteral("m-legacy")
+                      && ProviderSpec::bareNameOfRef(refs.at(1)) == QStringLiteral("m-hand")
+                      && ProviderSpec::bareNameOfRef(refs.at(2)) == QStringLiteral("m-ok"),
+                  "allModelRefs round-trip: every emitted entry reduces to the bare model name");
+            // 没有这道闸门会是什么样（钉住成因，防止有人把闸门改回无条件拼前缀）
+            check(ProviderSpec::bareNameOfRef(QStringLiteral("legacy/m-legacy"))
+                      == QStringLiteral("legacy/m-legacy"),
+                  "bareNameOfRef: an ungated legacy-id ref would leak the prefix verbatim");
+            check(ProviderSpec::routeRef(ragged, refs.at(0)) == 0,
+                  "routeRef: a bare-name entry from a non-conforming id still routes by name");
+        }
+
         // dropdownLabelForRef：显示口径单源（下拉与侧栏共用），「providerName / 裸名」
         check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("p-11111111/m-dup"))
                   == QStringLiteral("甲 / m-dup"),

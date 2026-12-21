@@ -73,7 +73,7 @@
 <context>
     <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="+118"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="+195"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</source>
         <translation>Type a message. Enter sends, Shift+Enter adds a newline. You can paste or drop images.</translation>
     </message>
@@ -108,7 +108,7 @@
         <translation>Select All</translation>
     </message>
     <message>
-        <location line="+191"/>
+        <location line="+227"/>
         <source>图片超过 %1 MB，已拒收</source>
         <translation>Image exceeds %1 MB; rejected</translation>
     </message>
@@ -321,7 +321,7 @@ After a restart the turn count is seeded from the number of user messages in his
 <context>
     <name>ContextLimitSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="+350"/>
+        <location filename="../src/SettingsPage.cpp" line="+348"/>
         <location line="+17"/>
         <source>修改</source>
         <translation>Change</translation>
@@ -801,7 +801,7 @@ No consumption recorded</translation>
         <translation>Enter a new key and save; leave blank to keep the current key.</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+115"/>
         <source>暂无自定义模型，可添加或从服务端拉取。</source>
         <translation>No custom models yet. Add one or fetch models from the server.</translation>
     </message>
@@ -816,19 +816,18 @@ No consumption recorded</translation>
         <translation>Enter the model ID (case-sensitive, must match the server), e.g. qwen3.8-flash.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+7"/>
         <source>无需添加</source>
         <translation>Nothing to Add</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+12"/>
+        <location line="+11"/>
         <source>无法添加</source>
         <translation>Cannot Add</translation>
     </message>
     <message>
-        <location line="-196"/>
-        <location line="+205"/>
+        <location line="-182"/>
+        <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
         <location line="+21"/>
@@ -837,8 +836,8 @@ No consumption recorded</translation>
         <translation>Save Failed</translation>
     </message>
     <message>
-        <location line="-314"/>
-        <location line="+205"/>
+        <location line="-300"/>
+        <location line="+191"/>
         <location line="+48"/>
         <location line="+22"/>
         <location line="+21"/>
@@ -846,14 +845,9 @@ No consumption recorded</translation>
         <translation>Failed to write config.json; the model origin record was not saved.</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-111"/>
         <source>该模型已在本服务商清单中。</source>
         <translation>This model is already in this provider&apos;s list</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>模型名跨服务商必须唯一：「%1」已属于服务商「%2」。</source>
-        <translation>Model names must be unique across providers: &quot;%1&quot; already belongs to provider &quot;%2&quot;.</translation>
     </message>
     <message>
         <location line="+28"/>
@@ -894,7 +888,7 @@ No consumption recorded</translation>
 <context>
     <name>ModelServiceTarget</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-511"/>
+        <location filename="../src/SettingsPage.cpp" line="-509"/>
         <source>保存失败</source>
         <translation>Save Failed</translation>
     </message>
@@ -1041,11 +1035,6 @@ No consumption recorded</translation>
         <translation>The service URL must start with http:// or https://.</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>以下模型名已被其它服务商占用：%1</source>
-        <translation>These model names are already used by another provider: %1</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <source>服务商数量已达上限。</source>
         <translation>The provider count has reached its limit.</translation>
@@ -1099,7 +1088,7 @@ No consumption recorded</translation>
 <context>
     <name>QOpenAi::AsyncRequest</name>
     <message>
-        <location filename="../src/QOpenAi.cpp" line="+730"/>
+        <location filename="../src/QOpenAi.cpp" line="+737"/>
         <source>请求超时（%1 ms）。</source>
         <translation>Request timed out (%1 ms).</translation>
     </message>
@@ -1107,12 +1096,12 @@ No consumption recorded</translation>
 <context>
     <name>QOpenAi::ChatStream</name>
     <message>
-        <location line="-490"/>
+        <location line="-494"/>
         <source>未配置模型服务地址或 API Key，请在设置页的「模型服务」中填写。</source>
         <translation>No model service base URL or API key configured. Fill them in under Model Service on the Settings page.</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+117"/>
         <source>SSE 帧 JSON 解析失败: %1</source>
         <translation>Failed to parse SSE frame JSON: %1</translation>
     </message>
@@ -1162,7 +1151,7 @@ No consumption recorded</translation>
 <context>
     <name>SessionSidebar</name>
     <message>
-        <location filename="../src/SessionSidebar.cpp" line="+365"/>
+        <location filename="../src/SessionSidebar.cpp" line="+366"/>
         <source>会话面板</source>
         <translation>Session Panel</translation>
     </message>

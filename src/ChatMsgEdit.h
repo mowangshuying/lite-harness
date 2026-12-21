@@ -85,6 +85,11 @@ private:
     // 靠 currentIndex() 对齐。currentModel() 返回 m_modelRefs[currentIndex()]；modelChanged
     // 广播的也是 ref（不是显示文本），下游 setModel/会话索引/history 存的都是 ref。
     QStringList m_modelRefs;
+    // 与 m_modelRefs 等长同序的显示串快照（「providerName / 裸名」）。reloadModelOptions 的
+    // 早退判据必须**同时比 ref 与 display**：upsertProvider 更新沿用原 id，改服务商显示名时
+    // ref 序列逐字不变，只比 ref 会整段早退，下拉文本/tooltip/占位宽全不刷新——而侧栏每次
+    // 现读 modelDisplayFor 已显示新名，两处「逐字一致」的口径就分叉了。
+    QStringList m_modelDisplays;
     // 待发图片条：输入框上方一行缩略图钮（点一个即移除该张）+ 末尾一张「清除全部」。
     // 空清单时整行隐藏——没有图就不该在输入区占一行高度
     QWidget *m_attachRow = nullptr;

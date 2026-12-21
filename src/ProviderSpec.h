@@ -18,9 +18,11 @@
 // 乙的端点——静默 401，界面上复现不出来。
 // 而每条请求的 body 里本来就带着 model（AgentLoopRequest.cpp / SubAgent.cpp），
 // 所以凭据可以**由模型名反查得到**：route() 给出归属，调用方取那一份 url/token。
-// 如此六条链一行不改，history.json 与会话索引里的 model 仍是纯模型名（盘上格式
-// 完全向后兼容），代价是模型名必须跨 provider 全局唯一——由 duplicateModels()
-// 在配置期拦下，绝不静默让第一个命中者胜出。
+// 如此六条链一行不改，history.json 与会话索引里的 model 仍是模型标识。
+// 【标识形态已从「裸名唯一」改为 provider 限定 ref】裸名时代的前提是模型名必须跨 provider
+// 全局唯一，靠 duplicateModels() 在配置期拦下来兜底。引入 ref（providerId/裸名）作**选择身份**
+// 后路由不再依赖裸名唯一，该拦截已移除、跨家同名合法（详见 upsertProvider 处注释与台账）。
+// 盘上仍是「一个 model 字段」，旧裸名按 legacy 兼容读、不迁移。
 //
 // 【为什么纯函数一律收数据、不收配置】
 // 判据与 IO 分开才能进 ctest：tests 目标只链 Qt6::Core，且 tst_agentconst 明确
@@ -162,6 +164,22 @@ inline bool isLowerHexDigit(QChar c)
         || (c >= QLatin1Char('a') && c <= QLatin1Char('f'));
 }
 
+// providerId 形态判据**单源**：`p-` + 8 位小写 hex，定长 10。parseModelRef 与 allModelRefs
+// 必须共用它——两处判据一旦不一致，就会出现「拼得出、解不回」的 ref，而解不回即整串当
+// 裸名发到 wire。makeProviderId 恒产该形态，但盘上 id 不保证：旧三键合成的行 id 是字面量
+// "legacy"（见 legacyProvider），用户手改 config.json 也能写进任意串。
+inline bool isProviderIdConforming(const QString &id)
+{
+    if (id.size() != kProviderIdPrefixLen || !id.startsWith(QLatin1String("p-")))
+        return false;
+    for (int i = 2; i < kProviderIdPrefixLen; ++i)
+    {
+        if (!isLowerHexDigit(id.at(i)))
+            return false;
+    }
+    return true;
+}
+
 inline QString makeModelRef(const QString &providerId, const QString &bareName)
 {
     return providerId + kModelRefSeparator + bareName;
@@ -171,20 +189,10 @@ inline ModelRef parseModelRef(const QString &ref)
 {
     const QString trimmed = ref.trimmed();
     if (trimmed.size() > kProviderIdPrefixLen + 1
-        && trimmed.startsWith(QLatin1String("p-"))
-        && trimmed.at(kProviderIdPrefixLen) == kModelRefSeparator)
+        && trimmed.at(kProviderIdPrefixLen) == kModelRefSeparator
+        && isProviderIdConforming(trimmed.left(kProviderIdPrefixLen)))
     {
-        bool hexOk = true;
-        for (int i = 2; i < kProviderIdPrefixLen; ++i)
-        {
-            if (!isLowerHexDigit(trimmed.at(i)))
-            {
-                hexOk = false;
-                break;
-            }
-        }
-        if (hexOk)
-            return { trimmed.left(kProviderIdPrefixLen), trimmed.mid(kProviderIdPrefixLen + 1) };
+        return { trimmed.left(kProviderIdPrefixLen), trimmed.mid(kProviderIdPrefixLen + 1) };
     }
     return { QString(), trimmed };
 }
@@ -354,8 +362,9 @@ inline QList<Provider> effectiveProviders(const QList<Provider> &parsed,
 
 // ---- 摊平与路由 ----
 
-// 跨 provider 摊平成一份下拉清单：保序去重（同名模型只留第一次出现的条目，
-// 但重名本身由 duplicateModels() 在写入期拦下，这里只是读取期的兜底防御）。
+// 跨 provider 摊平成一份下拉清单：保序去重（同名模型只留第一次出现的条目）。
+// 去重是**裸名视图**的语义——按 ref 摊平的清单见 allModelRefs，它不去重、同名跨家各占一条。
+// 注：跨家同名自 ref 方案起合法，不再有写入期拦截。
 inline QStringList allModels(const QList<Provider> &providers)
 {
     QStringList result;
@@ -383,9 +392,15 @@ inline QStringList allModelRefs(const QList<Provider> &providers)
     QStringList result;
     for (const Provider &p : providers)
     {
+        // 形态不合规的 id（合成的 "legacy"、手改的任意串）**不拼前缀**：拼出来的
+        // `legacy/模型名` 过不了 parseModelRef 的形态判据，读侧会把它整串当裸名还原，
+        // 于是 `legacy/` 前缀原样漏进请求体的 model 字段（服务端必报 model not found），
+        // 且 routeRef 精确命中失效、偏好键也查不到——三重静默退化。退化成裸名即改造前
+        // 行为：route() 按表序首个命中，凭据与偏好都照旧。
+        const bool qualified = isProviderIdConforming(p.id);
         for (const QString &m : p.models)
         {
-            result.append(makeModelRef(p.id, m));
+            result.append(qualified ? makeModelRef(p.id, m) : m);
             if (result.size() >= kModelsTotalMax)
                 return result;
         }
@@ -529,7 +544,9 @@ inline QString ownerIdOfModel(const QList<Provider> &providers, const QString &m
     return QString();
 }
 
-// 跨 provider 重名的模型名集合（写入期校验用）。只报重名项，不报第一次出现。
+// 跨 provider 重名的模型名集合。只报重名项，不报第一次出现。
+// 【现状：无生产调用点】ref 方案放开了跨家同名，本函数不再参与写入期校验，仅留作只读报告
+// 口（消费方是 tst_providerspec）。要真拿来提示用户得先接上调用点，别照字面以为它在拦。
 inline QStringList duplicateModels(const QList<Provider> &providers)
 {
     QStringList seen;
@@ -665,8 +682,8 @@ inline QList<Provider> upsertProvider(const QList<Provider> &current,
     // 改造前这里有一段撞名拦截：incoming.models 与**别的** provider 重名即拒绝写入
     // （error="duplicate-model:…"），因为 route() 靠模型名唯一才成立。B 方案引入 ref
     // （providerId/裸名）作选择身份后，路由不再依赖裸名唯一——同名模型在两家下各占
-    // 一条 ref、各走各家凭据，故**移除该拦截**。duplicateModels() 仍保留（只读报告，
-    // 设置页可据此提示用户「有同名模型」），但不再阻断写入。
+    // 一条 ref、各走各家凭据，故**移除该拦截**。duplicateModels() 随之无生产调用点
+    // （只留定义与测试，不再有任何消费方，详见该函数处注释）。
     // 自己改自己（同 id）本就不算撞，这条语义随拦截一并消失。
 
     QList<Provider> next = current;

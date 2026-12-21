@@ -1815,3 +1815,64 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   （跨家放行、同家仍拦）+ §8 `ownerIdOfModel` 参考。`ModelManageDialog::rebuildRows` 过时注释就地修正。
   **台账内 660/1108 两处旧「跨家撞名拦截」是 AGENTS.md 的逐字搬出快照，按 append-only 纪律不改**。
 - **发布**：本批未 bump、未 tag、未提交（口径「本批未发布」）。
+
+### 复核修正：AGENTS.md 回窗 + 非规范 providerId 闸门 + 下拉兜底口径（2026-12-21）
+
+- **触发**：上一批（模型标识 ref）提交后复核，发现该批登记的验证结论与 HEAD 实际状态不符。
+- **勘误（append-only，不改上文原文）**：上文「验证」条记 `pass=3965 fail=0 skip=1 / exit 0`，
+  而该批 HEAD 实跑为 `pass=3964 fail=1 skip=1`、`ctest` 退出码 **8**。根因是时序：测试二进制
+  构建于 8:12:58，`AGENTS.md` 最后改动 9:17:37——文档同步批在跑完测试之后又把正文从 27834
+  涨到 29438 码元，顶破 `tst_agentsize` 棘轮 28000（超 1438），且未重跑。`tst_agentsize` 读的是
+  **磁盘上的 AGENTS.md**、棘轮常量编译进 exe，故旧 exe 跑新正文同样红，与 exe 新旧无关——
+  「改后重跑」这条纪律漏一次就登记一个假数。
+- **本批修的五条**：
+  1. **AGENTS.md 回窗**：29438 → **27668** 码元（棘轮 28000，余量 332）。按文件头纪律「只留
+     规则与判据」压缩，**不删判据**：批次标签「B 方案」清零（7 处）；逐批数字（220→340、
+     实测 38 字符、pass 数）与「改造前/旧设计/两个已证伪方案」取证叙述收回台账；与 doc.md
+     事实源表双写的 config 键逐键回退值、与 `.qss` 双写的 RGB（`196,43,44`/`255,117,117`/
+     `147,157,167` 等，实测各在 3~9 个 qss 文件里确有真值）压成指针。**动刀前逐条 grep 过
+     落点**，确认 doc.md 或台账已含才删，避免把「搬运」做成「删除」。
+  2. **架构模块截断解除**：架构节 16494 → **15625** 码元，回到 `kAgentsModuleCharBudget=16000`
+     内。此前生成的 `agents-architecture.md` 尾部带 `module truncated: first 16000 of 16492`，
+     而本批新写的 `modelComboWidth` 判据正落在截断段——即「同步了但没投递」，模型一条看不到。
+  3. **非规范 providerId 闸门**（真缺陷，常规 UI 可达）：`legacyProvider` 的 id 是字面量
+     `legacy`，不满足 `parseModelRef` 的 `p-`+8 hex 形态；`ModelServiceTarget::providers()` 取
+     `loadProviders()`（含该合成行），`commit()` → `saveProviders` 原样落盘。于是**只配旧三键的
+     用户，在设置页改一次地址/Key、或在模型弹窗加/拉一个模型**，`app/providers` 就带上
+     `"id":"legacy"`；此后 `allModelRefs` 产出 `legacy/模型名`，`parseModelRef` 判它 legacy 裸名、
+     `bareNameOfRef` 原样返回整串 → **`legacy/` 前缀漏进请求体 model 字段**（服务端 model not
+     found），同时 routeRef 精确命中失效、modelPrefs 键查不到、下拉与侧栏显示 `legacy/xxx`。
+     修法：抽 `isProviderIdConforming()` 作形态判据**单源**（`parseModelRef` 与 `allModelRefs`
+     共用，杜绝两处判据漂移），`allModelRefs` 对非规范 id **退化成裸名** = 改造前行为。刻意
+     **不改** `legacyProvider` 的固定 id——那是刻意的可预测性（旧配置升上来时 id 不能漂），
+     且读侧兜底比写侧改形更能覆盖用户手改进 config 的任意 id。
+  4. **下拉裸名兜底与路由同口径**：`findOptionIndex` 原先在**按 display 排过序**的候选里取裸名
+     首条，而 `routeRef` 查无 providerId 时回落 `route()` 取 **providers 表序**首条——两个「首条」
+     不同源。同名模型挂两家 + 入参是裸名（存量会话盘上值、`defaultModel()`、`MODEL_ID`）时，
+     下拉显示选中甲家、请求实际打到乙家并用乙的 key/端点。修法：兜底先问 `routeRef`「这一发
+     究竟落哪家」，再按那家 id 反推应选中的 ref（非规范 id 那侧同口径退化成裸名），该条不在
+     清单才退回裸名首条。`modelCandidates()` 加 `providersOut` 出参带出**同一张表**，沿用本文件
+     「清单取一次复用」口径，不让调用方二次 parseProviders。AGENTS.md 原写「与 routeRef 首个
+     命中口径一致」是**假断言**（排序发生在兜底查找之前），已就地改写。
+  5. **早退判据带上 display**：`reloadModelOptions` 原只比 `newRefs == m_modelRefs`，而
+     `upsertProvider` 更新沿用原 id → 改服务商**显示名**时 ref 逐字不变 → 整段早退，下拉文本/
+     tooltip/占位宽全不刷新；侧栏 `modelDisplayFor` 每次现读却立刻显示新名，两处「逐字一致」
+     分叉。修法：新增成员 `m_modelDisplays`，早退判据改为 ref 与 display **同时**相等才退。
+- **附带收口**：i18n 跑 `scripts/update-i18n.ps1`，上一批删掉的两条 tr 串（「模型名跨服务商必须
+  唯一：「%1」已属于服务商「%2」。」与「以下模型名已被其它服务商占用：%1」）在两个 .ts 里的
+  孤儿条目清除，条目 435 → **433**（两文件各 `Removed 2 obsolete entries`、`0 new`）；剩余
+  21 条空译文 / 25 条 unfinished 是原批欠账，未代填。`ProviderSpec.h` 四处仍在宣称旧「跨服务商
+  唯一由 `duplicateModels()` 在配置期/写入期拦下」的注释改写为现状，并如实登记 `duplicateModels()`
+  与 `ownerIdOfModel` **同样无生产调用点**（上一批只登记了后者，前者被注释谎称「设置页可据此提示」）。
+- **测试**：`tst_providerspec` 132 → **140**（+8：`isProviderIdConforming` 四形态、非规范 id 的
+  清单形态、**拼出来的每一项还原后必等裸名的往返断言**、无闸门时 `legacy/m-legacy` 会整串漏出
+  的成因钉、routeRef 对裸名项仍按名命中）。原 ref 用例全用规范 id，非规范 id 往返是盲区。
+- **验证**：全目标重建 **NO ERRORS**（123 条既有 /W4 警告，项目无 /WX）；带夹具
+  `LITE_TEST_TMPROOT=build/tmp-test` 实跑 **`pass=3973 fail=0 skip=1`**，`SUITE agentsize
+  pass=15 fail=0`、`SUITE providerspec pass=140 fail=0`、`SUITE modelprefs pass=73 fail=0`，
+  套件 60，exe `EXIT=0`；`ctest` `1/1 Test #1: lite-harness-tests ... Passed`，`CTEST_EXIT=0`。
+- **未做（留待裁决）**：① CI `LITE_TEST_MIN_PASS` 仍 3347，低于 3973 的 90%（≈3576），属既有
+  欠账，本批未擅自同步；② `ModelManageDialog::removeCustom` 按裸名剪 `customModelNames`/
+  `modelPrefs`，在跨家同名场景可能连带抹掉别家同名模型的窗口/思考偏好——复核报出，我未实测
+  净效果，需单独一轮取证再定修法，不在本批顺手改。
+- **发布**：本批未 bump、未 tag、未推送（口径「本批未发布」）。
