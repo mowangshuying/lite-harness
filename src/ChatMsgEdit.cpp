@@ -39,7 +39,7 @@
 // 24 给下拉箭头与内边距。定义成文件内静态函数：清单在运行期可被 reloadModelOptions 换掉，
 // 宽度必须跟着重算，不能只算一次。
 // 下拉候选项（B 方案）：ref = 选择身份（providerId/裸名，或 legacy 裸名），display = 显示文本
-// （「providerName / 裸名」，legacy 裸名原样）。两者分离因为 FluComboBox 无 itemData——显示
+// （「providerName/裸名」，无空格；legacy 裸名原样）。两者分离因为 FluComboBox 无 itemData——显示
 // 文本给人看、ref 给路由/存储用，靠 ChatMsgEdit 里的平行数组 m_modelRefs 按 index 对齐。
 struct ModelOption
 {
@@ -49,7 +49,7 @@ struct ModelOption
 
 // 构建下拉候选清单。基址清单取 AgentConst::modelRefs()（单源：providers 非空表 → 跨家
 // **不去重**的 ref 摊平，同名模型在两家下各占一条；否则旧 modelOptions 裸名）。显示名按 ref
-// 的 providerId 反查服务商拼「providerName / 裸名」，legacy 裸名原样。显隐过滤按**裸名**
+// 的 providerId 反查服务商拼「providerName/裸名」（无空格），legacy 裸名原样。显隐过滤按**裸名**
 // （modelPrefs 仍按裸名键，B 方案：同名模型跨服务商共享一份偏好）。最后按显示名排序。
 // providersOut 把本次解析出的 provider 表带出去（reloadModelOptions 定位兜底项要用）：
 // 下拉清单与兜底定位必须看**同一张表**，否则「按表序首个命中」在下拉里对不上路由侧。
@@ -87,8 +87,8 @@ static int modelComboWidth(const QStringList &options)
     // P0 字号缩放：系数 8 是按默认 14px 字体估的每字符宽，上下限 130/340 是同一口径——
     // 三者必须一起乘倍率，否则 200% 时模型名被截成看不懂的片段（上限尤其明显）。
     // 宽度是「承载字号的固定像素」，与行高/字形位同一类，故同样走 UiScale。
-    // 【B 方案】上限 220→340：显示名加了「providerName / 」前缀后显著变长（实测最长
-    // 「xiaomi-mimo / mimo-v2.6-pro-ultraspeed」约 38 字符 → 38*8+24≈328），原 220 会把
+    // 【B 方案】上限 220→340：显示名加了「providerName/」前缀后显著变长（当时带空格口径下
+    // 实测最长「xiaomi-mimo / mimo-v2.6-pro-ultraspeed」约 38 字符 → 38*8+24≈328），原 220 会把
     // 服务商名截掉、恰好丢掉要区分的那一段。仍设上限防极端长名挤爆右对齐工具行；超出
     // 部分由下拉项 tooltip 兜底显示全文（见构造函数 setItemToolTip）。
     return UiScale::scaled(qMin(340, qMax(130, 24 + longest * 8)));
@@ -260,7 +260,7 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
     m_modelComboBox->addItems(modelDisplays);
     m_modelDisplays = modelDisplays; // 早退判据的基线（见 reloadModelOptions）
     m_modelComboBox->setFixedWidth(modelComboWidth(modelDisplays)); // 占位宽随清单最长显示名自适应，理由见 modelComboWidth
-    // B 方案：每项挂全文 tooltip——宽度上限截断长名时，悬停仍能看到完整「providerName / 裸名」
+    // B 方案：每项挂全文 tooltip——宽度上限截断长名时，悬停仍能看到完整「providerName/裸名」
     for (int i = 0; i < modelDisplays.size(); ++i)
         m_modelComboBox->setItemToolTip(i, modelDisplays.at(i));
     // 配置驱动：弹层展开前重读清单（事件过滤器早于控件处理），改完 config.json

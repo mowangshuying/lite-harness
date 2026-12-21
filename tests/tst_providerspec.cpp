@@ -623,7 +623,7 @@ int tst_providerspec()
               "renameProvider: existing refs still route to their own provider");
         // 显示口径跟着名字走（下拉与侧栏共用），改名后必须立刻是新名
         check(ProviderSpec::dropdownLabelForRef(renamed, QStringLiteral("p-11111111/m-a"))
-                  == QStringLiteral("阿里云 / m-a"),
+                  == QStringLiteral("阿里云/m-a"),
               "renameProvider: dropdownLabelForRef reflects the new name");
 
         // 空名与纯空白一律拒绝、不改表
@@ -929,12 +929,13 @@ int tst_providerspec()
                   "routeRef: a bare-name entry from a non-conforming id still routes by name");
         }
 
-        // dropdownLabelForRef：显示口径单源（下拉与侧栏共用），「providerName / 裸名」
+        // dropdownLabelForRef：显示口径单源（下拉与侧栏共用），「providerName/裸名」——无空格
+        // 是用户裁决（带空格的「a / b」在窄下拉里被截断得更早，且与 ref 形态多出一层歧义）
         check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("p-11111111/m-dup"))
-                  == QStringLiteral("甲 / m-dup"),
-              "dropdownLabelForRef: providerName / bareName");
+                  == QStringLiteral("甲/m-dup"),
+              "dropdownLabelForRef: providerName/bareName with no spaces");
         check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("p-22222222/m-dup"))
-                  == QStringLiteral("乙 / m-dup"),
+                  == QStringLiteral("乙/m-dup"),
               "dropdownLabelForRef: second provider's own label");
         check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("m-dup"))
                   == QStringLiteral("m-dup"),
@@ -948,7 +949,7 @@ int tst_providerspec()
             QList<ProviderSpec::Provider> tbl;
             tbl.append(nameless);
             check(ProviderSpec::dropdownLabelForRef(tbl, QStringLiteral("p-33333333/m-n"))
-                      == QStringLiteral("p-33333333 / m-n"),
+                      == QStringLiteral("p-33333333/m-n"),
                   "dropdownLabelForRef: empty name falls back to provider id");
         }
 

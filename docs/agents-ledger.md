@@ -2032,3 +2032,39 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **P0 冒烟**（改动面=版本 bump，跑清单篇一组「启动与构建」+ L810 版本项）：起 `build/bin/lite-harness.exe`（配置根 `build/config`，与安装实例隔离）→ 存活 ≥15s、UIA 窗口类名 `LiteHarness`、首屏 172 后代；按纪律「导航项是 Text 节点、Invoke 不切页、须坐标点击」坐标点击 `设置` → 切页成功（172→244）、命中 `VERSIONNODE [Text] offscreen=False :: s18.7.7`、`HAS_S1877=True`、`HAS_S1876=False`，版本单源在运行期兑现。收尾 `CloseMainWindow` 正常退出、按路径只关本实例，安装版实例（另一路径）未受影响。启动期 stdout 一条 `can't open file for write !` 为 s18.5 起登记的既有良性警告（台账 L1602/L36），非本批回归。
 - **未做**：P0 会话生命周期与主循环组需真实凭据发请求，本轮未跑（改动面是版本标识，已由 3991 条零夹具+夹具覆盖判据与上一批改名端到端 UIA 覆盖）；发布包在**新解压目录**的首启冒烟未跑（需 GUI 目测），按清单篇 P1 抽查口径留待下轮。
 - **发布动作**：`chore(release)` 提交 → push main → 等 main CI 绿 → 附注 tag `s18.7.7`（`--cleanup=verbatim`，正文即 Release 简介单源）→ push tag。
+
+### 模型下拉显示去空格批（2026-12-21 实测，非发布物）
+
+- **需求原话是「为啥有空格存在呢，不需要呀」**（附截图 `ant / deepseek-v4.1-flash-1214`）。空格不是模型名
+  也不是服务商名自带的，而是显示口径单源 `ProviderSpec::dropdownLabelForRef` 的分隔符 `" / "`；
+  `git grep 'QStringLiteral(" / ")'` 在 `src/` 只有两处命中——本处与 `AgentLoopRequest.cpp:267` 的续打
+  计数日志（后者是日志串，与本口径无关，不动）。
+- **改动面**：① `ProviderSpec.h:497` 分隔符 `" / "` → `QLatin1Char('/')`，显示口径自此「providerName/裸名」；
+  ② 注释同步 12 处（`ProviderSpec.h` 2、`AgentConstants.h` 1、`ChatMsgEdit.h` 3、`ChatMsgEdit.cpp` 4、
+  `tst_providerspec.cpp` 组注释 1、`AGENTS.md` ProviderSpec 条目 1）；③ `tst_providerspec.cpp` 四条断言
+  期望串去空格（`阿里云/m-a`、`甲/m-dup`、`乙/m-dup`、`p-33333333/m-n`）；④ `docs/doc.md` 三处
+  （事实源表 `AgentConstants.h` 行、清单篇 L759 显示口径、L760 宽度注释里的「当时带空格口径」限定语）。
+- **单源兑现核验（本批的实质证据）**：下拉候选（`ChatMsgEdit::modelCandidates`）与侧栏模型名
+  （`AgentConst::modelDisplayFor` → `SessionSidebar::setSessionMeta`）都走 `dropdownLabelForRef`，
+  一处改两处同步生效——这是 B 方案收成显示口径单源后的第二次兑现（第一次是服务商改名批）。
+  宽度侧无需改：`modelComboWidth` 按最长显示名自适应，去空格只让每项短 2 字符、上限 340 不动。
+- **已知取舍（如实登记，勿当缺陷复查）**：去空格后显示串与「legacy 裸名本身含 `/`」的形态
+  （OpenRouter 类 `owner/model`）在**观感上**可能重合——服务商 `ant` 下的 `x` 显示 `ant/x`，
+  与一条 legacy 裸名 `ant/x` 逐字相同。选择身份仍按 `m_modelRefs` 平行数组与 index 对齐、
+  **从不解析显示串**，故路由/存储/选中保持零风险；只有「两条同时存在时肉眼分不出」这一窄面，
+  按用户裁决接受。
+- **断言数**：`providerspec` 断言条数**不变**（只改期望串、未增删 `check`），故 `kSuiteFloors` 与
+  CI 下界 `LITE_TEST_MIN_PASS` 均不动。
+- **UIA 端到端（真机，改动面的直接显形）**：起 `build/bin/lite-harness.exe`（配置根 `build/config`，与安装实例隔离）
+  → 遍历主窗口子树取所有 Name 含 `/` 的节点：`SLASHNODES=8`，其中
+  **`ControlType.Button :: local/bonsai`** 即模型下拉当前项，**无空格**；`SPACED=0`（全树零节点含 `" / "`）。
+  余下 7 条是 `/help`、`/compact`、`/about` 斜杠命令文本与一条工作目录路径，与本口径无关。
+  收尾脚本踩坑：`AutomationElement` **没有 `Close()` 方法**（关窗要走 `WindowPattern` 或 `CloseMainWindow`），
+  报 `MethodNotFound` 但取证已在此之前完成、进程按 PID `Kill` 兜底退出（`EXITED=True`）。
+- **验证**：全目标 Release 构建日志 484 行、`error C`/`LNK[0-9]{4}`/`: error`/`FAILED` **0 命中**，
+  `build/bin/lite-harness.exe` 与 `build/tests/lite-harness-tests.exe` 均重链到本轮；
+  带夹具 `ctest` `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed, 0 tests failed out of 1`、
+  `CTEST_EXIT=0`；直跑测试 exe `pass=3991 fail=0 skip=1`、`EXE_EXIT=0`（与上一批带夹具全量同数，断言条数未变）。
+- **提交动作**：用户本轮明确「提交并推送吧」，本批以 `fix(model)` 中文提交信息落 `main`
+  （正文即本登记的浓缩，无版本号与批次标签，符合提交纪律）。
+- **未做**：未 bump `project VERSION`、未打 tag（本轮只改显示口径，发布动作未授权）。

@@ -111,7 +111,7 @@ inline QStringList modelRefs()
 }
 
 // ref → 友好显示名（口径单源 ProviderSpec::dropdownLabelForRef）：侧栏模型名用，与下拉候选
-// 显示逐字一致（「providerName / 裸名」，legacy 裸名原样）。读盘经 SettingsCache 缓存，廉价。
+// 显示逐字一致（「providerName/裸名」无空格，legacy 裸名原样）。读盘经 SettingsCache 缓存，廉价。
 inline QString modelDisplayFor(const QString &ref)
 {
     return ProviderSpec::dropdownLabelForRef(

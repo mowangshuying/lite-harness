@@ -22,7 +22,7 @@ public:
     // 程序化设置当前选中模型（不回环 emit modelChanged；不在选项列表内回落默认项）
     void setCurrentModel(const QString &model);
     // 当前选中的模型**引用**（ref = providerId/裸名，或 legacy 裸名）——不是下拉显示文本。
-    // 显示文本是「providerName / 裸名」给人看的；ref 才是路由/存储用的选择身份（B 方案）。
+    // 显示文本是「providerName/裸名」（无空格）给人看的；ref 才是路由/存储用的选择身份（B 方案）。
     QString currentModel() const;
 
     // 本会话回合繁忙态（异步化 P2 引入，设计文档 §3.5b）：宿主页面接 AgentLoop::runningChanged
@@ -81,11 +81,11 @@ private:
     SendMsgButton *m_sendMsgButton = nullptr;
     FluComboBox *m_modelComboBox = nullptr;
     // 下拉项的**选择身份**平行数组（B 方案）：m_modelRefs[i] 与下拉第 i 项显示文本一一对应。
-    // FluComboBox 无 itemData（只存显示串），故显示「providerName / 裸名」给人看、身份存这里，
+    // FluComboBox 无 itemData（只存显示串），故显示「providerName/裸名」给人看、身份存这里，
     // 靠 currentIndex() 对齐。currentModel() 返回 m_modelRefs[currentIndex()]；modelChanged
     // 广播的也是 ref（不是显示文本），下游 setModel/会话索引/history 存的都是 ref。
     QStringList m_modelRefs;
-    // 与 m_modelRefs 等长同序的显示串快照（「providerName / 裸名」）。reloadModelOptions 的
+    // 与 m_modelRefs 等长同序的显示串快照（「providerName/裸名」）。reloadModelOptions 的
     // 早退判据必须**同时比 ref 与 display**：upsertProvider 更新沿用原 id，改服务商显示名时
     // ref 序列逐字不变，只比 ref 会整段早退，下拉文本/tooltip/占位宽全不刷新——而侧栏每次
     // 现读 modelDisplayFor 已显示新名，两处「逐字一致」的口径就分叉了。

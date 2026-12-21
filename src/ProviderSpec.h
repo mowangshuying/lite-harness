@@ -137,7 +137,7 @@ inline QString normalizeModelName(const QString &input)
 // 【为什么前缀用 providerId 而非 providerName】
 // providerName 用户可改（改名即断存量引用）；providerId 是稳定标识（upsertProvider
 // 更新沿用原 id、删空重建同 name|baseUrl 也散列回同 id）。显示层另用 providerName
-// 拼「providerName / 裸名」给人看（见 ChatMsgEdit），与 ref 解耦。
+// 拼「providerName/裸名」（无空格）给人看（见 ChatMsgEdit），与 ref 解耦。
 //
 // 【解析口径：从左按 providerId 定长切】
 // providerId 恒为 "p-" + 8 位小写 hex（makeProviderId，定长 10 字符）。故 ref 以
@@ -480,7 +480,7 @@ inline int indexOfId(const QList<Provider> &providers, const QString &id)
     return -1;
 }
 
-// ref → 下拉/侧栏显示名（「providerName / 裸名」；legacy 裸名原样）。**显示口径单源**：
+// ref → 下拉/侧栏显示名（「providerName/裸名」无空格；legacy 裸名原样）。**显示口径单源**：
 // ChatMsgEdit 下拉候选与 SessionSidebar 模型名都走这里，保证两处逐字一致。providers 为
 // 已加载的服务商表（调用方加载一次、批量复用）；providerId 查无（旧裸名 / 服务商已删）
 // 回落裸名；owner 取 name 空则回退 id。依赖 indexOfId，故置于其后。
@@ -494,7 +494,7 @@ inline QString dropdownLabelForRef(const QList<Provider> &providers, const QStri
         return parsed.bareName;
     const Provider &p = providers.at(at);
     const QString owner = p.name.isEmpty() ? p.id : p.name;
-    return owner.isEmpty() ? parsed.bareName : owner + QStringLiteral(" / ") + parsed.bareName;
+    return owner.isEmpty() ? parsed.bareName : owner + QLatin1Char('/') + parsed.bareName;
 }
 
 // ---- ref 路由：B 方案「按选择身份反查凭据」的落点 ----
