@@ -21,7 +21,8 @@ public:
 
     // 程序化设置当前选中模型（不回环 emit modelChanged；不在选项列表内回落默认项）
     void setCurrentModel(const QString &model);
-    // 当前显示的模型文本
+    // 当前选中的模型**引用**（ref = providerId/裸名，或 legacy 裸名）——不是下拉显示文本。
+    // 显示文本是「providerName / 裸名」给人看的；ref 才是路由/存储用的选择身份（B 方案）。
     QString currentModel() const;
 
     // 本会话回合繁忙态（异步化 P2 引入，设计文档 §3.5b）：宿主页面接 AgentLoop::runningChanged
@@ -79,6 +80,11 @@ private:
     PlainPasteTextEdit *m_textEdit = nullptr;
     SendMsgButton *m_sendMsgButton = nullptr;
     FluComboBox *m_modelComboBox = nullptr;
+    // 下拉项的**选择身份**平行数组（B 方案）：m_modelRefs[i] 与下拉第 i 项显示文本一一对应。
+    // FluComboBox 无 itemData（只存显示串），故显示「providerName / 裸名」给人看、身份存这里，
+    // 靠 currentIndex() 对齐。currentModel() 返回 m_modelRefs[currentIndex()]；modelChanged
+    // 广播的也是 ref（不是显示文本），下游 setModel/会话索引/history 存的都是 ref。
+    QStringList m_modelRefs;
     // 待发图片条：输入框上方一行缩略图钮（点一个即移除该张）+ 末尾一张「清除全部」。
     // 空清单时整行隐藏——没有图就不该在输入区占一行高度
     QWidget *m_attachRow = nullptr;

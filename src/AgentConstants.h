@@ -92,6 +92,32 @@ inline QStringList modelOptions()
     return parseModelOptions(textValue(kModelOptionsKey));
 }
 
+// 生效 **ref 清单**单点取值（B 方案：跨服务商同名模型可区分）。providers 非空表 →
+// allModelRefs（**不跨家去重**，同名模型在两家下各占一条 ref）；否则回落旧 modelOptions
+// 键的裸名清单（无 providerId 前缀 = legacy，routeRef 走首个命中，行为与改造前逐字一致）。
+// 消费方：ChatMsgEdit 下拉候选。与 modelOptions()（裸名、跨家去重）并存——后者供「按裸名
+// 展示/剪枝」的旧消费点（ModelManageDialog 剪 customModelNames、设置页展示）。
+inline QStringList modelRefs()
+{
+    const QList<ProviderSpec::Provider> configured =
+        ProviderSpec::parseProviders(AppSettings::value(ProviderSpec::kProvidersKey));
+    if (!configured.isEmpty())
+    {
+        const QStringList refs = ProviderSpec::allModelRefs(configured);
+        if (!refs.isEmpty())
+            return refs;
+    }
+    return parseModelOptions(textValue(kModelOptionsKey));
+}
+
+// ref → 友好显示名（口径单源 ProviderSpec::dropdownLabelForRef）：侧栏模型名用，与下拉候选
+// 显示逐字一致（「providerName / 裸名」，legacy 裸名原样）。读盘经 SettingsCache 缓存，廉价。
+inline QString modelDisplayFor(const QString &ref)
+{
+    return ProviderSpec::dropdownLabelForRef(
+        ProviderSpec::parseProviders(AppSettings::value(ProviderSpec::kProvidersKey)), ref);
+}
+
 // 默认模型单点取值（AgentLoop 构造期 MODEL_ID 环境变量为空、下拉框回落选中时共用）：
 // defaultModel 非空且确在生效清单内才采信，否则取清单首项（防配置指向不存在的模型）。
 // 清单为空（未设置任何模型）返回空串，绝不 first() 越界。
@@ -460,7 +486,9 @@ inline qsizetype contextTokenBudget()
 // 禁再直调 contextTokenBudget()——直调会让弹窗滑条静默失效。
 inline qsizetype contextTokenBudgetFor(const QString &model)
 {
-    return ModelPrefs::effectiveWindow(ModelPrefs::allPrefs(), model,
+    // B 方案：model 可能是 ref（providerId/裸名），而 modelPrefs 按裸名键——先还原裸名再查窗口覆盖。
+    return ModelPrefs::effectiveWindow(ModelPrefs::allPrefs(),
+                                       ProviderSpec::bareNameOfRef(model),
                                        static_cast<int>(contextTokenBudget()));
 }
 

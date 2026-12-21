@@ -398,7 +398,7 @@ int tst_providerspec()
               "parseModelsResponse: response count capped");
     }
 
-    // ---- ⑰ mergeableModels：已存在的不重复加，与别的 provider 撞名的不加 ----
+    // ---- ⑰ mergeableModels：已存在的不重复加；【B 方案】跨家撞名放行（各占一条 ref）----
     {
         QList<ProviderSpec::Provider> all;
         ProviderSpec::Provider target = makeProvider(QStringLiteral("p-1"), QStringLiteral("甲"),
@@ -406,12 +406,12 @@ int tst_providerspec()
         all.append(target);
         all.append(makeProvider(QStringLiteral("p-2"), QStringLiteral("乙"), {QStringLiteral("m-taken")}));
         const QStringList fetched = {QStringLiteral("m-a"),      // 已在 target 里
-                                     QStringLiteral("m-taken"),  // 被别的 provider 占了
+                                     QStringLiteral("m-taken"),  // 【B】别家也有，照样加
                                      QStringLiteral("m-new"),    // 可加
                                      QStringLiteral("  ")};      // 空白丢弃
         const QStringList added = ProviderSpec::mergeableModels(target, fetched, all);
-        check(added == QStringList({QStringLiteral("m-new")}),
-              "mergeableModels: skips existing, skips cross-provider clash, skips blanks");
+        check(added == QStringList({QStringLiteral("m-taken"), QStringLiteral("m-new")}),
+              "mergeableModels: skips existing and blanks; cross-provider clash now allowed (B)");
     }
     {
         // 上限：加到 kModelsPerProviderMax 就停
@@ -457,15 +457,17 @@ int tst_providerspec()
                   && edited.at(0).id == QStringLiteral("p-1"),
               "upsert: same id updates in place, keeps original id");
 
-        // 与别的 provider 撞模型名：拒绝、原表不动、error 里带出撞的那个名字
+        // 【B 方案】与别的 provider 撞模型名：不再拒绝——同名模型在两家下各占一条 ref、
+        // 各走各家凭据，路由按 ref 精确命中而非依赖裸名唯一。故这条照常追加。
         ProviderSpec::Provider clash;
         clash.name = QStringLiteral("丙");
         clash.baseUrl = QStringLiteral("https://c/v1");
         clash.models = {QStringLiteral("m-a")};
-        const QList<ProviderSpec::Provider> rejected = ProviderSpec::upsertProvider(added, clash, err);
-        check(!err.isEmpty() && rejected.size() == added.size(),
-              "upsert: cross-provider duplicate model rejected, table unchanged");
-        check(err.contains(QStringLiteral("m-a")), "upsert: error text names the clashing model");
+        const QList<ProviderSpec::Provider> accepted = ProviderSpec::upsertProvider(added, clash, err);
+        check(err.isEmpty() && accepted.size() == added.size() + 1,
+              "upsert: cross-provider duplicate model now accepted (B)");
+        check(accepted.last().models.contains(QStringLiteral("m-a")),
+              "upsert: clashing model stored under the new provider (B)");
 
         // 非法基址：拒绝且不落表
         ProviderSpec::Provider badUrl = fresh;
@@ -554,9 +556,14 @@ int tst_providerspec()
         check(err.isEmpty() && twice.at(0).models.count(QStringLiteral("m-new")) == 1,
               "addModelToProvider: re-adding same name is idempotent");
 
-        // 加到别的 provider 已占用的名字上：必须被 upsert 的撞名判据拦下
-        ProviderSpec::addModelToProvider(base, QStringLiteral("p-1"), QStringLiteral("m-b"), err);
-        check(!err.isEmpty(), "addModelToProvider: clashing name across providers rejected");
+        // 【B 方案】加到别的 provider 已占用的名字上：不再拦——p-1 也存一份 m-b，
+        // 两家各占一条 ref。err 为空、p-1 清单里多了 m-b，别家不受影响。
+        const QList<ProviderSpec::Provider> crossDup =
+            ProviderSpec::addModelToProvider(base, QStringLiteral("p-1"), QStringLiteral("m-b"), err);
+        check(err.isEmpty() && crossDup.at(0).models.contains(QStringLiteral("m-b")),
+              "addModelToProvider: cross-provider name now allowed (B)");
+        check(crossDup.at(1).models == base.at(1).models,
+              "addModelToProvider: other provider untouched when adding cross-provider name");
 
         // 空白名与未知 provider 各自报错，不改表
         err.clear();
@@ -718,8 +725,118 @@ int tst_providerspec()
         check(ProviderSpec::ownerIdOfModel(dupes, QStringLiteral("m-d"))
                   == QStringLiteral("p-1"),
               "ownerIdOfModel: duplicate table resolves to the first owner");
+        // allModels（裸名视图）仍保序去重；allModelRefs（下拉候选）不去重——两家各占一条 ref
         check(ProviderSpec::allModels(dupes).size() == 1,
-              "allModels: duplicate name collapses to one dropdown entry (same first-wins rule)");
+              "allModels: bare-name view collapses duplicate to one entry");
+        check(ProviderSpec::allModelRefs(dupes).size() == 2,
+              "allModelRefs: dropdown keeps one ref per provider (B, no cross-provider dedup)");
+    }
+
+    // ---- ㉒ ref 基础设施（B 方案：选择身份 = providerId/裸名，路由按 ref 精确命中）----
+    {
+        // makeModelRef：providerId + "/" + 裸名
+        check(ProviderSpec::makeModelRef(QStringLiteral("p-1234abcd"), QStringLiteral("m-a"))
+                  == QStringLiteral("p-1234abcd/m-a"),
+              "makeModelRef: providerId/bareName");
+
+        // parseModelRef：合法 ref（p- + 8 位小写 hex + /）拆出 providerId 与裸名
+        const ProviderSpec::ModelRef ok =
+            ProviderSpec::parseModelRef(QStringLiteral("p-1234abcd/m-a"));
+        check(!ok.isLegacy() && ok.providerId == QStringLiteral("p-1234abcd")
+                  && ok.bareName == QStringLiteral("m-a"),
+              "parseModelRef: valid ref splits providerId and bareName");
+
+        // 旧裸名（无 providerId 前缀）→ legacy，裸名原样
+        const ProviderSpec::ModelRef legacy =
+            ProviderSpec::parseModelRef(QStringLiteral("qwen3.8-flash"));
+        check(legacy.isLegacy() && legacy.providerId.isEmpty()
+                  && legacy.bareName == QStringLiteral("qwen3.8-flash"),
+              "parseModelRef: bare name is legacy, name preserved");
+
+        // 形似 ref 但 providerId 不合法 → 整串当 legacy 裸名（不误拆）
+        check(ProviderSpec::parseModelRef(QStringLiteral("p-12/m-a")).isLegacy()
+                  && ProviderSpec::parseModelRef(QStringLiteral("p-12/m-a")).bareName
+                          == QStringLiteral("p-12/m-a"),
+              "parseModelRef: short hex not a ref, whole string is the bare name");
+        check(ProviderSpec::parseModelRef(QStringLiteral("x-1234abcd/m-a")).isLegacy(),
+              "parseModelRef: non p- prefix is legacy");
+        check(ProviderSpec::parseModelRef(QStringLiteral("p-1234ABCD/m-a")).isLegacy(),
+              "parseModelRef: uppercase hex is legacy (provider ids are lowercase)");
+
+        // bareNameOfRef：ref → 裸名；旧裸名原样
+        check(ProviderSpec::bareNameOfRef(QStringLiteral("p-1234abcd/m-a"))
+                  == QStringLiteral("m-a"),
+              "bareNameOfRef: ref yields bare name");
+        check(ProviderSpec::bareNameOfRef(QStringLiteral("qwen3.8-flash"))
+                  == QStringLiteral("qwen3.8-flash"),
+              "bareNameOfRef: legacy bare name unchanged");
+
+        // 同名模型挂两家：routeRef 按 providerId 精确命中各家，而非首个命中
+        QList<ProviderSpec::Provider> providers;
+        ProviderSpec::Provider a = makeProvider(QStringLiteral("p-11111111"), QStringLiteral("甲"),
+                                                {QStringLiteral("m-dup")});
+        a.baseUrl = QStringLiteral("https://a.example/v1");
+        a.token = QStringLiteral("sk-A");
+        ProviderSpec::Provider b = makeProvider(QStringLiteral("p-22222222"), QStringLiteral("乙"),
+                                                {QStringLiteral("m-dup")});
+        b.baseUrl = QStringLiteral("https://b.example/v1");
+        b.token = QStringLiteral("sk-B");
+        providers.append(a);
+        providers.append(b);
+
+        QString bare;
+        check(ProviderSpec::routeRef(providers, QStringLiteral("p-22222222/m-dup"), &bare) == 1
+                  && bare == QStringLiteral("m-dup"),
+              "routeRef: providerId hits the exact provider (not first-match)");
+        check(ProviderSpec::routeRef(providers, QStringLiteral("m-dup"), &bare) == 0
+                  && bare == QStringLiteral("m-dup"),
+              "routeRef: legacy bare name falls back to first route hit");
+        check(ProviderSpec::routeRef(providers, QStringLiteral("p-99999999/m-dup"), &bare) == 0,
+              "routeRef: unknown providerId falls back to route(bare)");
+        check(ProviderSpec::routeRef(providers, QStringLiteral("p-11111111/m-zz")) == -1,
+              "routeRef: known provider without that model, and name unknown, returns -1");
+
+        // credsForRef：按 ref 路由到对应家的基址与密钥；查无回落全局
+        const ProviderSpec::RequestCreds credsB = ProviderSpec::credsForRef(
+            providers, QStringLiteral("p-22222222/m-dup"),
+            QStringLiteral("https://global.example/v1"), QStringLiteral("sk-GLOBAL"));
+        check(credsB.baseUrl == QStringLiteral("https://b.example/v1")
+                  && credsB.token == QStringLiteral("sk-B"),
+              "credsForRef: routed provider supplies its own baseUrl and token");
+        const ProviderSpec::RequestCreds miss = ProviderSpec::credsForRef(
+            providers, QStringLiteral("m-zz"),
+            QStringLiteral("https://global.example/v1"), QStringLiteral("sk-GLOBAL"));
+        check(miss.token == QStringLiteral("sk-GLOBAL"),
+              "credsForRef: unknown model falls back to global legacy creds");
+
+        // allModelRefs：跨家不去重，同名模型在两家下各占一条 ref
+        check(ProviderSpec::allModelRefs(providers)
+                  == QStringList({QStringLiteral("p-11111111/m-dup"),
+                                  QStringLiteral("p-22222222/m-dup")}),
+              "allModelRefs: one ref per provider, cross-provider duplicate kept (B)");
+
+        // dropdownLabelForRef：显示口径单源（下拉与侧栏共用），「providerName / 裸名」
+        check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("p-11111111/m-dup"))
+                  == QStringLiteral("甲 / m-dup"),
+              "dropdownLabelForRef: providerName / bareName");
+        check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("p-22222222/m-dup"))
+                  == QStringLiteral("乙 / m-dup"),
+              "dropdownLabelForRef: second provider's own label");
+        check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("m-dup"))
+                  == QStringLiteral("m-dup"),
+              "dropdownLabelForRef: legacy bare name unchanged");
+        check(ProviderSpec::dropdownLabelForRef(providers, QStringLiteral("p-99999999/m-dup"))
+                  == QStringLiteral("m-dup"),
+              "dropdownLabelForRef: unknown providerId falls back to bare name");
+        {
+            ProviderSpec::Provider nameless =
+                makeProvider(QStringLiteral("p-33333333"), QString(), {QStringLiteral("m-n")});
+            QList<ProviderSpec::Provider> tbl;
+            tbl.append(nameless);
+            check(ProviderSpec::dropdownLabelForRef(tbl, QStringLiteral("p-33333333/m-n"))
+                      == QStringLiteral("p-33333333 / m-n"),
+                  "dropdownLabelForRef: empty name falls back to provider id");
+        }
     }
 
     return TestHarness::failCount() - before;

@@ -40,6 +40,7 @@
 // tst_providerspec 只调纯函数、不调 loadProviders，故不需要 QCoreApplication 实例。
 #include "AppSettings.h"
 
+#include <QtGlobal> // Q_UNUSED：mergeableModels 的 all 形参在 B 方案下不再参与判据
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -116,6 +117,83 @@ inline QString normalizeModelName(const QString &input)
     if (name.size() > kModelNameMax)
         name = name.left(kModelNameMax);
     return name;
+}
+
+// ============================================================================
+// 复合模型引用（ModelRef）：跨服务商同名模型可区分的选择身份
+// ============================================================================
+// 【为什么需要 ref】
+// 改造前「模型名跨服务商唯一」是硬不变量：route() 按模型名反查服务商，请求体 model
+// 字段**既是 wire 名又是路由键**（QOpenAi::sendRequest 直接读 d->input["model"]）。
+// 要让不同服务商挂同名模型且都能选，必须把「路由身份」与「wire 名」拆开：
+//   · 路由身份 = ref = providerId + "/" + 裸模型名（存进会话索引 / defaultModel /
+//     history / 下拉选中项，是**选择身份**）；
+//   · wire 名   = 裸模型名（服务端只认它，发出去的 body 里 model 字段恒为裸名）。
+// 拆分点在 QOpenAi::sendRequest：按 ref 路由凭据，再把**发出 body 的副本**的 model
+// 还原成裸名（不污染 d->input，重试仍按 ref 路由）。
+//
+// 【为什么前缀用 providerId 而非 providerName】
+// providerName 用户可改（改名即断存量引用）；providerId 是稳定标识（upsertProvider
+// 更新沿用原 id、删空重建同 name|baseUrl 也散列回同 id）。显示层另用 providerName
+// 拼「providerName / 裸名」给人看（见 ChatMsgEdit），与 ref 解耦。
+//
+// 【解析口径：从左按 providerId 定长切】
+// providerId 恒为 "p-" + 8 位小写 hex（makeProviderId，定长 10 字符）。故 ref 以
+// "p-" 起、第 10 索引为 "/"、前 8 位是 hex → 判为 ref：providerId = 前 10 字符、
+// 裸名 = 第 11 字符起（**可含 "/"**，OpenRouter 风格 "vendor/model" 不被截断）。
+// 不满足该形态的一律判为**旧裸名**（legacy，providerId 空），走 route() 首个命中
+// = 向后兼容存量会话/配置（旧盘上 model 字段就是裸名，无需迁移）。
+// 误判风险：某个旧裸名恰好长成 "p-XXXXXXXX/…" 且 XXXXXXXX 是 8 位 hex——概率可忽略，
+// 且即便发生，routeRef 会因该 providerId 查无而回落 route(裸名) 首个命中，行为可接受。
+
+inline const QChar kModelRefSeparator = QLatin1Char('/');
+constexpr int kProviderIdPrefixLen = 10; // "p-" + 8 hex，定长
+
+struct ModelRef
+{
+    QString providerId; // 空 = 旧裸名（legacy）
+    QString bareName;
+    bool isLegacy() const { return providerId.isEmpty(); }
+};
+
+inline bool isLowerHexDigit(QChar c)
+{
+    return (c >= QLatin1Char('0') && c <= QLatin1Char('9'))
+        || (c >= QLatin1Char('a') && c <= QLatin1Char('f'));
+}
+
+inline QString makeModelRef(const QString &providerId, const QString &bareName)
+{
+    return providerId + kModelRefSeparator + bareName;
+}
+
+inline ModelRef parseModelRef(const QString &ref)
+{
+    const QString trimmed = ref.trimmed();
+    if (trimmed.size() > kProviderIdPrefixLen + 1
+        && trimmed.startsWith(QLatin1String("p-"))
+        && trimmed.at(kProviderIdPrefixLen) == kModelRefSeparator)
+    {
+        bool hexOk = true;
+        for (int i = 2; i < kProviderIdPrefixLen; ++i)
+        {
+            if (!isLowerHexDigit(trimmed.at(i)))
+            {
+                hexOk = false;
+                break;
+            }
+        }
+        if (hexOk)
+            return { trimmed.left(kProviderIdPrefixLen), trimmed.mid(kProviderIdPrefixLen + 1) };
+    }
+    return { QString(), trimmed };
+}
+
+// ref → 裸模型名（旧裸名原样返回）。偏好/窗口查询前用它把选择身份还原成 modelPrefs
+// 的键（modelPrefs 仍按裸名键，同名模型跨服务商共享一份偏好）。
+inline QString bareNameOfRef(const QString &ref)
+{
+    return parseModelRef(ref).bareName;
 }
 
 // provider 显示名清洗：空则回落到「服务商 N」形态，由调用方给序号；本函数只做
@@ -295,6 +373,26 @@ inline QStringList allModels(const QList<Provider> &providers)
     return result;
 }
 
+// 跨服务商摊平成 **ref 清单**：与 allModels 同序，但**不跨家去重**——同名模型在两家
+// 下各占一条 ref（B 方案核心：下拉里两条都在、各走各的凭据）。单家内部保序去重已由
+// providerFromMap 做过，这里不重复。总量同样截 kModelsTotalMax。
+// 消费方：AgentConst::modelRefs() → ChatMsgEdit 下拉候选。allModels 保留给「按裸名
+// 展示/剪枝」的旧消费点（modelOptions / ModelManageDialog 剪 customModelNames）。
+inline QStringList allModelRefs(const QList<Provider> &providers)
+{
+    QStringList result;
+    for (const Provider &p : providers)
+    {
+        for (const QString &m : p.models)
+        {
+            result.append(makeModelRef(p.id, m));
+            if (result.size() >= kModelsTotalMax)
+                return result;
+        }
+    }
+    return result;
+}
+
 // 模型名 → provider 下标。空模型名与查无一律 -1（调用方回落到全局旧凭据，
 // 保证「没配 provider 但配了旧三键 + MODEL_ID 环境变量」这条既有通路不断）。
 inline int route(const QList<Provider> &providers, const QString &model)
@@ -349,6 +447,64 @@ inline int indexOfId(const QList<Provider> &providers, const QString &id)
             return i;
     }
     return -1;
+}
+
+// ref → 下拉/侧栏显示名（「providerName / 裸名」；legacy 裸名原样）。**显示口径单源**：
+// ChatMsgEdit 下拉候选与 SessionSidebar 模型名都走这里，保证两处逐字一致。providers 为
+// 已加载的服务商表（调用方加载一次、批量复用）；providerId 查无（旧裸名 / 服务商已删）
+// 回落裸名；owner 取 name 空则回退 id。依赖 indexOfId，故置于其后。
+inline QString dropdownLabelForRef(const QList<Provider> &providers, const QString &ref)
+{
+    const ModelRef parsed = parseModelRef(ref);
+    if (parsed.isLegacy())
+        return parsed.bareName;
+    const int at = indexOfId(providers, parsed.providerId);
+    if (at < 0)
+        return parsed.bareName;
+    const Provider &p = providers.at(at);
+    const QString owner = p.name.isEmpty() ? p.id : p.name;
+    return owner.isEmpty() ? parsed.bareName : owner + QStringLiteral(" / ") + parsed.bareName;
+}
+
+// ---- ref 路由：B 方案「按选择身份反查凭据」的落点 ----
+//
+// 与 route()（按裸名反查、首个命中）的关系：routeRef 先认 ref 里的 providerId 精确
+// 命中，命中不了（旧裸名 / providerId 查无 / 该家已无此模型）才回落 route() 首个命中。
+// 这样存量会话（盘上 model 是裸名）与旧三键配置的行为逐字不变，新选择则精确到服务商。
+// bareOut 回写**裸模型名**（发 wire body 时用），查无时不写。
+inline int routeRef(const QList<Provider> &providers, const QString &ref, QString *bareOut = nullptr)
+{
+    const ModelRef parsed = parseModelRef(ref);
+    if (!parsed.isLegacy())
+    {
+        const int exact = indexOfId(providers, parsed.providerId);
+        if (exact >= 0 && providers.at(exact).models.contains(parsed.bareName))
+        {
+            if (bareOut)
+                *bareOut = parsed.bareName;
+            return exact;
+        }
+    }
+    const int idx = route(providers, parsed.bareName);
+    if (idx >= 0)
+    {
+        if (bareOut)
+            *bareOut = parsed.bareName;
+        return idx;
+    }
+    return -1;
+}
+
+// 按 ref 反查这一发该用的基址与密钥（credsForModel 的 ref 版）。查不到一律回落全局
+// 旧三键，保住「只配旧三键」与「MODEL_ID 环境变量」两条既有通路。
+inline RequestCreds credsForRef(const QList<Provider> &providers, const QString &ref,
+                                const QString &fallbackBaseUrl, const QString &fallbackToken)
+{
+    QString bare;
+    const int idx = routeRef(providers, ref, &bare);
+    if (idx >= 0)
+        return { providers.at(idx).baseUrl, providers.at(idx).token };
+    return { fallbackBaseUrl, fallbackToken };
 }
 
 // 模型名 → 归属服务商 id。这是「名字跨服务商唯一」那条不变量的**读取侧口径**：
@@ -458,31 +614,22 @@ inline QStringList parseModelsResponse(const QByteArray &payload)
     return result;
 }
 
-// 从拉取结果里挑出可追加进某 provider 的新模型：丢掉已存在的、丢掉与别的 provider
-// 撞名的（撞名会让 route() 歧义，宁可不加也不能静默双写）。
+// 从拉取结果里挑出可追加进某 provider 的新模型：丢掉已存在的（本家内查重）、丢掉空名。
+// 【B 方案：跨家撞名放行】改造前这里还丢掉「与别的 provider 撞名」的（撞名会让 route()
+// 歧义，宁可不加也不能静默双写）。引入 ref（providerId/裸名）作选择身份后，路由不再依赖
+// 裸名唯一——拉到的模型若别家也有，照样追加，两家各占一条 ref、各走各家凭据。`all` 参数
+// 因此不再参与判据，仅为调用方/测试签名稳定保留（Q_UNUSED 标注）。
 inline QStringList mergeableModels(const Provider &target,
                                    const QStringList &fetched,
                                    const QList<Provider> &all)
 {
+    Q_UNUSED(all); // B 方案：跨家撞名放行，all 不再参与判据（保留签名稳定）
     QStringList merged = target.models;
     QStringList added;
     for (const QString &m : fetched)
     {
         const QString name = normalizeModelName(m);
         if (name.isEmpty() || merged.contains(name))
-            continue;
-        bool clashes = false;
-        for (const Provider &p : all)
-        {
-            if (p.id == target.id)
-                continue;
-            if (p.models.contains(name))
-            {
-                clashes = true;
-                break;
-            }
-        }
-        if (clashes)
             continue;
         merged.append(name);
         added.append(name);
@@ -514,23 +661,13 @@ inline QList<Provider> upsertProvider(const QList<Provider> &current,
         return current;
     }
 
-    // 撞名：与**别的** provider 重名才拦。自己改自己（同 id）不算撞。
-    QStringList clashes;
-    for (const Provider &other : current)
-    {
-        if (!incoming.id.isEmpty() && other.id == incoming.id)
-            continue;
-        for (const QString &m : incoming.models)
-        {
-            if (other.models.contains(m) && !clashes.contains(m))
-                clashes.append(m);
-        }
-    }
-    if (!clashes.isEmpty())
-    {
-        error = QStringLiteral("duplicate-model:") + clashes.join(QLatin1Char(','));
-        return current;
-    }
+    // 【B 方案：跨服务商同名模型放行】
+    // 改造前这里有一段撞名拦截：incoming.models 与**别的** provider 重名即拒绝写入
+    // （error="duplicate-model:…"），因为 route() 靠模型名唯一才成立。B 方案引入 ref
+    // （providerId/裸名）作选择身份后，路由不再依赖裸名唯一——同名模型在两家下各占
+    // 一条 ref、各走各家凭据，故**移除该拦截**。duplicateModels() 仍保留（只读报告，
+    // 设置页可据此提示用户「有同名模型」），但不再阻断写入。
+    // 自己改自己（同 id）本就不算撞，这条语义随拦截一并消失。
 
     QList<Provider> next = current;
     Provider normalized = incoming;

@@ -38,14 +38,40 @@
 // 上限 220 防超长名把右对齐工具行挤爆。系数 8 为默认字体 14px 下 latin 均宽的保守值，
 // 24 给下拉箭头与内边距。定义成文件内静态函数：清单在运行期可被 reloadModelOptions 换掉，
 // 宽度必须跟着重算，不能只算一次。
-static QStringList modelCandidates()
+// 下拉候选项（B 方案）：ref = 选择身份（providerId/裸名，或 legacy 裸名），display = 显示文本
+// （「providerName / 裸名」，legacy 裸名原样）。两者分离因为 FluComboBox 无 itemData——显示
+// 文本给人看、ref 给路由/存储用，靠 ChatMsgEdit 里的平行数组 m_modelRefs 按 index 对齐。
+struct ModelOption
 {
-    // 显示状态过滤后按名称排序（与模型管理列表同口径）；选中项靠 findText 保持，
-    // 排序不影响回落逻辑。
-    QStringList list = ModelPrefs::visibleModels(
-        AgentConst::modelOptions(), ModelPrefs::allPrefs());
-    std::sort(list.begin(), list.end());
-    return list;
+    QString ref;
+    QString display;
+};
+
+// 构建下拉候选清单。基址清单取 AgentConst::modelRefs()（单源：providers 非空表 → 跨家
+// **不去重**的 ref 摊平，同名模型在两家下各占一条；否则旧 modelOptions 裸名）。显示名按 ref
+// 的 providerId 反查服务商拼「providerName / 裸名」，legacy 裸名原样。显隐过滤按**裸名**
+// （modelPrefs 仍按裸名键，B 方案：同名模型跨服务商共享一份偏好）。最后按显示名排序。
+static QList<ModelOption> modelCandidates()
+{
+    const QStringList refs = AgentConst::modelRefs();
+    const QList<ProviderSpec::Provider> providers =
+        ProviderSpec::parseProviders(AppSettings::value(ProviderSpec::kProvidersKey));
+    const QHash<QString, ModelPrefs::Prefs> prefs = ModelPrefs::allPrefs();
+
+    QList<ModelOption> options;
+    options.reserve(refs.size());
+    for (const QString &ref : refs)
+    {
+        const QString bare = ProviderSpec::bareNameOfRef(ref);
+        const auto it = prefs.constFind(bare);
+        if (it != prefs.constEnd() && !it->visible)
+            continue; // 显隐按裸名：无偏好 = 显示
+        // 显示口径单源 dropdownLabelForRef（与侧栏 modelDisplayFor 共用，两处逐字一致）
+        options.append({ref, ProviderSpec::dropdownLabelForRef(providers, ref)});
+    }
+    std::sort(options.begin(), options.end(),
+              [](const ModelOption &a, const ModelOption &b) { return a.display < b.display; });
+    return options;
 }
 
 static int modelComboWidth(const QStringList &options)
@@ -53,10 +79,38 @@ static int modelComboWidth(const QStringList &options)
     int longest = 0;
     for (const QString &option : options)
         longest = qMax(longest, option.size());
-    // P0 字号缩放：系数 8 是按默认 14px 字体估的每字符宽，上下限 130/220 是同一口径——
-    // 三者必须一起乘倍率，否则 200% 时模型名被截成看不懂的片段（上限 220 尤其明显）。
+    // P0 字号缩放：系数 8 是按默认 14px 字体估的每字符宽，上下限 130/340 是同一口径——
+    // 三者必须一起乘倍率，否则 200% 时模型名被截成看不懂的片段（上限尤其明显）。
     // 宽度是「承载字号的固定像素」，与行高/字形位同一类，故同样走 UiScale。
-    return UiScale::scaled(qMin(220, qMax(130, 24 + longest * 8)));
+    // 【B 方案】上限 220→340：显示名加了「providerName / 」前缀后显著变长（实测最长
+    // 「xiaomi-mimo / mimo-v2.6-pro-ultraspeed」约 38 字符 → 38*8+24≈328），原 220 会把
+    // 服务商名截掉、恰好丢掉要区分的那一段。仍设上限防极端长名挤爆右对齐工具行；超出
+    // 部分由下拉项 tooltip 兜底显示全文（见构造函数 setItemToolTip）。
+    return UiScale::scaled(qMin(340, qMax(130, 24 + longest * 8)));
+}
+
+// 在 refs 里定位 model 对应的下拉项下标（B 方案）：先精确匹配 ref，再按裸名匹配——
+// 存量会话/旧配置盘上是裸名，而下拉项是 ref，靠裸名兜底命中（同名模型跨服务商时命中
+// 首条，与 routeRef 的首个命中口径一致）。查无 -1。
+static int findOptionIndex(const QStringList &refs, const QString &model)
+{
+    if (model.isEmpty())
+        return -1;
+    for (int i = 0; i < refs.size(); ++i)
+    {
+        if (refs.at(i) == model)
+            return i;
+    }
+    const QString bare = ProviderSpec::bareNameOfRef(model);
+    if (!bare.isEmpty())
+    {
+        for (int i = 0; i < refs.size(); ++i)
+        {
+            if (ProviderSpec::bareNameOfRef(refs.at(i)) == bare)
+                return i;
+        }
+    }
+    return -1;
 }
 
 // IME 组合态判定（P0-1）见 eventFilter：中文输入法在候选词未上屏时，Enter 的语义是
@@ -169,11 +223,22 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
     // 模型下拉框：FluComboBox 自带三主题 QSS 与 hover/pressed 态，弹层为 FluIndicatorRoundMenu
     // （当前项左侧画主题色选中标识竖条，WinUI ComboBox 观感）；高度 30 与 SendMsgButton 同高
     m_modelComboBox = new FluComboBox(this);
-    // 清单取一次复用：原写法 modelOptions() 连调两遍，每遍都是 2 次 AppSettings::value
-    // （各 1 次文件 stat）+ 整张 provider 表重建；本控件实例数 = 会话数 + 1，全在首帧之前。
-    const QStringList modelList = modelCandidates(); // s18.5 显示过滤 + 名称排序
-    m_modelComboBox->addItems(modelList);
-    m_modelComboBox->setFixedWidth(modelComboWidth(modelList)); // 占位宽随清单最长名自适应，理由见 modelComboWidth
+    // 清单取一次复用（理由见 modelCandidates）：显示文本进下拉、ref 进平行数组 m_modelRefs，
+    // 按 index 对齐。FluComboBox 无 itemData，选择身份只能存控件侧（B 方案）。
+    const QList<ModelOption> modelList = modelCandidates();
+    QStringList modelDisplays;
+    modelDisplays.reserve(modelList.size());
+    m_modelRefs.reserve(modelList.size());
+    for (const ModelOption &opt : modelList)
+    {
+        modelDisplays.append(opt.display);
+        m_modelRefs.append(opt.ref);
+    }
+    m_modelComboBox->addItems(modelDisplays);
+    m_modelComboBox->setFixedWidth(modelComboWidth(modelDisplays)); // 占位宽随清单最长显示名自适应，理由见 modelComboWidth
+    // B 方案：每项挂全文 tooltip——宽度上限截断长名时，悬停仍能看到完整「providerName / 裸名」
+    for (int i = 0; i < modelDisplays.size(); ++i)
+        m_modelComboBox->setItemToolTip(i, modelDisplays.at(i));
     // 配置驱动：弹层展开前重读清单（事件过滤器早于控件处理），改完 config.json
     // 不必重启即可在下拉里选中新加的模型；清单未变时 reloadModelOptions 整体早退。
     // 钩子必须同时挂在两个子按钮上：FluComboBox 不是 QComboBox，整块可视区被
@@ -201,10 +266,13 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
             emitSend();
     });
 
-    // 用户改选 → 对外广播（弹层触发 setCurrentIndex → currentTextChanged；
-    // 程序化路径在 setCurrentModel 内抑制信号，不回环）
-    connect(m_modelComboBox, &FluComboBox::currentTextChanged, this,
-            [this](const QString &model) { emit modelChanged(model); });
+    // 用户改选 → 对外广播（B 方案：广播的是 **ref** 不是显示文本）。弹层触发 setCurrentIndex
+    // → currentIndexChanged，从平行数组反查 ref；程序化路径在 setCurrentModel 内抑制信号，不回环。
+    connect(m_modelComboBox, &FluComboBox::currentIndexChanged, this,
+            [this](int index) {
+                if (index >= 0 && index < m_modelRefs.size())
+                    emit modelChanged(m_modelRefs.at(index));
+            });
 
     // FluComboBox 构造未自连 themeChanged（仅其弹层自连），主题切换时需单独重刷控件本体 QSS；
     // 作为 bind 的 extraRefresh 挂入（原对 m_modelComboBox 的独立 connect 一并收敛，
@@ -219,11 +287,12 @@ ChatMsgEdit::~ChatMsgEdit()
 void ChatMsgEdit::setCurrentModel(const QString &model)
 {
     // 不在清单内回落默认项（AgentConst::defaultModel()：config.json 的 defaultModel 键，
-    // 未配置即生效清单首项）；blockSignals 抑制 currentTextChanged，
-    // 程序化设置不对外回环 emit modelChanged
-    int index = m_modelComboBox->findText(model);
+    // 未配置即生效清单首项）；blockSignals 抑制 currentIndexChanged，
+    // 程序化设置不对外回环 emit modelChanged。
+    // B 方案：model 是 ref（或 legacy 裸名），findOptionIndex 先精确匹配 ref、再按裸名兜底。
+    int index = findOptionIndex(m_modelRefs, model);
     if (index < 0)
-        index = m_modelComboBox->findText(AgentConst::defaultModel());
+        index = findOptionIndex(m_modelRefs, AgentConst::defaultModel());
     if (index < 0)
         index = 0; // 默认项也不在清单内（配置写坏的极端情形）：取首项保底
     m_modelComboBox->blockSignals(true);
@@ -233,37 +302,49 @@ void ChatMsgEdit::setCurrentModel(const QString &model)
 
 QString ChatMsgEdit::currentModel() const
 {
-    return m_modelComboBox->currentText();
+    // B 方案：返回 **ref**（选择身份），不是显示文本。下标越界（空清单）返回空串。
+    const int index = m_modelComboBox->currentIndex();
+    if (index >= 0 && index < m_modelRefs.size())
+        return m_modelRefs.at(index);
+    return QString();
 }
 
 // 重读 config.json 的可选模型清单并原地刷新下拉项（配置化改造的核心收益：改完配置
 // 不必重启即可选新模型）。清单未变则整体早退——不动弹层、不发信号，避免每次点击都
-// 重建 item 列表与无谓的 currentTextChanged 广播；原选中项被配置移除时回落默认项，
+// 重建 item 列表与无谓的 currentIndexChanged 广播；原选中项被配置移除时回落默认项，
 // 并对外 emit modelChanged 同步后端（否则 UI 显示与实际请求模型分叉）。
+// B 方案：比对与保持选中都按 **ref**（选择身份），不是显示文本。
 void ChatMsgEdit::reloadModelOptions()
 {
-    const QStringList options = modelCandidates();
-    QStringList shown;
-    shown.reserve(m_modelComboBox->count());
-    for (int i = 0; i < m_modelComboBox->count(); ++i)
-        shown.append(m_modelComboBox->itemText(i));
-    if (shown == options)
-        return;
+    const QList<ModelOption> options = modelCandidates();
+    QStringList newRefs;
+    newRefs.reserve(options.size());
+    for (const ModelOption &opt : options)
+        newRefs.append(opt.ref);
+    if (newRefs == m_modelRefs)
+        return; // 清单未变（按 ref 判）：整体早退
 
     // 清单变了才重算占位宽：配置里新写长的模型名不再被固定宽截断
-    m_modelComboBox->setFixedWidth(modelComboWidth(options));
+    QStringList displays;
+    displays.reserve(options.size());
+    for (const ModelOption &opt : options)
+        displays.append(opt.display);
+    m_modelComboBox->setFixedWidth(modelComboWidth(displays));
 
-    const QString keep = m_modelComboBox->currentText();
+    const QString keep = currentModel(); // 当前选中项的 ref（重建后保持选中）
     m_modelComboBox->blockSignals(true);
     m_modelComboBox->clear();
-    m_modelComboBox->addItems(options);
-    int index = m_modelComboBox->findText(keep);
+    m_modelComboBox->addItems(displays);
+    for (int i = 0; i < displays.size(); ++i)
+        m_modelComboBox->setItemToolTip(i, displays.at(i));
+    m_modelRefs = newRefs;
+    int index = findOptionIndex(m_modelRefs, keep);
     if (index < 0)
-        index = m_modelComboBox->findText(AgentConst::defaultModel());
+        index = findOptionIndex(m_modelRefs, AgentConst::defaultModel());
     m_modelComboBox->setCurrentIndex(index < 0 ? 0 : index);
     m_modelComboBox->blockSignals(false);
-    if (m_modelComboBox->currentText() != keep)
-        emit modelChanged(m_modelComboBox->currentText());
+    if (currentModel() != keep)
+        emit modelChanged(currentModel());
 }
 
 void ChatMsgEdit::setTurnBusy(bool busy)

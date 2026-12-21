@@ -182,10 +182,8 @@ QString providerErrorText(const QString &error)
 {
     if (error == QLatin1String("invalid-base-url"))
         return QObject::tr("服务地址须以 http:// 或 https:// 开头。");
-    if (error.startsWith(QLatin1String("duplicate-model:")))
-        return QObject::tr("以下模型名已被其它服务商占用：%1")
-            .arg(error.mid(QLatin1String("duplicate-model:").size())
-                     .replace(QLatin1Char(','), QStringLiteral("、")));
+    // 【B 方案】原「duplicate-model:」分支已删：upsertProvider 不再拦跨服务商撞名
+    // （同名模型在两家下各占一条 ref、各走各家凭据），该机器码不再产生。
     if (error == QLatin1String("providers-cap"))
         return QObject::tr("服务商数量已达上限。");
     if (error == QLatin1String("models-cap"))

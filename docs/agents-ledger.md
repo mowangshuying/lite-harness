@@ -1774,3 +1774,44 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
     tst_agentteamtools 与 tst_toolschema 计数钉同步。
 - 今日全量实测（含本日 web_search 批一并复跑）：带夹具 ctest pass=3943 fail=0 skip=1，
   1/1 Passed，套件 60（三口径 60/60/60）。
+
+### B 方案：模型引用 ref——跨服务商同名模型可区分（2026-12-21）
+
+- **成因**：旧方案模型标识是裸名（如 `qwen3.8-flash`），跨服务商同名模型无法区分——两家都配
+  `m-dup` 时，请求按裸名路由无法裁决发给谁、下拉显示两个同名项、会话索引 `model` 字段歧义。
+  旧设计靠 `mergeableModels`/`ownerIdOfModel` 的「模型名跨服务商必须唯一」拦截回避，代价是用户
+  不能在两家服务商下用同一模型名。
+- **方案**：模型标识改为复合 ref `providerId/裸名`（legacy 裸名原样兼容，无 providerId 前缀即
+  legacy）。**ref 是选择身份**（路由/存储/下拉平行数组），**裸名是 wire 身份**（发请求体 model
+  字段），**显示名「providerName / 裸名」**给人看。三者分离：同名模型在两家下各占一条 ref、各走
+  各家凭据，显示靠 provider 前缀区分。
+- **改动面**（10 文件，未提交）：
+  - `ProviderSpec.h`：新增 ref 单源 `makeModelRef`/`parseModelRef`/`bareNameOfRef`/`allModelRefs`
+    （跨家**不去重**）/`routeRef`（先按 providerId 精确命中、查无回落 `route` 首个命中，`bareOut`
+    回写裸名）/`dropdownLabelForRef`（显示口径单源，依赖 `indexOfId` 故置其后）；`mergeableModels`
+    的 `all` 形参不再参与判据（跨家撞名拦截移除）。
+  - `AgentConstants.h`：新增 `modelRefs()`（ref 清单单源）+ `modelDisplayFor()`（ref→友好显示名）。
+  - `ChatMsgEdit`：下拉候选 ref/display 分离（`ModelOption{ref,display}` + 平行数组 `m_modelRefs`
+    按 index 对齐，`FluComboBox` 无 itemData），显示「providerName / 裸名」+ tooltip 兜底；
+    `modelComboWidth` 上限 220→340；`findOptionIndex` 先精确匹配 ref、再按裸名兜底（存量会话是裸名）。
+  - `QOpenAi`：按 ref 路由凭据（`routeRef`），发出 body 的 model 字段还原裸名。
+  - `ModelPrefs.h`：`prefsFor`/`contextTokenBudgetFor` ref-aware（显隐/窗口偏好仍按**裸名**键）。
+  - `ModelManageDialog`/`SettingsPage`：移除跨服务商撞名 UI 拦截（`addModel` 跨家同名放行，同服务商
+    重复仍拦「该模型已在本服务商清单中」）。
+  - `SessionSidebar`：`m_modelLabel` 经 `modelDisplayFor` 转友好名（修复 `modelChanged` 改广播 ref
+    后侧栏直显 `p-xxxx/model` 的回归）。
+- **测试**：`tst_providerspec` 撞名用例反转（跨家同名「拦截」→「放行」）+ 新增 ref 路由/显示用例
+  + `dropdownLabelForRef` 5 条；providerspec 132、modelprefs 73 零夹具恒跑。
+- **验证**：全目标重建 NO ERRORS；**带夹具** ctest `pass=3965 fail=0 skip=1`，`1/1 Passed`，套件 60，
+  exit 0（较 2026-12-18 的 3943 净增 22）。注：未设 `LITE_TEST_TMPROOT` 时夹具套件 SKIP（pass 掉到
+  2953、skip 35），非回归——核验须带夹具。
+- **文档同步**：AGENTS.md 架构节六条同步——`ProviderSpec.h`（ref 单源 + 「跨家同名合法、拦截已移除」+
+  `ownerIdOfModel` 无生产调用点）、`AgentConstants.h`（`modelOptions()`/`modelRefs()` 两套清单并存 +
+  `modelDisplayFor()`）、`ModelPrefs.h`（偏好恒按裸名键、入参 ref 先还原）、`ModelManageDialog`（跨家放行）、
+  `SessionSidebar`（模型名经 `modelDisplayFor`）、`ChatMsgEdit`（下拉 ref/display 分离、宽度上限 340）；
+  数据与路径节补身份口径（两键仍裸名、会话索引 `model` 与 `modelChanged` 才是 ref，旧盘不迁移）。
+  doc.md 事实源表 `AgentConstants.h`/`ModelPrefs.h` 两行 + 基线环境 + 清单三条（`modelOptions` 仅 providers
+  空表时生效 / `defaultModel` 靠裸名兜底命中 ref 项 / `modelComboWidth` 上限 220→340）+ 撞名条目按现状改写
+  （跨家放行、同家仍拦）+ §8 `ownerIdOfModel` 参考。`ModelManageDialog::rebuildRows` 过时注释就地修正。
+  **台账内 660/1108 两处旧「跨家撞名拦截」是 AGENTS.md 的逐字搬出快照，按 append-only 纪律不改**。
+- **发布**：本批未 bump、未 tag、未提交（口径「本批未发布」）。

@@ -465,10 +465,9 @@ void ModelManageDialog::rebuildRows()
     // （跨服务商摊平的生效清单）∩ customModelNames（一张全局表），两个条件都不带
     // 服务商身份，于是新建的服务商一打开就挂着上一个服务商的模型——用户看到的
     // 「服务商之间共用模型」其实是这里根本没按服务商过滤。
-    // 能只读 cur.models 的前提是既有不变量「模型名跨服务商唯一」：手动添加走
-    // addModel 的生效清单查重、拉取走 mergeableModels 的跨家撞名拦截，两道都拦，
-    // 所以「某个模型属于哪个服务商」是良定义的（customModelNames 不参与本判断，
-    // 它只服务偏好表的写入与剪除，见 save()）。
+    // B 方案后模型名跨服务商不再要求唯一（同名可在多家各占一条 ref、各走各家凭据），
+    // 但每家清单相互独立、cur.models 即本家全量，只读本家即良定义（customModelNames 不参与
+    // 本判断，它只服务偏好表的写入与剪除，见 save()）。
     QStringList rows = m_target->current().models;
     rows.removeAll(QString());
     rows.removeDuplicates();
@@ -492,29 +491,16 @@ void ModelManageDialog::addModel()
     if (!accepted)
         return;
     const QString name = ProviderSpec::normalizeModelName(input);
-    // 撞名要说清撞在**哪家**：只报「已在生效清单中」而不给归属，用户看到的就是
-    // 「我在甲里加了个模型，乙里也有」——正是本轮被报成「服务商共用模型」的那条困惑。
-    // 名字跨服务商唯一是设计前提（请求按模型名路由到端点，重名即无法裁决该发给谁），
-    // 所以这里拒绝而不是允许两家各存一份；归属判据单源 ProviderSpec::ownerIdOfModel。
-    const QList<ProviderSpec::Provider> table = m_target->providers();
-    const QString owner = ProviderSpec::ownerIdOfModel(table, name);
-    if (!owner.isEmpty())
+    // 本服务商已有同名模型：重复添加无意义，拦下（与跨家无关）。
+    if (m_target->current().models.contains(name))
     {
-        if (owner == m_target->current().id) {
-            FluMessageBox(tr("无需添加"), tr("该模型已在本服务商清单中。"), this).exec();
-        } else {
-            const int at = ProviderSpec::indexOfId(table, owner);
-            const ProviderSpec::Provider owning =
-                at >= 0 ? table.at(at) : ProviderSpec::Provider{};
-            const QString label = owning.name.isEmpty() ? owning.id : owning.name;
-            FluMessageBox(tr("无法添加"),
-                          tr("模型名跨服务商必须唯一：「%1」已属于服务商「%2」。")
-                              .arg(name, label),
-                          this)
-                .exec();
-        }
+        FluMessageBox(tr("无需添加"), tr("该模型已在本服务商清单中。"), this).exec();
         return;
     }
+    // 【B 方案：跨服务商同名放行】改造前这里用 ownerIdOfModel 查归属，模型已属于**任何**
+    // 一家（含别家）就弹「模型名跨服务商必须唯一」并拒绝——旧设计请求按模型名路由、重名
+    // 无法裁决该发给谁。引入 ref（providerId/裸名）后路由按 ref 精确命中，同名模型在两家
+    // 下各占一条 ref、各走各家凭据，故跨家同名一律放行，继续走 addModelToProvider 加进本家。
     QString error;
     const QList<ProviderSpec::Provider> next =
         ProviderSpec::addModelToProvider(m_target->providers(), m_target->current().id, input, error);

@@ -231,8 +231,11 @@ void ChatStream::sendRequest()
     // s18.3：基址与密钥按本请求的 model 反查（多 Provider 路由的唯一落点，判据在 ProviderSpec.h）。
     // 串钥修复：Authorization 曾误用全局 c.token——多 Provider 下端点路由去了乙家、头部却带
     // 甲家的 key（轻则静默 401、重则跨商泄露密钥）。现头部一律由路由出的 creds 构造。
-    const ProviderSpec::RequestCreds creds = ProviderSpec::credsForModel(
-        c.providers, d->input.value(QStringLiteral("model")).toString(), c.url, c.token);
+    // B 方案：d->input["model"] 持 ref（providerId/裸名）或 legacy 裸名，按 ref 反查凭据
+    // （credsForRef：providerId 精确命中、查无回落首个命中）。wire 名在发出 body 时还原裸名（见下）。
+    const QString modelField = d->input.value(QStringLiteral("model")).toString();
+    const ProviderSpec::RequestCreds creds = ProviderSpec::credsForRef(
+        c.providers, modelField, c.url, c.token);
     if (creds.baseUrl.isEmpty() || creds.token.isEmpty())
     {
         // 不在此处同步 emit（调用方此刻尚未连接信号），延迟一拍让 connect 先完成
@@ -247,7 +250,11 @@ void ChatStream::sendRequest()
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     req.setRawHeader("Authorization", ProviderSpec::authorizationHeader(creds));
 
-    const QByteArray body = QJsonDocument(d->input).toJson(QJsonDocument::Compact);
+    // B 方案：发出 body 的 model 字段还原成**裸名**（服务端只认裸名、不认 ref）。改的是副本
+    // sendBody，不污染 d->input——重试/换模仍按 d->input 里的 ref 路由。
+    QJsonObject sendBody = d->input;
+    sendBody[QStringLiteral("model")] = ProviderSpec::bareNameOfRef(modelField);
+    const QByteArray body = QJsonDocument(sendBody).toJson(QJsonDocument::Compact);
     if (c.verbose)
         LOG_DEBUG << "QOpenAi [request] " << "url=" << endpoint << " body=" << QString::fromUtf8(body);
 

@@ -1,6 +1,7 @@
 #include "SessionSidebar.h"
 #include "ThemeAware.h"
 #include "LayoutConstants.h"
+#include "AgentConstants.h" // B 方案：侧栏模型名 ref → 友好显示（modelDisplayFor）
 #include "UiScale.h" // P0 字号缩放：节头/状态行/TODO 行高与字形位按启动倍率放大
 #include "UsageTokens.h"   // 占用比例算术（usageRatio）——本节数字与占用条共用同一实现（一次计算喂两处）
 #include "TodoState.h" // s18.9 渲染收口批：todo 三态归一抽头（tst_todostate 直测）
@@ -487,7 +488,7 @@ void SessionSidebar::setSessionMeta(const QString& title, const QString& model) 
     const int avail = width() - 2 * kPanelHMargin;
     m_titleLabel->setText(fontMetrics().elidedText(m_sessionTitle, Qt::ElideRight, qMax(avail, 80)));
     m_titleLabel->setToolTip(m_sessionTitle);
-    m_modelLabel->setText(model);
+    m_modelLabel->setText(AgentConst::modelDisplayFor(model)); // B 方案：model 是 ref，转友好名显示
 }
 
 void SessionSidebar::setWorkDir(const QString& dir) {

@@ -12,6 +12,7 @@
 // contextCharLimit）。未写偏好的模型与改造前逐字节同行为，红线同「零技能零记忆不产生注入块」。
 
 #include "AppSettings.h"
+#include "ProviderSpec.h" // B 方案：prefsFor 用 bareNameOfRef 把 ref 还原成裸名再查偏好
 
 #include <QHash>
 #include <QJsonObject>
@@ -257,7 +258,9 @@ inline QHash<QString, Prefs> allPrefs()
 
 inline Prefs prefsFor(const QString &model)
 {
-    return allPrefs().value(model);
+    // B 方案：model 可能是 ref（providerId/裸名），偏好按裸名键——先还原裸名再查。
+    // 旧裸名经 bareNameOfRef 原样返回，行为逐字不变。
+    return allPrefs().value(ProviderSpec::bareNameOfRef(model));
 }
 
 inline QJsonObject thinkingParamsFor(const QString &model)
