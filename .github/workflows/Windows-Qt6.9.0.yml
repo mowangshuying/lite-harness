@@ -317,7 +317,12 @@ jobs:
           # 3347 = 当轮带夹具实跑 3719×0.9≈3347.1 取整（口径见上块注释）。上一登记 3341 系
           # MemoryRecall 抽头批；本批新增 tst_todostate 7 条（TodoState.h 渲染收口批，
           # 零夹具恒跑两形态等量上浮），套件数 55→56。
-          $env:LITE_TEST_MIN_PASS = '3347'
+          # 3581 = 当轮带夹具实跑 3979×0.9≈3581.1 取整（口径见上块注释）。上一登记 3347 系
+          # TodoState 收口批（基准实跑 3719）；此后两批都漏了同步——模型 ref 批实跑 3965、
+          # 复核修正批 3973，本批 providerspec 140→146（+6 条 orphanedModels 与 providerId
+          # 形态判据往返，零夹具恒跑）到 3979，一并补调到 3581，仍留约 10% 余量。
+          # 教训同源于 agentsize 那条：登记数字必须来自**当轮实跑**，改完正文/断言不重跑就是假数。
+          $env:LITE_TEST_MIN_PASS = '3581'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log

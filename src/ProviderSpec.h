@@ -382,6 +382,22 @@ inline QStringList allModels(const QList<Provider> &providers)
     return result;
 }
 
+// 剪除「按裸名键、跨服务商共享」的记录（customModelNames / modelPrefs）之前的判据：
+// candidates 里哪些裸名在 remaining 表上**已彻底没有消费方**。跨家同名自 ref 方案起合法，
+// 「本家已剪掉」或「这家已删除」都不等于「无人再用」——判错会连带抹掉别家同名模型的
+// 窗口/思考/显隐偏好，且用户完全无感（偏好静默回落全局值，压缩阈值随之改变）。
+inline QStringList orphanedModels(const QList<Provider> &remaining, const QStringList &candidates)
+{
+    const QStringList stillUsed = allModels(remaining);
+    QStringList orphans;
+    for (const QString &m : candidates)
+    {
+        if (!stillUsed.contains(m) && !orphans.contains(m))
+            orphans.append(m);
+    }
+    return orphans;
+}
+
 // 跨服务商摊平成 **ref 清单**：与 allModels 同序，但**不跨家去重**——同名模型在两家
 // 下各占一条 ref（B 方案核心：下拉里两条都在、各走各的凭据）。单家内部保序去重已由
 // providerFromMap 做过，这里不重复。总量同样截 kModelsTotalMax。

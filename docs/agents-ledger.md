@@ -1876,3 +1876,44 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   `modelPrefs`，在跨家同名场景可能连带抹掉别家同名模型的窗口/思考偏好——复核报出，我未实测
   净效果，需单独一轮取证再定修法，不在本批顺手改。
 - **发布**：本批未 bump、未 tag、未推送（口径「本批未发布」）。
+
+### 复核续批：跨家同名下剪共享裸名记录的两条误删路径 + CI 下界补调（2026-12-21）
+
+- **触发**：上一批（`3460fdf`）末尾留了两项「留待裁决」，用户交回自行决定，本批按「先取证再修、
+  机械项最后」的顺序收掉两项。
+- **取证（缺陷成立，且比上批报告描述的更宽——是两条路径，不是一条）**：`customModelNames` 与
+  `modelPrefs` 都按**裸名**键、跨服务商共享一份（`ModelPrefs.h:253/273`），而跨家同名自 ref 方案
+  起才合法，于是「本家已剪掉」不再等于「无人再用」：
+  - `ModelManageDialog::removeCustom`（605-606）：provider 表只剪了本家（`next[at].models.
+    removeAll`，正确），但 `m_custom.removeAll(model)` + `m_pending.remove(model)` 是**全局按裸名**
+    剪。甲乙两家都挂 `m-dup` 时，在甲下点「移除」即抹掉乙的窗口/思考/显隐偏好。
+  - `ModelManageDialog::promptRemoveProvider`（319-324）：删服务商时遍历 `cur.models` 无条件
+    `removeAll`，同形问题，且删服务商比移除单个模型更常见——上轮我只报了前者。
+  - 后果链经 `save()` 证实：`m_originalCustom` 里有、`m_custom` 里没有 → `pruned.remove(model)`
+    （616-619），而回填循环只遍历 `m_custom`（621-624），剪掉的名字**插不回来**；偏好静默回落全局
+    值，压缩阈值随之改变，用户无感。
+- **修法**：判据抽成纯函数 `ProviderSpec::orphanedModels(remaining, candidates)`（置于 `allModels`
+  之后，复用其跨家摊平），语义是「candidates 里哪些裸名在 remaining 表上已彻底没有消费方」。
+  刻意抽纯头而非在弹窗里各写一遍：`ModelManageDialog` 是 GUI TU 进不了 ctest（测试纪律②），
+  抽出来才钉得住；两处消费点共用同一判据，也免再度分叉。
+  `removeCustom` 传**剪完本家之后**的 `next`，`promptRemoveProvider` 传**删完之后**的 `next`——
+  都必须取改后表，取改前表会把待剪名自己算成「仍在用」。
+- **CI 下界补调（3347 → 3581）**：按纪律与台账同批写注释。上一登记 3347 的基准是实跑 3719，
+  此后**连续两批漏调**（模型 ref 批 3965、复核修正批 3973），本批 providerspec 140→146 到 3979，
+  一并补到 3979×0.9≈3581，仍留约 10% 余量。根因与 agentsize 那条同源：登记数字没跟着实跑走。
+- **AGENTS.md**：补两条判据——`ProviderSpec.h` 行登记 `orphanedModels` 为剪共享裸名记录前的判据
+  单源；`ModelManageDialog` 行把「移除只剪本服务商」扩成「剪 `customNames`/`modelPrefs` 这类按裸名
+  跨家共享的记录前必须过 `orphanedModels`，移除单个模型与删服务商两条路径都要」。
+  27668 → **27847** 码元（棘轮 28000，余量 153）；架构节 15804（模块预算 16000，余量 196），
+  未回退到截断态。
+- **测试**：`tst_providerspec` 140 → **146**（+6 条 `orphanedModels`：别家仍在用不算孤儿、整表
+  无此名才算孤儿、跨家同名未被剪、空表全算孤儿、空候选返空、候选去重）。
+- **验证**：全目标重建 **NO ERRORS**（`rel-build2.log`，`lite-harness.exe` 10:34:55、
+  `lite-harness-tests.exe` 10:37:18 均为本轮新产物——`ModelManageDialog.cpp` 是 GUI TU，
+  只建 tests 目标验不到它，故走全目标）；带夹具实跑 **`pass=3979 fail=0 skip=1`**，
+  `providerspec pass=146 fail=0`、`agentsize pass=15 fail=0`、`modelprefs pass=73 fail=0`，
+  套件 60，exe `EXIT=0`。AGENTS.md 与 CI yml 改于该次构建之后，前者由 `tst_agentsize` 读磁盘
+  复跑确认（15/0），后者不参与编译；CI 那段缩进已核与邻居一致（indent=10），未破坏块标量。
+- **仍未做**：`defaultModel`/`fallbackModelId` 两配置键仍是裸名，跨家同名时无法把默认值钉到指定
+  那一家（上批 S7），属功能缺口非缺陷，需产品口径裁决，不在本批顺手改。
+- **发布**：本批未 bump、未 tag、未推送（口径「本批未发布」）。

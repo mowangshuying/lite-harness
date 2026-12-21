@@ -876,6 +876,35 @@ int tst_providerspec()
                       == QStringLiteral("p-33333333 / m-n"),
                   "dropdownLabelForRef: empty name falls back to provider id");
         }
+
+        // orphanedModels：剪「按裸名键、跨家共享」的 customNames/modelPrefs 之前的判据。
+        // 跨家同名自 ref 方案起合法，「本家已剪掉/这家已删除」都不等于「无人再用」——判错
+        // 会连带抹掉别家同名模型的窗口/思考偏好，且用户无感（回落全局值、压缩阈值改变）。
+        {
+            QList<ProviderSpec::Provider> remaining;
+            remaining.append(makeProvider(QStringLiteral("p-55555555"), QStringLiteral("丙"),
+                                          {QStringLiteral("m-dup"), QStringLiteral("m-only-c")}));
+            // 候选来自刚被剪/被删的那家：m-dup 丙还挂着（不能剪），m-gone 无人再用（该剪）
+            const QStringList candidates = {QStringLiteral("m-dup"), QStringLiteral("m-gone")};
+            check(ProviderSpec::orphanedModels(remaining, candidates)
+                      == QStringList({QStringLiteral("m-gone")}),
+                  "orphanedModels: keeps candidates still used by another provider");
+            check(ProviderSpec::orphanedModels(remaining, QStringList{QStringLiteral("m-gone")})
+                      == QStringList({QStringLiteral("m-gone")}),
+                  "orphanedModels: a name absent from the whole table is orphaned");
+            check(ProviderSpec::orphanedModels(remaining, QStringList{QStringLiteral("m-dup")})
+                      .isEmpty(),
+                  "orphanedModels: cross-provider duplicate is NOT orphaned while any owner lives");
+            check(ProviderSpec::orphanedModels(QList<ProviderSpec::Provider>(), candidates)
+                      == candidates,
+                  "orphanedModels: empty remaining table orphans every candidate");
+            check(ProviderSpec::orphanedModels(remaining, QStringList()).isEmpty(),
+                  "orphanedModels: empty candidates yields empty result");
+            check(ProviderSpec::orphanedModels(remaining,
+                      QStringList{QStringLiteral("m-gone"), QStringLiteral("m-gone")})
+                      == QStringList({QStringLiteral("m-gone")}),
+                  "orphanedModels: candidate duplicates collapse");
+        }
     }
 
     return TestHarness::failCount() - before;

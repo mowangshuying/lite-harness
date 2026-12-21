@@ -315,8 +315,11 @@ void ModelManageDialog::promptRemoveProvider()
     if (!m_target->commit(next, this))
         return;
     // 被删服务商的自定义模型同步出清单，避免弹窗留下无来源的死行。
+    // 但 customNames/modelPrefs 按**裸名**键跨家共享：别家还挂着同名模型时不能剪，
+    // 否则删甲家会把乙家同名模型的窗口/思考偏好一起抹掉。判据单源 orphanedModels，
+    // 取删完之后的新表。
     bool changed = false;
-    for (const QString &model : cur.models) {
+    for (const QString &model : ProviderSpec::orphanedModels(next, cur.models)) {
         if (m_custom.removeAll(model) > 0) {
             m_pending.remove(model);
             changed = true;
@@ -602,10 +605,17 @@ void ModelManageDialog::removeCustom(const QString &model)
     next[at].models.removeAll(model);
     if (!m_target->commit(next, this))
         return;
-    m_custom.removeAll(model);
-    m_pending.remove(model);
-    if (!AppSettings::setValue(ModelPrefs::customNamesKey(), m_custom))
-        FluMessageBox(tr("保存失败"), tr("config.json 写入失败，模型来源记录未保存。"), this).exec();
+    // customNames 与 modelPrefs 都按**裸名**键、跨服务商共享一份（见 ModelPrefs.h）。跨家同名
+    // 自 ref 方案起合法，故「在甲下点移除」时乙可能还挂着同名模型——此时不能剪共享记录，
+    // 否则乙的窗口/思考/显隐偏好被连带抹掉、静默回落到全局值（压缩阈值随之改变）。
+    // 判据单源 orphanedModels，取剪完本家之后的新表。
+    if (!ProviderSpec::orphanedModels(next, QStringList{model}).isEmpty())
+    {
+        m_custom.removeAll(model);
+        m_pending.remove(model);
+        if (!AppSettings::setValue(ModelPrefs::customNamesKey(), m_custom))
+            FluMessageBox(tr("保存失败"), tr("config.json 写入失败，模型来源记录未保存。"), this).exec();
+    }
     rebuildRows();
 }
 
