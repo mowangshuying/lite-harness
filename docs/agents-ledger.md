@@ -1927,3 +1927,42 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
   `pass=3979 fail=0 skip=1`、`EXIT=0`。
   **余量已低于棘轮注释里「留约 200 码元正常编辑余量」的口径**——刻意不为凑数字做投机性删减
   （那会把判据删成指针），但下批任何正文追加都必须先搬逐批明细去台账再复跑，否则当场撞红。
+
+### 发布登记：s18.7.6（2026-12-21）
+
+- **授权**：用户本轮明确要求「发布新版本 s18.7.6」，发布流程整条启动（前序三批提交时均按
+  「本批未发布」口径未 bump、未 tag，此处即那三批的折叠发布轮）。
+- **段数闸门**：`18.7.6` 仍是主.补丁.修订**三段形**，`parseVersion` 自 s18 起已认一/二/三段，
+  本次 bump **无需放宽判据**。发前实测钉住该判据的断言在 `tst_updaterules.cpp`：三段解析
+  （72-74）、四段拒绝（80-81）、`compareVersions` 第三段参与（128-132）、`isUpdateAvailable`
+  三段正反两面（162-178）、残留闸门三段（401-405）、三段 marker 往返不升 schema（539-548）。
+- **顺带纠正的文档错误**：`CMakeLists.txt` 第 36/41/45 行原把 `s18.7.2`/`s18.7.3`/`s18.7.5`
+  写成「两段形/回到两段形」——`18.7.x` 自 s18.7.1 起就是三段形（两段形止于 `s18.7`）。该措辞
+  直接关系发布闸门（下一个人会以为只需覆盖两段），故三行一并改正，并在 36 行注明是措辞纠错、
+  非改写发布历史。
+- **bump 面**（5 文件）：`CMakeLists.txt`（`project VERSION` 18.7.5→18.7.6、发布历史链**追加**
+  `→ s18.7.6` 而非替换、新增 s18.7.6 说明块、首行与 `LITE_VERSION` 注释同步）、`README.md` 3 处、
+  `docs/doc.md` 3 处、`src/App.cpp` 1 处、`src/SettingsPage.cpp` 1 处。`git grep "18\.7\.5"`
+  复核残留**只剩两处真实历史**（第 7 行发布链、第 45 行上一批说明），示例串零残留。
+  插入的说明块按该文件主导行尾转成 **CRLF**（该文件原为 331 CRLF / 5 LF 的 mixed，插入后
+  336 CRLF / 5 LF，未加深 mixed）。
+- **验证**：全目标重建 NO ERRORS；带夹具 `ctest` `100% tests passed`、`pass=3979 fail=0 skip=1`、
+  套件 60、`CTEST_EXIT=0`；`cpack` `CPACK_EXIT=0` → `build/lite-harness-s18.7.6-win64.zip`
+  57,292,394 字节（≈54.6 MB）、75 条目、顶层 `bin/plugins/translations`、**config 条目 0**
+  （staging 清理生效，发布包首启自建根，与「发布包首启没有 config」那条登记一致）；包内主 exe
+  36,305,408 字节与 `build/bin` 同尺寸。
+- **exe 内版本串按 UTF-16 核对**（纪律点名的坑：`QStringLiteral` 存 UTF-16，只搜 ASCII 会假报
+  未找到）：`s18.7.6` UTF-16LE 命中 **1**、UTF-8/ASCII 命中 **0**；旧串 `s18.7.5` 两种编码均
+  **0** 命中，零残留。
+- **P0 冒烟**：起 `build/bin/lite-harness.exe`（配置根 `build/config`，与安装实例隔离）→
+  存活 ≥12s、UIA 窗口类名 `LiteHarness`、172 后代节点、标题栏正常，无崩溃。首屏 31 个文本节点
+  **无版本文本**（版本文本在设置页「关于」卡与侧栏页脚，首屏不渲染，非缺陷）；按纪律「导航项是
+  Text 节点、Invoke 不切页、须坐标点击」用 UIA 取 `设置` 节点 BoundingRectangle 中心坐标点击
+  →切页成功（后代 172→244）、命中 `VERSIONNODE [Text] offscreen=False :: s18.7.6`，
+  版本单源在运行期兑现。收尾**按路径**只关该冒烟实例（`CloseMainWindow` 正常退出），
+  安装版实例（另一路径）未受影响。
+- **未做**：P0 会话生命周期与主循环组需真实凭据发请求，本轮未跑（改动面是模型标识与文档，
+  已由 146 条 providerspec + 73 条 modelprefs 零夹具覆盖判据）；发布包在**新解压目录**的首启
+  冒烟未跑（需 GUI 目测），按清单篇 P1 抽查口径留待下轮。
+- **发布动作**：`chore(release)` 提交 → push main → 附注 tag `s18.7.6`（`--cleanup=verbatim`，
+  正文即 Release 简介单源）→ push tag。
