@@ -1917,3 +1917,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **仍未做**：`defaultModel`/`fallbackModelId` 两配置键仍是裸名，跨家同名时无法把默认值钉到指定
   那一家（上批 S7），属功能缺口非缺陷，需产品口径裁决，不在本批顺手改。
 - **发布**：本批未 bump、未 tag、未推送（口径「本批未发布」）。
+
+- **续（同日，署名补全）**：AGENTS.md 的 `ProviderSpec.h` 行再补第三处单源署名——把「非规范 id
+  不得进 ref」点出判据函数名 `isProviderIdConforming`（并注明 `parseModelRef` 与 `allModelRefs`
+  共用），与本节给 `orphanedModels`/`dropdownLabelForRef` 署名的风格对齐；否则正文只说「非规范」
+  而不说判据在哪，下批容易在消费点各写一遍形态校验。
+  体量随之 27847 → **27918** 码元（棘轮 28000，**余量仅 82**）、架构节 15875（模块预算 16000，
+  余量 125）；锚点六条复测全在窗内，`tst_agentsize` 重跑 `pass=15 fail=0`、全套
+  `pass=3979 fail=0 skip=1`、`EXIT=0`。
+  **余量已低于棘轮注释里「留约 200 码元正常编辑余量」的口径**——刻意不为凑数字做投机性删减
+  （那会把判据删成指针），但下批任何正文追加都必须先搬逐批明细去台账再复跑，否则当场撞红。
