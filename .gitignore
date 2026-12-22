@@ -403,3 +403,9 @@ settings.ini
 # untracked. Build output is already covered by /build, so the rule is dropped;
 # do not add it back. If you need to ignore a generated file under cmake/, name it
 # explicitly instead of ignoring the whole source directory.
+
+# opencode source copied in for REFERENCE ONLY (studying another agent harness).
+# Not a submodule and not tracked: it carries its own .git, so a plain `git add` would
+# register a gitlink (mode 160000) instead of files. Same treatment as sqlite_orm above.
+# Do not commit its contents; do not add it to .gitmodules.
+/3rdparty/opencode/
