@@ -3,13 +3,17 @@
 #include <FluWidget.h>
 
 #include "ImageAttach.h" // s18.6 图片输入：待发图片载荷类型进信号签名，moc 需要完整类型
+#include "SlashCompletion.h" // s18.10 `/` 补全判据（纯头）：成员存候选表，需完整类型
 
 #include <QList>
+#include <QVector>
 
 class PlainPasteTextEdit; // 只吃纯文本的 QTextEdit 子类（判据见 PasteText.h / PlainPasteTextEdit.h）
 class SendMsgButton;
 class FluComboBox;
+class SlashCommandPopup;
 class QHBoxLayout;
+class QHideEvent;
 class QPushButton;
 
 class ChatMsgEdit : public FluWidget
@@ -46,6 +50,7 @@ public:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 
 signals:
     // s18.6 图片输入批：签名多了一个待发图片清单。空清单时下游行为与改造前逐字相同
@@ -77,6 +82,13 @@ private:
     // 图片条显隐决定本控件高度上限（原固定 100 是按「约 3 行 + 工具行」定的）
     void applyColumnHeight();
 
+    // ---- s18.10 输入框 `/` 命令补全（判据在纯头 SlashCompletion.h）----
+    // 依当前文本 + 光标重算候选并显示/隐藏弹窗（接 textChanged / cursorPositionChanged）
+    void refreshSlashCompletion();
+    // 应用补全：把命令词换成 `/name `（用 QTextCursor 原地替换，保住撤销栈）
+    void acceptSlashCompletion(const QString &name);
+    void hideSlashCompletion();
+
     PlainPasteTextEdit *m_textEdit = nullptr;
     SendMsgButton *m_sendMsgButton = nullptr;
     FluComboBox *m_modelComboBox = nullptr;
@@ -102,4 +114,15 @@ private:
     // 由 eventFilter 里的 QEvent::InputMethod 按 preeditString 是否非空写入，
     // FocusOut 复位；Enter 分支只读不写（见 .cpp 口径说明）
     bool m_imeComposing = false;
+
+    // ---- s18.10 输入框 `/` 补全弹窗 ----
+    // 懒创建（首次需要时才 new）：构造期窗口祖先链还没成形，弹窗要在 showAbove 里挂到
+    // 当时的顶层窗口下。析构显式 delete——它被重挂到 window() 下，不随本控件自动销毁。
+    SlashCommandPopup *m_slashPopup = nullptr;
+    // 候选表（内置 + 自定义命令）：每次弹窗从隐藏到显示时重扫 commands 目录，
+    // 弹窗可见期间复用（每次按键都扫盘没必要）。
+    QVector<SlashCompletion::Candidate> m_slashCandidates;
+    // 补全替换期间的守卫：替换文本会同步触发 textChanged/cursorPositionChanged，
+    // 不屏蔽会在补全落地的瞬间又弹一次弹窗。
+    bool m_acceptingCompletion = false;
 };

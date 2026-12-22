@@ -24,6 +24,7 @@
 #include <QCoreApplication>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 namespace SlashCommands {
 
@@ -80,10 +81,40 @@ inline QString argumentOf(const QString &trimmed, const QString &command)
     return trimmed.mid(command.size() + 1).trimmed();
 }
 
+// ---- 命令元数据（/help 清单与输入框 `/` 补全弹窗共用的描述单源）----
+// 名字含前导 '/'（禁翻区），description 是给用户看的一行说明（translate）。
+// 只收「一条命令一行」的五条内置命令；/goal 的两条用法行是参数提示、不是可补全的命令名，
+// 留在 renderHelp 里单列。
+struct Entry
+{
+    QString name;
+    QString description;
+};
+
+inline QVector<Entry> entries()
+{
+    QVector<Entry> list;
+    list.append({help(), QCoreApplication::translate("SlashCommands", "显示本命令清单")});
+    list.append({version(), QCoreApplication::translate("SlashCommands", "显示当前版本")});
+    // /about 与 /help /version 同族（都是零模型调用的本地回显），故排在 /compact 之前；
+    // 插入位置会挪动 /compact 那行的下标，测试里按 value(N) 取行的断言须同步（刻意的耦合，
+    // 让「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红）。
+    list.append({about(), QCoreApplication::translate("SlashCommands", "显示软件简介")});
+    // /compact 与上面两条不同：它确实要调一次模型做摘要，不是零 token 回显。说明里把这件事
+    // 说出来——用户若以为它和 /help 一样免费，就会在长会话里反复敲，反而多烧 token。
+    list.append({compact(), QCoreApplication::translate(
+                                "SlashCommands", "立即压缩当前上下文（会调用一次模型做摘要）")});
+    list.append({goal(), QCoreApplication::translate("SlashCommands", "查看当前目标状态")});
+    return list;
+}
+
 // ---- /help 清单渲染 ----
 // 说明文字走 translate（context = "SlashCommands"，lupdate 手刷进两支 .ts）；
 // 命令名走 QStringLiteral 原样。顺序即展示顺序，新增命令在此追加一行即可。
-inline QString renderHelp()
+// 前五行由 entries() 渲染（与补全弹窗同一份文案单源）；/goal 的两条用法行单列。
+// extraSection：可选的附加段（用户自定义命令清单，见 CustomCommands::renderHelpSection），
+// 插在尾注之前；空串时输出与无参形态逐字节一致（tst_slashcommands 的行数断言不受影响）。
+inline QString renderHelp(const QString &extraSection = QString())
 {
     const QString title = QCoreApplication::translate(
         "SlashCommands", "可用命令：");
@@ -94,27 +125,8 @@ inline QString renderHelp()
 
     QStringList lines;
     lines << title;
-    lines << QStringLiteral("%1 - %2").arg(
-        help(),
-        QCoreApplication::translate("SlashCommands", "显示本命令清单"));
-    lines << QStringLiteral("%1 - %2").arg(
-        version(),
-        QCoreApplication::translate("SlashCommands", "显示当前版本"));
-    // /about 与 /help /version 同族（都是零模型调用的本地回显），故排在 /compact 之前；
-    // 插入位置会挪动 /compact 那行的下标，测试里按 value(N) 取行的断言须同步（刻意的耦合，
-    // 让「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红）。
-    lines << QStringLiteral("%1 - %2").arg(
-        about(),
-        QCoreApplication::translate("SlashCommands", "显示软件简介"));
-    // /compact 与上面两条不同：它确实要调一次模型做摘要，不是零 token 回显。说明里把这件事
-    // 说出来——用户若以为它和 /help 一样免费，就会在长会话里反复敲，反而多烧 token。
-    lines << QStringLiteral("%1 - %2").arg(
-        compact(),
-        QCoreApplication::translate("SlashCommands",
-                                    "立即压缩当前上下文（会调用一次模型做摘要）"));
-    lines << QStringLiteral("%1 - %2").arg(
-        goal(),
-        QCoreApplication::translate("SlashCommands", "查看当前目标状态"));
+    for (const Entry &entry : entries())
+        lines << QStringLiteral("%1 - %2").arg(entry.name, entry.description);
     lines << QStringLiteral("%1 <%2> - %3").arg(
         goal(),
         QCoreApplication::translate("SlashCommands", "完成条件"),
@@ -122,6 +134,8 @@ inline QString renderHelp()
     lines << QStringLiteral("%1 clear|stop|off|reset|none|cancel - %2").arg(
         goal(),
         QCoreApplication::translate("SlashCommands", "清除目标"));
+    if (!extraSection.isEmpty())
+        lines << extraSection;
     lines << footer;
 
     return lines.join(QLatin1Char('\n'));

@@ -131,6 +131,19 @@ inline constexpr int kImageMaxDisplayWidth = 420;
 /// 重排从 30-60 次/秒 × O(n) 降到停止后 1 次 × O(n)。
 inline constexpr int kBubbleRemeasureDebounceMs = 150;
 
+/// 输入框 `/` 命令补全弹窗（s18.10）：单行候选高度、与输入框的间隙、最小宽（基值，
+/// 实际值经 UiScale::scaled 放大）。弹窗宽度跟随输入框，不小于最小宽。
+/// 间隙基值 10 不是 4：弹窗贴的是**文本编辑子控件**顶边，它在输入框容器边框之下还有几个
+/// 像素内边距（真机像素剖面实锤 gap=4 时弹窗底边与容器 accent 边框只剩 1px，两条圆角边
+/// 挤在一起）。扣掉这段内边距后仍要留出肉眼可辨的浮空距离，故取 10。
+/// 行高基值 24（原 30）：这是**面板**里的紧凑列表行，不是聊天区可点击行，够放 13px 命令名
+/// + 12px 说明即可；30 是照抄补全列表的宽通行高，5 条候选就把面板顶到 160px 高、盖掉大半
+/// 消息区（用户真机反馈「菜单项还是有点大了」）。改这里必须同步 QSS 字号——两者一起决定
+/// 观感，且面板总高由 popupRowHeight() 显式算（见 SlashCommandPopup::showAbove）。
+inline constexpr int kCompletionRowHeight = 24;
+inline constexpr int kCompletionPopupGap = 10;
+inline constexpr int kCompletionPopupMinWidth = 260;
+
 // 同义常量防漂移（P3-6）：s17.3 把导航列与侧栏统一收窄到 225px，两个常量同值同义
 // （都表示左侧栏宽），下次若只改一处会出现「导航列比侧栏宽/窄」的错位。编译期钉住。
 static_assert(kSidebarWidth == kNavWidth,

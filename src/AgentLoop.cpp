@@ -98,6 +98,10 @@ AgentLoop::AgentLoop(const QString &sessionDataId, const QString &workDir, QObje
     // 修1 后目录数据不再进 system（见 makeContextInjection 注入块），仅供 load_skill 消费
     scanSkills();
 
+    // 用户自定义斜杠命令（<configRoot>/.lite-harness/commands/*.md，全局共享）：构造扫一次；
+    // run() 入口按需重扫（见 run() 内注释），令新增/修改 .md 立即生效
+    scanCommands();
+
     // 初始 system prompt（规格修1 静态化：仅工作目录 + 临时目录 + 编排规则 + 使用说明句/
     // 记忆声明静态段；记忆目录与召回改由 run() 续延构建的注入块随 payload 尾部下发）
     QJsonObject systemMessage;
@@ -178,6 +182,8 @@ void AgentLoop::setWorkDir(const QString &dir)
     // lcc s07 仅在启动时扫描一次；lite 有意超集：换工作目录时重扫技能并同步重建
     // system prompt（技能目录随工作目录走，避免陈旧清单误导模型）
     scanSkills();
+    // 自定义命令目录是全局的（不随 workDir），此处重扫只是保持与技能同节奏（幂等）
+    scanCommands();
 
     // 记忆目录（会话根/.memory/，见 sessionDataRoot）随注入的会话工作目录与 ID 解析，索引随新目录重读
     // （s07 重扫超集语义延伸至 s09）
@@ -323,10 +329,15 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
     // 带参形态（/help xxx）同样回显全清单：用户敲 /help 就是想看命令表，参数当噪音忽略，
     // 比「发给模型解释」省一整轮；`/helpfoo` 不命中（hasArgument 要求命令后紧跟空白）。
     const QString trimmed = userMessage.trimmed();
+    // 用户自定义斜杠命令：以 '/' 开头的输入先重扫 commands 目录（轻量：目录不存在即返回），
+    // 令用户新增/修改 .md 后无需重启即刻生效；非 '/' 输入零额外 IO。
+    if (trimmed.startsWith(QLatin1Char('/')))
+        scanCommands();
     if (SlashCommands::isBare(trimmed, SlashCommands::help())
         || SlashCommands::hasArgument(trimmed, SlashCommands::help()))
     {
-        emit commandNotice(SlashCommands::renderHelp());
+        emit commandNotice(SlashCommands::renderHelp(
+            CustomCommands::renderHelpSection(m_commands)));
         return;
     }
     // /version：同 goalNotice/help 的本地回显口径（零模型调用、不进 m_messages/history.json）。
@@ -368,6 +379,15 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
     if (SlashCommands::hasArgument(trimmed, SlashCommands::compact())) {
         compactNow(SlashCommands::argumentOf(trimmed, SlashCommands::compact()));
         return;
+    }
+
+    // 用户自定义命令（<configRoot>/.lite-harness/commands/*.md）：命中则把模板展开成一条
+    // 普通 user 消息继续既有回合链（不早退——命令的产物就是发给模型的一段话）。
+    // 位置：内置命令之后、goal 分流之前——保留名已在扫描期挡掉，与 /goal 无耦合；
+    // 展开结果不再二次判命令（防模板正文以 '/' 开头被当命令递归）。
+    if (tryExpandUserCommand(trimmed, &userMessage))
+    {
+        // userMessage 已被替换为展开后的模板文本，落历史/送模型都是它
     }
 
     const GoalManager::GoalInput goalInput = m_goal.parseInput(userMessage);

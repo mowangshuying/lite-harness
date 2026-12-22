@@ -2123,3 +2123,103 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **AGENTS.md 未动**：改后 27,967 码元距棘轮 28,000 仅余 33，本批细节全落本节。
 - **未做**：未 bump `project VERSION`、未打 tag、未提交（等用户裁决）；UIA 打开会话的真机目测留待用户
   真机确认颜色效果后随下一批收口。
+
+
+### 用户自定义斜杠命令批（2026-12-22 实测，非发布物）
+
+- **需求原话**：「调研下是否支持 opencode 那种自定义 command 呢」→「在 config/.lite-harness/commands 用于存放自定义的命令的 .md 文件。而不是单独某个会话享有」。
+  调研结论：此前**不支持**——斜杠命令是硬编码名单（`SlashCommands.h` 五条 + 六别名），无注册表、无参数模板；`skills/` 是唯一盘上来的 markdown 但归模型调（`load_skill`），不是用户敲的。本批按 opencode 语义落地最小闭环。
+- **改动面**：① `LitePaths.h` 加 `commandsDirFor(root)`/`commandsDir()` → `<configRoot>/.lite-harness/commands`（**全局共享**，与 `skills/` 同族，不随会话/workDir 隔离）；② 新纯头 `src/CustomCommands.h`（零 IO、仅 QtCore、**不 include AgentLoop.h**）：`isValidName`/`isReservedName`（help/version/about/compact/goal 内置优先）/`nameFromFileName`（`<name>.md`，后缀大小写不敏感）/`parseDocument`（极简 frontmatter 只认 `description:` 平面标量，无 frontmatter 整体为正文，空正文不注册，缺 description 取正文首行截 60 码元 + `...`，剥 BOM/CRLF）/`expand`（`$ARGUMENTS` + `$1..$9`，越界空串，**无占位符时参数追加到末尾**空行分隔，其余 `$` 原样）/`positionalArgs`/`renderHelpSection`；③ 新 TU `src/AgentLoopCommands.cpp`：`scanCommands()`（目录缺失静默为空、文件名升序、canonical 路径越界防护、单文件读失败跳过、同名覆盖保先插入位）、`tryExpandUserCommand()`；④ `AgentLoop.h` 加 `m_commands` 与两个方法声明；`AgentLoop.cpp` 构造 + `setWorkDir` 扫一次，`run()` 入口**仅当输入以 `/` 开头**时重扫（新增/改 .md 免重启即生效，非斜杠输入零额外 IO），展开点在内置命令之后、`m_goal.parseInput` 之前（展开后继续既有回合链，不早退）；`/help` 把 `renderHelpSection(m_commands)` 交给 `SlashCommands::renderHelp(extraSection)`；⑤ `SlashCommands.h::renderHelp` 加默认参 `extraSection`（空串时输出逐字节不变，tst_slashcommands 9 行断言不受影响），插在尾注之前。
+- **断言数（当轮实跑，非推算）**：新套件 `tst_customcommands` 66 条（文件名/保留名/frontmatter/展开/help 段/目录单源/读源码接线隔离，零夹具恒跑），`kSuiteFloors` 登记 `{"customcommands",66}`、求和 2984→**3050**；无夹具实跑 `pass=3050 fail=0 skip=35`（与表求和逐条对上）、`EXIT=0`；套件数 +1。CI `LITE_TEST_MIN_PASS` 3596→**3655**（3996+66=4062 ×0.9≈3655.8 取整）。
+- **踩坑两条**：① 断言「纯头不 include AgentLoop.h」必须**剥注释**再判——头注释里「本头绝不 include AgentLoop.h」会自证失败（tst_slashcommands 同型先例）；② 断言「展开先于 goal 分流」的 `indexOf("m_goal.parseInput")` 会命中 `/compact` 注释里那处提及（`AgentLoop.cpp` 注释在代码前）——同样剥注释后判。
+- **i18n**：`scripts/update-i18n.ps1` 用 `powershell -NoProfile -ExecutionPolicy Bypass -File` 跑通，新增 `CustomCommands` context 1 条（`自定义命令（来自 commands 目录）：`）；en 补 `Custom commands (from the commands directory):`，zh_CN 保持译文=源文。
+- **文档**：`AGENTS.md` LitePaths 派生清单加 `commandsDirFor`、路径节 `skills/`→`skills/`、`commands/` **全局共享一套**（27967→**27996** 码元，棘轮 28000 内，`tst_agentsize` 15/0）；`docs/doc.md` 目录树加 `commands/<name>.md` 行、TU 表加 `AgentLoopCommands.cpp` 行。
+- **验证**：全目标 Release 构建（未加 `--target`）——`build/bin/lite-harness.exe` 与 `build/tests/lite-harness-tests.exe` 均重链，日志 `error C`/`LNK[0-9]{4}`/`: error`/`FAILED` 0 命中；直跑测试 exe `pass=3050 fail=0 skip=35`、`EXIT=0`。
+- **未做**：`` !`bash` `` 注入与 `@file` 引用（opencode 的另两个模板特性）未做——前者要过权限门，属独立决定；不做输入框 `/` 补全弹窗（现状内置命令也无补全）；未 bump VERSION、未提交（等用户裁决）。
+
+### 输入框 `/` 命令补全弹窗批（s18.10，2026-12-22 实测，非发布物）
+
+- **需求原话**：「输入框 / 补全弹窗 这个需要去做呀」（上一批自定义斜杠命令批末尾明写「不做输入框 `/` 补全弹窗」的欠账）。
+- **改动面**：
+  ① 新纯头 `src/SlashCompletion.h`（`SlashCompletion` 命名空间，零 IO、仅 QtCore、不占测试目标 TU 清单）：
+     `context(text,cursorPos)` 判「光标是否在可补全的斜杠命令词里」（前导空白后首个非空白必须是 `/`，光标须在命令词内且未越过词尾空白——与宿主 `trimmed` 判 `startsWith` 同口径；过了空白即参数区不再补全）；
+     `filter(all,prefix)`（大小写不敏感前缀匹配、保序）；`apply(text,ctx,name)` → `{text,cursorPos,replacement}`（token → `/name `，词后已跟空白时不插双空格）；
+     `moveSelection(current,count,delta)` 环绕；`candidates(custom)` = 内置五条 + 自定义命令（名字不带前导 `/`，与 `CustomCommands::Command::name` 同口径）。
+  ② `src/SlashCommands.h` 加 `Entry` + `entries()`（五条内置命令的「名 + 一行说明」表），`renderHelp()` 前五行改由它渲染——**描述文案与补全弹窗单源**；输出逐字节不变（`tst_slashcommands` 9 行/`value(4)` compact 行断言原样通过）。无新增 tr 词条（复用既有源文），`.ts` 未动。
+  ③ 新扫描口 `src/CommandCatalog.h/.cpp`（QtCore-only）：把 `AgentLoop::scanCommands` 的目录遍历原样搬出为 `CommandCatalog::scanDir(commandsDir)`（升序/只认 .md/canonical 越界跳过/读失败跳过/同名覆盖保先插入位），`AgentLoopCommands.cpp` 只留 `m_commands = CommandCatalog::scanDir(LitePaths::commandsDir())`；`ChatMsgEdit` 的补全候选也读它——**一个扫描口，两处消费**。`CommandCatalog.cpp` 进测试目标清单（QtCore-only 合规）。
+  ④ 新弹窗 `src/SlashCommandPopup.h/.cpp` + 三主题 `stylesheet/<theme>/SlashCommandPopup.qss`：候选行 = `/name` + 说明；选中行 `[selected="true"]` 动态属性驱动（换选中必 unpolish/polish 行与其子 label）；**不抢焦点**（`Qt::ToolTip | FramelessWindowHint` + `WA_ShowWithoutActivating` + `NoFocus`）——键盘始终留在输入框；`showAbove(anchor)` 贴输入框上方、放不下落下方、按窗口宽钳 x、宽度跟随输入框且不小于 `kCompletionPopupMinWidth`；鼠标按下/悬停经 eventFilter 选中并 `emit accepted(name)`。
+  ⑤ `ChatMsgEdit` 接线：`textChanged`/`cursorPositionChanged` → `refreshSlashCompletion()`（判据全走纯头；弹窗从隐藏到显示时重扫 commands 目录，可见期间复用）；`eventFilter` 的 KeyPress 先吃掉 Up/Down/Tab/Esc，Enter 在「前缀 == 选中候选」时**不补全直接发送**（否则敲完 `/help` 回车得按两次）；`acceptSlashCompletion` 用 `QTextCursor` 整段替换（保住撤销栈，`m_acceptingCompletion` 屏蔽替换期间的重入），文本与光标位都取 `apply()` 结果；发送/失焦/回合忙/`hideEvent` 均收起弹窗；析构显式 `delete`（弹窗被重挂到 `window()` 下）。
+  ⑥ `LayoutConstants.h` 加 `kCompletionRowHeight=30`/`kCompletionPopupGap=4`/`kCompletionPopupMinWidth=260`（基值，走 `UiScale::scaled`）。
+- **断言数（当轮实跑，非推算）**：新套件 `tst_slashcompletion` 无夹具 66 条（context 13 / filter 6 / apply+moveSelection 12 / candidates 6 / entries 单源 8 / 接线隔离 21），带夹具 71 条（+目录扫描夹具组 5）；`kSuiteFloors` 登记 `{"slashcompletion",66}` 并把 `customcommands` 66→67（扫描口搬走后多一条「AgentLoop 走共用扫描口」接线断言），求和 3050→**3117**；无夹具实跑 `pass=3117 fail=0 skip=36`（skip 35→36 是新增夹具组在缺变量时的诚实 skip）、带夹具 `pass=4134 fail=0 skip=1`，套件 63 个三口径 63/63/63；CI `LITE_TEST_MIN_PASS` 3655→**3720**（4134×0.9≈3720.6 取整，约 10% 余量）。
+- **踩坑**：① 弹窗若用 `Qt::Popup` 会抢键盘——第一次弹出后后续字符进不到 `QTextEdit`，过滤立刻断掉；改 `Qt::ToolTip` + `WA_ShowWithoutActivating` + `NoFocus`，键盘导航全由 `ChatMsgEdit::eventFilter` 驱动。② 补全替换走 `setPlainText` 会清空撤销栈（Ctrl+Z 撤不回去），改用 `QTextCursor` 单次 edit block 替换。③ 替换文本会同步触发 `textChanged`/`cursorPositionChanged`，不设重入守卫会在补全落地瞬间又弹一次弹窗。④ `apply()` 与 UI 必须同一份文本来源：早先想用 `QTextCursor` 只替换 token 段，但 `apply()` 会吃掉词后那个空格，两处结果会差一个空格——改 UI 整段写回 `applied.text` 后单源。⑤ 源码断言「纯头不含 QWidget」必须剥注释（头注释里写着「绝不 include QWidget 系」）。
+- **文档**：`docs/doc.md` L3 加 `SlashCommandPopup` 行、L6 加 `SlashCompletion.h` 行、TU 表加 `CommandCatalog.cpp` 行；`AGENTS.md` **未动**（27996 码元距棘轮 28000 仅余 4，`tst_agentsize` 15/0 通过）。
+- **验证**：先重 configure（GLOB 只在 configure 期求值）再全目标 Release 构建——日志 938 行、`error C`/`LNK[0-9]{4}`/`: error`/`FAILED`/`error MSB` 0 命中，`build/bin/lite-harness.exe`（09:47:26）与 `build/tests/lite-harness-tests.exe`（09:47:47）均重链；直跑测试 exe 两口径 EXIT 均 0：无夹具 `pass=3117 fail=0 skip=36`、带夹具 `pass=4134 fail=0 skip=1`（`SUITE slashcompletion pass=66/71`、`SUITE customcommands pass=67`）。
+- **未做**：真机 GUI 目测（弹窗观感/位置/键盘手感）未做，待用户确认；`i18n` 未动（无新增源文）；未 bump `project VERSION`、未打 tag、未提交（等用户裁决）。
+
+
+### 输入框 `/` 补全弹窗真机修正批（s18.10，2026-12-22 实测，非发布物）
+
+- **背景**：`/` 补全弹窗首批实现后用户真机反馈「菜单都没显示出来」，并给 opencode 命令面板参考图。真机排查（诊断日志 slashdiag + Win32 点击/按键自动化）实锤**三层问题**，本批全部修复：
+  ① **首版弹窗形态崩溃**：`SlashCommandPopup` 用 `Qt::ToolTip` 顶层窗口 + 在 textChanged 信号栈里 `setParent` 换宿主——真机敲 `/` 后进程消失（pid 19184，日志尾 QPainter 告警墙，无 WER 记录）。修：改为**普通子控件覆盖层**（不设任何窗口标志，`showAbove` 里 child→child 重挂到顶层窗口下），键盘始终留在输入框，导航全由 `ChatMsgEdit::eventFilter` 驱动；修后真机敲键进程存活。
+  ② **中文 IME 根因（用户看不到弹窗的直接原因）**：真机 slashdiag 日志实锤——中文 IME（微软拼音等）把 `/` 键转成**全角顿号「、」**上屏（`enter text=、 cursor=1` → `ctx active=false`），`/` 字符根本不存在，补全上下文永不激活；且后续字母进拼音组合，连过滤都做不了。opencode 是终端应用没有这一层。修：`InputMethodEvent` 里**空输入框（trimmed）收到「、」/「／」提交时改写为半角 `/`** 并吞掉该提交——修后真机日志 `enter text=/ cursor=1` → `ctx active=true` → `candidates=5 filtered=5` → `showAbove popupW=792 popupH=160 visible=true` → `popup visible=true`（弹窗真机出现实锤）。IME 组合态下字母过滤仍不可用（拼音组合吃字母），但核心闭环「敲 `/` 见全部命令 → ↑↓ 选 → Tab/Enter 补全」可用；英文标点模式（半角 `/` 直上屏）全功能可用。
+  ③ **同键双刷新闪烁**：一次按键连发 textChanged + cursorPositionChanged，第二次刷新整表重建已显示的行，弹窗高度塌成 10px 一帧（日志 `showAbove popupH=10`）。修：`setCandidates` 同表（逐条 name+description 相等）跳过重建，只重置选中。
+- **改动面**：`src/SlashCommandPopup.cpp`（去窗口标志 / setCandidates 同表跳过重建）、`src/ChatMsgEdit.cpp`（InputMethod 分支加 IME 顿号改写）、`stylesheet/light/SlashCommandPopup.qss`（观感对齐参考图：白底 + 选中行浅灰 rgb(241,242,244)，弃淡蓝选中）、`tests/tst_slashcompletion.cpp`（+1 IME 改写接线断言，66→67）。
+- **断言数（当轮实跑，非推算）**：`slashcompletion` 66→**67**（无夹具）/+5 夹具组；`kSuiteFloors` `{"slashcompletion",66→67}`，求和 3117→**3118**；无夹具实跑 `pass=3118 fail=0 skip=36`、带夹具 `pass=4135 fail=0 skip=1`（`SUITE slashcompletion pass=72/67`）；CI `LITE_TEST_MIN_PASS` 3720→**3721**（4135×0.9≈3721.5 取整）。
+- **诊断手段沉淀**：slashdiag 临时 LOG_DEBUG 已验证后拆除（含误删变量声明导致一轮编译红，已修）；GUI 自动化在本机不可靠——UIA 全树遍历会挂起（两次 120s 超时），SetForegroundWindow 后台进程被拒，**可用路径 = AttachThreadInput 抢前台 + SetPhysicalCursorPos/mouse_event 真实点击 + SendKeys**；FluLogUtils 日志**运行期缓冲、退出才 flush**（`__deinit`），读运行中实例的日志恒为空——取证必须先优雅关闭实例（WM_CLOSE）。
+- **验证**：增量 Release 构建无 error（exe 10:37:15）；两口径测试 EXIT=0（4135/3118）；真机 probe（pid 10172）敲 `/he` 全链路日志实锤弹窗出现。
+- **未做**：IME 组合态下的字母过滤（需吃掉拼音组合或引导用户切英文标点，属交互裁决）；真机目测弹窗观感（参考图已对齐，待用户确认）；未提交（等用户裁决）。
+
+
+### 输入框 `/` 补全弹窗真机修正批二（s18.10，2026-12-22 实测，非发布物）
+
+- **用户反馈**：真机敲 `/h` 没有菜单（附截图：build/bin 实例、输入框 `/h`、无弹窗）。
+- **根因（slashdiag 日志实锤）**：`/` 上屏后菜单**确实出现**（`text=/ → ctx active=true → filtered=5 → popup visible=true h=160`）；随后 `h` 被搜狗拼音转成汉字上屏（probe 复现：空格让候选上屏，日志 `enter text=/好 cursor=2 → prefix=好 → filtered=0`）——**前缀无匹配 → 菜单被自动隐藏**。用户的感知即「敲 /h 没有菜单」。中文 IME 下字母永远会变成汉字前缀，这条隐藏路径对中文用户必然触发；英文模式 `/h` 时 h 直接上屏 → prefix=h → filtered=1（/help）正常。
+- **修复**：纯头 `SlashCompletion.h` 新增 `filterOrAll(all, prefix)`——**前缀无匹配时回落显示全部候选而非空表**（输入以 `/` 开头且未进参数区就是命令意图，保持菜单可 ↑↓ 选择；空格进参数区、Esc、失焦、发送才收起）。`ChatMsgEdit::refreshSlashCompletion` 改用它。想用字母实时过滤：切英文输入模式（搜狗 Shift 切英文）后 `/h` 即过滤出 /help。
+- **断言数（当轮实跑，非推算）**：`slashcompletion` 67→**71**（filterOrAll 直测 3 条 + 接线断言 1 条），`kSuiteFloors` 求和 3118→**3122**；无夹具实跑 `pass=3122 fail=0 skip=36`、带夹具 `pass=4139 fail=0 skip=1`（`SUITE slashcompletion pass=71/76`）；CI `LITE_TEST_MIN_PASS` 3721→**3725**（4139×0.9≈3725.1 取整）。
+- **取证手段**：probe v10 = AttachThreadInput 抢前台 + 真实点击输入框 + SendKeys `/h` + 空格（让候选上屏）+ CopyFromScreen 截图两张 + WM_CLOSE flush 日志——完整复现用户序列（`/` → 菜单出现 → 「好」上屏 → 菜单消失）。
+- **验证**：增量 Release 构建无 error（exe 11:22:40）；两口径测试 EXIT=0（4139/3122）。
+- **已知边界（登记）**：中文 IME 组合态字母过滤仍不可用（字母进搜狗候选框，应用无感知——TSF 自绘组合串，InputMethodEvent 拿不到 preedit）；用户路径 = 敲 `/` 见全部 → ↑↓ + Tab/Enter。要过滤就切英文模式。是否把「英文模式提示」画进菜单底部，待用户裁决。
+
+
+### 输入框 `/` 补全弹窗真机修正批三（s18.10，2026-12-22 实测，非发布物）
+
+- **用户反馈**：敲 `/v` 菜单还是看不见（附截图，build/bin 实例、深色主题）。
+- **根因（像素取证）**：菜单**其实渲染了**——probe v11 截图像素统计：敲 `/v` 后弹窗区域 bright(>150) 亮色文字像素 597、弹窗底色 rgb(40,40,40) 大面积存在；但 dark 主题下**弹窗底色与消息区背景几乎同色**（弹窗区均色 RGB(49,49,49) vs 背景 RGB(41,41,41)），肉眼基本无法分辨，1 行候选时尤甚——「菜单在但看不见」。
+- **修复（QSS-only，三主题同步改 dark/atomOneDark）**：面板提亮一档（dark 40→58、atom 40,44,52→58,64,74）+ 边框加强（alpha 42→70）+ 选中行再亮一档（dark 62→74、atom 60,67,79→76,84,98）+ 描述字色提亮（169→190 / 147→196,204,214）。light 保持白底（参考图观感）。
+- **验证（像素复测）**：修后弹窗区域 avgRGB=(65,65,65)、dark40 仅 926（旧 23273）vs 背景 avgRGB=(42,42,42)——面板与背景对比拉开，弹窗肉眼可辨；空格（进参数区）后弹窗收起恢复背景色 (42)。
+- **语义澄清（日志+像素联合结论）**：敲 `/` 菜单确实出现且渲染；中文 IME 组合态下字母挂在搜狗候选框（应用无感知），空格确认后字母上屏、命令词完成（空格被 IME 消费不进参数区）或穿透进参数区，菜单按语义收起/保持。**中文模式下可用操作 = ↑↓ 选择 + Tab/Enter**（↑↓ 在组合态会被搜狗接管，须先 Esc 取消组合或切英文）；**实时过滤（如 /ve → /version）需英文输入模式**——是否在菜单底部加「切英文可过滤」提示条，待用户裁决。
+- **改动面**：`stylesheet/dark/SlashCommandPopup.qss`、`stylesheet/atomOneDark/SlashCommandPopup.qss`（纯 QSS，判据/测试/floors 不动）。
+
+### 输入框 `/` 补全弹窗真机修正批四（s18.10，2026-12-22 实测，非发布物）
+
+- **用户反馈**：批三提亮配色后仍报「敲 `/v` 菜单看不见」，且追问「只剩 1 条候选时为啥不弹出」。
+- **根因①（slashdiag 日志实锤）**：候选 5→1 时 `setCandidates` 走整表重建（delete+addWidget），布局失效默认异步投递，同一轮信号栈里 `adjustSize()` 拿到的 sizeHint 只含「上下 padding + 边框」= **h=10**（日志 `shown rows=5 h=160` 紧接 `shown rows=1 h=10`），面板塌成一条缝——用户感知即「菜单没弹出」。修：`setCandidates` 尾部与 `showAbove` 各补一次同步 `activate()`。
+- **根因②（同轮日志实锤）**：外部窗口（搜狗候选窗/其它应用）抢前台派发 `FocusOut(reason=ActiveWindow)`，被 `ChatMsgEdit::eventFilter` 当成「用户离开输入框」直接收菜单。修：**豁免** `Qt::ActiveWindowFocusReason`——整个应用失活时输入框仍是本窗口的焦点控件，回来还要继续敲；只有焦点被应用内别处拿走（Other/Popup/Mouse 等）才收起。
+- **断言数（当轮实跑）**：`slashcompletion` 71→**74**（接线断言 +3：两处 activate 守卫 + FocusOut 豁免），求和 3122→**3125**；无夹具 `pass=3125 fail=0 skip=36`、带夹具 `pass=4142 fail=0 skip=1`；CI `LITE_TEST_MIN_PASS` 3725→**3727**。
+- **本批结论需更正**：根因① 的 activate 修法**实测无效**——重建后日志仍是 `rows=1 h=10`（见批五），根因② 的 FocusOut 豁免有效。
+
+### 输入框 `/` 补全弹窗真机修正批五（s18.10，2026-12-22 实测，非发布物）
+
+- **触发**：批四构建（exe 11:51:55 带临时诊断日志）跑 probe v13 复测，日志 `shown rows=1 h=10 y=797` —— **两处 `activate()` 都没能救回高度**，弹窗照旧一条缝。结论：不该继续哄布局，而应**根本不依赖布局给尺寸**。
+- **修复**：`SlashCommandPopup::showAbove` 改**显式算高** —— `height = 行数 × popupRowHeight() + 2 × popupPadding() + 2`（+2 为 QSS 1px 边框上下各一），`setFixedSize(width, height)` 一次定死，**删掉全部 `adjustSize()`**；`rebuildRows` 的行高与构造的 padding 统一走 `popupRowHeight()`/`popupPadding()` 这对匿名函数（行高与总高算式单源，否则两处各写一遍必然漂移）。`setCandidates` 的 `m_rowsLayout->activate()` 保留但**职责改写**：只保证新行立刻有几何可绘制/可命中，不再声称它负责高度。
+- **验证（日志 + 像素双证）**：同 probe v13（Shift 切英文 + `/v`）修后日志 `shown rows=1 h=40 y=767`（旧 `h=10 y=797`）；截图像素剖面 x=800 纵扫 —— y799 边框 106、y800-803 面板底 58、**y804-833 选中行 74（整 30px）**、y834-837 面板底 58、y838 边框 106，面板总高 40px 与算式逐像素对上，1 条候选时菜单肉眼可见且行高完整。
+- **断言数（当轮实跑）**：`slashcompletion` 74→**76**（删失效的 `layout()->activate()` 断言 1 条，新增「显式定高 setFixedSize」/「禁 adjustSize」/「行高+padding 单源」3 条），求和 3125→**3127**；无夹具 `pass=3127 fail=0 skip=36`、带夹具 `pass=4144 fail=0 skip=1`（ctest `1/1 Test #1: lite-harness-tests ... Passed`，5.96s）；CI `LITE_TEST_MIN_PASS` 3727→**3729**（4144×0.9≈3729.6）。
+- **纪律沉淀**：**行增删后的高度绝不信 adjustSize/sizeHint**——Qt 布局失效是异步投递的，同轮信号栈里量到的是旧值，`activate()` 补一刀也不保证（本轮实测）；能显式算就显式算，算式与绘制同源。
+- **收尾**：临时诊断 `LOG_DEBUG "slashdiag:..."` 与 `ChatMsgEdit.cpp` 的 `LiteLog.h` include 已随本批删除（取证完成后拆）；`SlashCommandPopup.h` 头注释与 `docs/doc.md` 模块行同步改为「普通子控件覆盖层 + 显式算高」（旧注释还写着 ToolTip 形态）。
+- **未做**：未提交（等用户真机复测裁决）；`AGENTS.md` 未动。
+### 输入框 `/` 补全弹窗与输入框间隙批（s18.10，2026-12-22 实测，非发布物）
+
+- **用户反馈**：菜单能弹出了，但**弹窗底边和输入框顶边挤在一起**（附截图：5 条候选、红框标出两者之间那条缝）。
+- **实测（像素剖面 x=800）**：批五那版 `kCompletionPopupGap=4` 下，面板下边框 y=838、输入框容器 accent 边框 y=839——**净间隙只剩 1px**。原因：`showAbove` 量的 anchor 是 `m_textEdit`（文本编辑子控件）顶边，它本身已在输入框容器边框之下约 3px（容器边框 + 内边距），4px 的 gap 被这段内边距吃掉大半。
+- **修复**：`LayoutConstants.h` 的 `kCompletionPopupGap` 基值 **4→10**（仍走 `UiScale::scaled`，注释写明「量的是子控件顶边、要扣掉容器内边距」这个坑，免得下次有人改回 4）。
+- **验证（像素复测）**：修后 x=800 纵扫 —— 面板上边框 y=673、选中行 y=678-707（整 30px）、面板下边框 y=832、**y=833-838 是纯背景 40,40,40（6px 净间隙）**、y=839 输入框 accent 边框；面板总高 `832-673+1=160 = 5×30+2×4+2` 与批五算式逐像素对上。
+- **断言数**：**本批未增删断言**（只改常量值），`layoutconst` 4/0、`slashcompletion` 76/0 实跑不变；两口径复跑 pass=3127 fail=0 skip=36（无夹具）/pass=4144 fail=0 skip=1（带夹具），floors 与 CI `LITE_TEST_MIN_PASS` 不动。
+- **未做**：未提交（等用户真机复测裁决）；`AGENTS.md` 未动。
+### 输入框 `/` 补全弹窗紧凑行高批（s18.10，2026-12-22 实测，非发布物）
+
+- **用户反馈**：间隙修好后仍嫌「菜单项还是有点大了」，要求调高度与字体。
+- **改动（三处同源，一次改齐）**：① `LayoutConstants.h` `kCompletionRowHeight` **30→24**（注释写明这是**面板内紧凑列表行**、不是聊天区可点击行，30 是照抄宽通行高把 5 条候选顶到 160px 盖掉大半消息区）；② `SlashCommandPopup::rebuildRows` 行内左右留白与名/述间距 **10→8**（随行的横向密度一起收）；③ 三主题 `SlashCommandPopup.qss` `#completionName` **14px→13px**，`#completionDesc` **保持 12px**（边缘文字下限，见 QSS 模块规则）。
+- **验证（像素剖面 x=340..700 逐行）**：修后 5 行候选面板 y703→832 总高 **130px = 5×24+2×4+2**（旧 160px），每行墨迹 673/679/657/1644/769、**字形高 11–14px 完整落在 24px 行内未被裁切**；间隙保持上一批的 6px 净距（面板下边框 y=832、输入框 accent 边框 y=839）。
+- **取证踩坑（登记以免重犯）**：第一次剖面误报「5 行只有第 4 行有文字」——扫描窗口 x 起点取了 553（落在文字右侧）且行边界按旧 30px 算。结论：**改行高后必须重算行边界与文字列区间再判有无**，别拿旧几何的窗口去量新几何。
+- **断言数**：**本批未增删断言**（只改常量值与 QSS 字号），`layoutconst` 4/0、`slashcompletion` 76/0 实跑不变；两口径复跑 `pass=3127 fail=0 skip=36`（无夹具）/`pass=4144 fail=0 skip=1`（带夹具，ctest `1/1 Test #1: lite-harness-tests ... Passed` 5.94s），floors 与 CI `LITE_TEST_MIN_PASS` 不动。行高值本身**没有断言钉住**（改回 30 不会红），要长期防「又变大」得另加常量断言，待用户裁决。
+- **未做**：未提交（等用户真机复测裁决）；`AGENTS.md` 未动（27996 码元）。

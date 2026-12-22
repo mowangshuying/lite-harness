@@ -19,12 +19,12 @@
         <translation>历史文件解析失败：%1</translation>
     </message>
     <message>
-        <location filename="../src/AgentLoop.cpp" line="+308"/>
+        <location filename="../src/AgentLoop.cpp" line="+314"/>
         <source>Agent 仍在运行中，请等待完成后再发送。</source>
         <translation>Agent 仍在运行中，请等待完成后再发送。</translation>
     </message>
     <message>
-        <location line="+80"/>
+        <location line="+94"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>已忽略 %1 张附图（/goal 只取文本条件）</translation>
     </message>
@@ -173,7 +173,7 @@
         <translation>*Error:* Agent 仍在运行中，请等待完成后再发送</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+75"/>
         <source>*Error:* %1</source>
         <translation>*Error:* %1</translation>
     </message>
@@ -402,6 +402,14 @@
     </message>
 </context>
 <context>
+    <name>CustomCommands</name>
+    <message>
+        <location filename="../src/CustomCommands.h" line="+256"/>
+        <source>自定义命令（来自 commands 目录）：</source>
+        <translation>自定义命令（来自 commands 目录）：</translation>
+    </message>
+</context>
+<context>
     <name>InfoSlotSettingCard</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="-153"/>
@@ -532,7 +540,7 @@
 <context>
     <name>MessageBubbleWidget</name>
     <message>
-        <location filename="../src/MessageBubbleWidget.cpp" line="+174"/>
+        <location filename="../src/MessageBubbleWidget.cpp" line="+219"/>
         <source>复制</source>
         <translation>复制</translation>
     </message>
@@ -542,7 +550,7 @@
         <translation>全选</translation>
     </message>
     <message>
-        <location line="+144"/>
+        <location line="+153"/>
         <source>[图片未能显示]</source>
         <translation>[图片未能显示]</translation>
     </message>
@@ -1573,7 +1581,7 @@
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+88"/>
+        <location filename="../src/SlashCommands.h" line="+90"/>
         <source>可用命令：</source>
         <translation>可用命令：</translation>
     </message>
@@ -1623,7 +1631,7 @@
         <translation>清除目标</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>未知</source>
         <translation>未知</translation>
     </message>

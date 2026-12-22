@@ -14,6 +14,7 @@
 #include <functional>
 
 #include "AgentConstants.h" // m_maxToolIterations 成员初值取轮次上限默认常量（第十二轮）
+#include "CustomCommands.h" // 用户自定义斜杠命令（<configRoot>/.lite-harness/commands/*.md）纯判据头
 #include "ImageAttach.h"    // s18.6 图片输入批：run() 的待发图片形参类型
 #include "BackgroundTasksManager.h"
 #include "CompactManager.h"
@@ -542,6 +543,15 @@ private:
     // "Error: Unknown skill '{name}'"（lcc load 等价）
     QString runLoadSkill(const QJsonObject &args) const;
 
+    // ---- 用户自定义斜杠命令（<configRoot>/.lite-harness/commands/*.md，全局共享）----
+    // 扫描 commands 目录重建 m_commands（目录缺失静默为空；文件名升序遍历；
+    // 同名后扫到的覆盖先扫到的）。扫描时机：构造 + setWorkDir + 每次 run() 入口（轻量，令
+    // 用户新增/修改 .md 立即生效，无需重启）。
+    void scanCommands();
+    // 命中用户命令则把模板展开后写入 userMessage 并返回 true（早退于 goal 分流之前；
+    // 内置命令优先，保留名在 CustomCommands::isReservedName 处已被挡在注册之外）
+    bool tryExpandUserCommand(const QString &trimmed, QString *userMessage) const;
+
     // ---- 记忆（lcc s09 MemoryManager：独立类承接存储与三条 LLM 链，本类持有实例）----
     // 以当前工作目录/会话根/技能目录使用说明句重建 m_messages[0] 的 system prompt
     //（规格修1 静态化：调用点=构造/setWorkDir/loadSavedHistory，run() 召回不再逐轮重写 [0]，
@@ -631,6 +641,7 @@ private:
     QString m_workDir;               // 工作目录，默认 QDir::currentPath()（构造时初始化）
     QString m_sessionDataId;         // 会话数据目录短 ID（构造注入）；空=回退全局 .lite-harness。置于 init-list 末位：子对象声明序无关（其注入 lambda 均为 [this] 惰性读取 sessionDataRoot），真正不变量=成员 init 早于构造体内 m_cron.start() 的 durable 装载
     QVector<Skill> m_skills;         // 技能表（lcc s07）：构造与 setWorkDir 时扫描重建，仅主线程访问
+    QVector<CustomCommands::Command> m_commands; // 用户自定义斜杠命令（全局 commands 目录）：run() 入口重扫
     QVector<QJsonObject> m_messages; // 对话历史（仅主线程访问，无需 mutex）
     bool m_running = false;          // 防并发（尽量只主线程）；P2 起写入一律经 setRunning（runningChanged 同点发射）
     QPointer<QOpenAi::ChatStream> m_currentStream = nullptr; // 当前 ChatStream（弱引用，类型化后取消处免 static_cast 向下转型）

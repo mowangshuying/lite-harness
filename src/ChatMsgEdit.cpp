@@ -11,6 +11,7 @@
 #include <QClipboard>
 #include <QKeySequence>
 #include <QKeyEvent>
+#include <QHideEvent>
 #include <QMimeData>
 #include <QStyle>
 #include <QInputMethodEvent>
@@ -24,7 +25,10 @@
 #include <FluComboBox.h>
 #include <FluPushButton.h> // s18.6 待发图片芯片与「清除」钮（三主题 QSS 现成，不新增样式表）
 #include "AgentConstants.h" // 模型清单单源（config.json 可配置，取值见 AgentConst::modelOptions()）
+#include "CommandCatalog.h" // s18.10 补全候选的自定义命令来源（与 AgentLoop 共用同一扫描口）
 #include "LayoutConstants.h"
+#include "LitePaths.h" // s18.10 commands 目录单源（补全弹窗扫它）
+#include "SlashCommandPopup.h" // s18.10 `/` 补全弹窗（判据在 SlashCompletion.h）
 #include "UiScale.h" // P0 字号缩放：输入框最大高按启动倍率放大
 #include "ThemeAware.h"
 
@@ -302,10 +306,17 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
     // 作为 bind 的 extraRefresh 挂入（原对 m_modelComboBox 的独立 connect 一并收敛，
     // bind 连接以本控件为 context，combo 随父销毁，生命周期等价）
     ThemeAware::bind("ChatMsgEdit.qss", this, [this] { m_modelComboBox->onThemeChanged(); });
+
+    // s18.10 输入框 `/` 命令补全：文本与光标变化都重算候选（判据在纯头 SlashCompletion.h）
+    connect(m_textEdit, &QTextEdit::textChanged, this, [this] { refreshSlashCompletion(); });
+    connect(m_textEdit, &QTextEdit::cursorPositionChanged, this, [this] { refreshSlashCompletion(); });
 }
 
 ChatMsgEdit::~ChatMsgEdit()
 {
+    // 弹窗在 showAbove 里被重挂到顶层窗口下（覆盖层，不随本控件自动销毁）——这里显式回收
+    delete m_slashPopup;
+    m_slashPopup = nullptr;
 }
 
 void ChatMsgEdit::setCurrentModel(const QString &model)
@@ -431,6 +442,92 @@ void ChatMsgEdit::applyBusyState()
     m_sendMsgButton->setStopMode(m_turnBusy);
     // tooltip 与无障碍名由 SendMsgButton::setStopMode 按形态单源维护（P1-B）：
     // 原先在这里再设一次，既双源、又因首次 setTurnBusy(false) 同值早退而漏设
+    if (m_turnBusy)
+        hideSlashCompletion(); // 回合运行中禁用输入框：补全弹窗一并收起，免得浮在禁用框上
+}
+
+// ---- s18.10 输入框 `/` 命令补全 ----
+
+void ChatMsgEdit::refreshSlashCompletion()
+{
+    // 补全替换期间的同步信号不重算（否则替换完立刻又弹一次）
+    if (m_acceptingCompletion)
+        return;
+    if (!m_textEdit || m_turnBusy)
+    {
+        hideSlashCompletion();
+        return;
+    }
+    const QString text = m_textEdit->toPlainText();
+    const int cursorPos = m_textEdit->textCursor().position();
+    const SlashCompletion::Context ctx = SlashCompletion::context(text, cursorPos);
+    if (!ctx.active)
+    {
+        hideSlashCompletion();
+        return;
+    }
+
+    if (!m_slashPopup)
+    {
+        m_slashPopup = new SlashCommandPopup(this);
+        connect(m_slashPopup, &SlashCommandPopup::accepted, this,
+                [this](const QString &name) { acceptSlashCompletion(name); });
+    }
+    // 弹窗每次从隐藏到显示时重扫 commands 目录：新加的 .md 不必重启就能补全
+    // （与 AgentLoop::run 入口重扫同口径）。弹窗可见期间复用上次结果，不每键扫盘。
+    if (!m_slashPopup->isVisible())
+        m_slashCandidates =
+            SlashCompletion::candidates(CommandCatalog::scanDir(LitePaths::commandsDir()));
+
+    // 前缀无匹配时回落显示全部候选而非隐藏（判据在纯头 filterOrAll）：中文 IME 会把
+    // 字母转成汉字前缀（真机实测 /h 上屏成 /好 → filtered=0 → 菜单消失，用户的感知
+    // 就是「敲 / 没有菜单」），保持菜单让用户 ↑↓ 选择；空格进参数区/Esc/失焦才收起
+    const QVector<SlashCompletion::Candidate> filtered =
+        SlashCompletion::filterOrAll(m_slashCandidates, ctx.prefix);
+    if (filtered.isEmpty())
+    {
+        hideSlashCompletion();
+        return;
+    }
+    m_slashPopup->setCandidates(filtered);
+    m_slashPopup->showAbove(m_textEdit);
+}
+
+void ChatMsgEdit::acceptSlashCompletion(const QString &name)
+{
+    if (!m_textEdit || name.isEmpty())
+        return;
+    const QString text = m_textEdit->toPlainText();
+    const int cursorPos = m_textEdit->textCursor().position();
+    const SlashCompletion::Context ctx = SlashCompletion::context(text, cursorPos);
+    if (!ctx.active)
+    {
+        hideSlashCompletion();
+        return;
+    }
+    const SlashCompletion::Applied applied = SlashCompletion::apply(text, ctx, name);
+
+    // 用 QTextCursor 整段替换而非 setPlainText：后者会清空撤销栈（补全后 Ctrl+Z 撤不回去）。
+    // 文本与光标位置都取纯头 apply 的结果（单源），不在这里另拼一份串。
+    m_acceptingCompletion = true;
+    QTextCursor cursor(m_textEdit->document());
+    cursor.beginEditBlock();
+    cursor.select(QTextCursor::Document);
+    cursor.insertText(applied.text);
+    cursor.endEditBlock();
+    QTextCursor caret = m_textEdit->textCursor();
+    caret.setPosition(applied.cursorPos);
+    m_textEdit->setTextCursor(caret);
+    m_acceptingCompletion = false;
+
+    hideSlashCompletion();
+    m_textEdit->setFocus();
+}
+
+void ChatMsgEdit::hideSlashCompletion()
+{
+    if (m_slashPopup && m_slashPopup->isVisible())
+        m_slashPopup->hide();
 }
 
 // ---- s18.6 图片输入批 ----
@@ -444,9 +541,17 @@ void ChatMsgEdit::emitSend()
     // 先清空再 emit：宿主在槽里可能同步开回合（setTurnBusy → 输入框禁用），
     // 若把清空放在 emit 之后，槽内异常或重入会把这批图留在队列里、下一轮重复附带。
     const QList<ImageAttach::Pending> images = m_pendingImages;
+    hideSlashCompletion(); // s18.10 发送即收起补全弹窗（clear 的 textChanged 也会兜一次）
     m_textEdit->clear();
     clearPendingImages();
     emit sendMessage(text, images);
+}
+
+void ChatMsgEdit::hideEvent(QHideEvent *event)
+{
+    // 页面切走/控件隐藏：覆盖层弹窗挂在顶层窗口下，不随本控件自动隐藏，必须显式收起
+    hideSlashCompletion();
+    FluWidget::hideEvent(event);
 }
 
 void ChatMsgEdit::addPendingImages(const QList<ImageAttach::Pending> &incoming)
@@ -567,9 +672,28 @@ bool ChatMsgEdit::eventFilter(QObject *watched, QEvent *event)
     {
         if (event->type() == QEvent::InputMethod)
         {
+            auto imeEvent = static_cast<QInputMethodEvent *>(event);
             // IME 组合态旗标（P0-1）：预编辑串非空 = 候选未上屏 = 组合中。
             // 只记录不拦截——事件必须继续交给 QTextEdit，否则候选词根本没法上屏。
-            m_imeComposing = !static_cast<QInputMethodEvent *>(event)->preeditString().isEmpty();
+            m_imeComposing = !imeEvent->preeditString().isEmpty();
+            // 中文 IME 会把 `/` 键转成**全角顿号「、」**上屏（微软拼音/搜狗的中文标点默认
+            // 映射，实测 text=「、」cursor=1）——用户此刻想要的是斜杠命令补全，不是顿号。
+            // 故空输入框（trimmed，即光标在消息开头）收到「、」/「／」提交时改写为半角 '/'
+            // 并立即触发补全刷新；输入框已有正文时不拦（那时顿号就是正常标点）。
+            if (!m_imeComposing && m_textEdit->toPlainText().trimmed().isEmpty())
+            {
+                const QString commit = imeEvent->commitString();
+                if (commit == QStringLiteral("、") || commit == QStringLiteral("／"))
+                {
+                    QTextCursor cursor = m_textEdit->textCursor();
+                    cursor.beginEditBlock();
+                    cursor.movePosition(QTextCursor::Start);
+                    cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+                    cursor.insertText(QStringLiteral("/")); // 输入框此时只有空白，整段换成 '/'
+                    cursor.endEditBlock();
+                    return true; // 吞掉该 IME 提交（顿号不上屏）；textChanged 随即弹出补全
+                }
+            }
             return false;
         }
         if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)
@@ -581,11 +705,67 @@ bool ChatMsgEdit::eventFilter(QObject *watched, QEvent *event)
             // 失焦显式复位旗标：组合中途被点走时，IME 未必补发空 preedit 事件，
             // 卡住的 true 会让「回来按 Enter」永远发不出去（比误发更难排查）
             if (event->type() == QEvent::FocusOut)
+            {
                 m_imeComposing = false;
+                // 只有「焦点真的被应用内别处拿走」才收起补全弹窗。ActiveWindow 失焦是
+                // **整个应用失活**（切窗口/外部窗口抢激活，IME 候选窗也走这条），此刻输入框
+                // 仍是本窗口的焦点控件、回来还要继续敲——直接收就是「菜单闪一下就没了」。
+                // 真机日志实锤：敲完 /v 主窗口收到 FocusOut(ActiveWindow) → 菜单被误收。
+                const Qt::FocusReason reason = static_cast<QFocusEvent *>(event)->reason();
+                if (reason != Qt::ActiveWindowFocusReason)
+                    hideSlashCompletion();
+            }
         }
         else if (event->type() == QEvent::KeyPress)
         {
             auto keyEvent = static_cast<QKeyEvent *>(event);
+            // s18.10 `/` 补全弹窗的键盘导航：弹窗可见时先吃掉这几个键——不拦的话 Enter 会
+            // 直接发送、Tab 会把焦点挪走、Esc 无动作。IME 组合中一律不截获（与 Enter 同卫兵）。
+            if (!m_imeComposing && m_slashPopup && m_slashPopup->isVisible())
+            {
+                const int key = keyEvent->key();
+                if (key == Qt::Key_Down)
+                {
+                    m_slashPopup->moveSelection(1);
+                    return true;
+                }
+                if (key == Qt::Key_Up)
+                {
+                    m_slashPopup->moveSelection(-1);
+                    return true;
+                }
+                if (key == Qt::Key_Tab)
+                {
+                    acceptSlashCompletion(m_slashPopup->selectedName());
+                    return true;
+                }
+                if (key == Qt::Key_Escape)
+                {
+                    hideSlashCompletion();
+                    return true;
+                }
+                if (key == Qt::Key_Return || key == Qt::Key_Enter)
+                {
+                    const Qt::KeyboardModifiers pure = keyEvent->modifiers() & ~Qt::KeypadModifier;
+                    if (pure == Qt::NoModifier || pure == Qt::ControlModifier)
+                    {
+                        // 已逐字敲完整条命令名（前缀 == 选中候选）→ 不补全，放行给下面的发送分支
+                        // （否则「敲完 /help 回车」得按两次）；否则先补全再让用户接着敲。
+                        const SlashCompletion::Context ctx = SlashCompletion::context(
+                            m_textEdit->toPlainText(), m_textEdit->textCursor().position());
+                        const QString selected = m_slashPopup->selectedName();
+                        if (ctx.active && selected == ctx.prefix)
+                        {
+                            hideSlashCompletion();
+                        }
+                        else
+                        {
+                            acceptSlashCompletion(selected);
+                            return true;
+                        }
+                    }
+                }
+            }
             // s18.6 删除键退图（用户裁决：不要「清除」按钮）：输入框**空**时才接管
             // Backspace/Delete，退掉最后入队那张；有字时一律放行给 QTextEdit 正常退格——
             // 抢走有内容的退格比少一个按钮入口糟得多。删到零张即整行隐藏、高度回到原值。

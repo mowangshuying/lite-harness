@@ -261,6 +261,10 @@ if (LITE_TESTS)
 		# 进此清单」的硬纪律——它此前是**唯一零改动即可入表却漏着**的引擎 TU，AGENTS「覆盖现状」
 		# 自 s15 起就登记「dangerWarning 安全关键却 0 直测」，本批兑现。
 		src/BashRunner.cpp
+		# s18.10 输入框 `/` 补全批：CommandCatalog.cpp 是自定义命令目录扫描口（QDir/QFile/
+		# QFileInfo + CustomCommands.h 纯头），同样 QtCore-only——进此清单才能直测扫描判据
+		# （文件名升序/保留名拒收/空正文拒收/frontmatter description 透传）。
+		src/CommandCatalog.cpp
 	)
 	set_target_properties(lite-harness-tests PROPERTIES
 		RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/tests"

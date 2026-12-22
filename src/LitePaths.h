@@ -102,6 +102,12 @@ public:
     {
         return joined(storeRootFor(root), QStringLiteral("skills"));
     }
+    // 用户自定义斜杠命令库（`/name` 展开为模板）：同样全局共享一套，不随会话/工作目录隔离
+    // （用户裁决：config/.lite-harness/commands 下的 *.md 对所有会话可见）。
+    static QString commandsDirFor(const QString &root)
+    {
+        return joined(storeRootFor(root), QStringLiteral("commands"));
+    }
     // ---- 项目指令文件（AGENTS.md，注入块第 0 段的数据源）----
     // 文件名单源：两级候选（工程根 / 存储根）都走这一个名字，写死两处会漂移。
     static QString agentsFileName()
@@ -215,6 +221,7 @@ public:
     static QString storeRoot() { return storeRootFor(configRoot()); }
     static QString sessionsRoot() { return sessionsRootFor(configRoot()); }
     static QString skillsDir() { return skillsDirFor(configRoot()); }
+    static QString commandsDir() { return commandsDirFor(configRoot()); }
     static QString sessionDataRoot(const QString &dataId)
     {
         return sessionDataRootFor(configRoot(), dataId);

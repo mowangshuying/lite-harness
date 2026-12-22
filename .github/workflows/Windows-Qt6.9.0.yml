@@ -330,7 +330,25 @@ jobs:
           # agentconst 16→18）按当轮实跑补齐——下界表口径是**无夹具**实跑条数，勿与带夹具值混列。
           # 主题链接色批：新增套件 themelink +5 断言（零夹具恒跑、两形态等量上浮），实跑
           # 3991→3996、kSuiteFloors 求和 2979→2984，3591→3596 = 3996×0.9≈3596.4 取整。
-          $env:LITE_TEST_MIN_PASS = '3596'
+          # 自定义斜杠命令批：新增套件 customcommands +66 断言（零夹具恒跑、两形态等量上浮），
+          # 实跑 3996→4062、kSuiteFloors 求和 2984→3050，3596→3655 = 4062×0.9≈3655.8 取整。
+          # s18.10 输入框 `/` 补全批：新增套件 slashcompletion +66 恒跑断言（+5 夹具组），
+          # 同批 customcommands 66→67（扫描口抽到 CommandCatalog.cpp 多一条接线断言），
+          # 带夹具实跑 4062→4134、无夹具求和 3050→3117，3655→3720 = 4134×0.9≈3720.6 取整。
+          # s18.10 真机修正批：slashcompletion 66→67（中文 IME 全角顿号改写半角 '/' 的接线断言），
+          # 带夹具 4134→4135，3720→3721 = 4135×0.9≈3721.5 取整。
+          # s18.10 真机修正批二：slashcompletion 67→71（filterOrAll——IME 汉字前缀无匹配回落
+          # 全部候选，真机实锤 /h 上屏成 /好 → 菜单自动隐藏），带夹具 4135→4139，3721→3725
+          # = 4139×0.9≈3725.1 取整。
+          # s18.10 真机修正批四：slashcompletion 71→74（①5→1 重建后 adjustSize 拿到 h=10 塌陷
+          # ——两处 layout()->activate()；②FocusOut(ActiveWindow) 误收菜单——豁免该 reason），
+          # 带夹具 4139→4142，3725→3727 = 4142×0.9≈3727.8 取整。
+          # s18.10 真机修正批五：slashcompletion 74→76（批四补的两处 layout()->activate()
+          # **实测没救回高度**——5→1 重建后同轮 sizeHint 仍只给到 padding+边框（rows=1 h=10），
+          # 弹窗照旧塌成一条缝；改法=showAbove 显式算高（行数×行高+上下 padding+边框）后
+          # setFixedSize，彻底不碰 adjustSize/sizeHint），带夹具 4142→4144，
+          # 3727→3729 = 4144×0.9≈3729.6 取整。
+          $env:LITE_TEST_MIN_PASS = '3729'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log

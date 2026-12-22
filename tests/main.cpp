@@ -82,11 +82,13 @@ int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamT
 int tst_webfetchdecide();      // WebFetcher 编排层纯决策判据（WebFetchDecide.h 抽头批，WebFetcher 链 Qt6::Network 进不了测试目标）：重定向判定 3xx 且带 Location（300/399 边界含）/ body 溢出按实际累积字节判且恰在上限不触发 / 终局失败折叠优先级序（溢出 > 超时 > 无响应 > 非 2xx > 200 但 transport 错）逐场景钉死，文案单源仍在 WebRules，零夹具恒跑
 int tst_memoryrecall();       // 召回链纯逻辑判据（MemoryRecall.h 抽头批，MemoryManager include QOpenAi.h 进不了测试目标）：recentUserText 倒序取非空 user 正序拼接与 4000 截断 / dialogueText 12 条窗口与 unknown 兜底 / keywordMemorySelection 分词规则（英文 3+、CJK 2+，lcc 逐字）与计分降序文件名升序 tie-break 及零分排除 / buildRecallPrompt catalog 空白折叠与模板逐字 / parseRecallSelection 整数门槛越界去重封顶，零夹具恒跑
 int tst_themelink();           // 主题链接色单源纯头（ThemeLinkColor.h）：三主题映射 / 未知回落 / #RRGGBB 字面格式，零夹具恒跑
+int tst_customcommands();      // 用户自定义斜杠命令纯头（CustomCommands.h）：文件名→命令名/保留名拒收/frontmatter description/$ARGUMENTS 与 $1..$9 展开/无占位符参数追加/help 自定义段插尾注之前/LitePaths commands 目录单源/接线隔离（读源码），零夹具恒跑
 int tst_todostate();
 int tst_grep();            // 内容检索判据纯头（GrepSearch.h）：glob 模式转正则（自 runGlobIn 迁入，glob/grep 共用）/ 二进制 NUL 嗅探 / 行切分末尾换行不产空行 / 命中与上下文装配（相邻命中合并、远距分段、上下文钳边界、单文件上限、CRLF 归一）/ 空命中与两条截断说明各自独立，零夹具恒跑
 int tst_editcheckpoint();  // 编辑快照判据纯头（EditCheckpoint.h）：路径→键大小写不敏感同键 / seq 零填充保字典序==写入序 / 台账行渲染解析往返 / 坏行降级 / latestSnapshot 取末条且不被别家与脏行干扰 / pruneLedger 按文件额度裁最旧正文，零夹具恒跑
 int tst_mcpprotocol();     // MCP stdio 传输层判据纯头（McpProtocol.h）：请求帧四键+结尾换行 / 通知帧不带 id / initialize 参数 / 按 '\n' 分帧且尾段留缓冲 / 空行不是消息 / frameId 只认 double（字符串 id 不是配对键，悬挂请求永不收口）/ 错误帧承重前缀 / tools/list 丢无名工具 / tools/call 取文与 isError 前缀 / 非 text 项不拼接，零夹具恒跑，不发任何进程或网络请求          // todo 三态归一判据（TodoState.h 渲染收口批，setTodos/rebuildRows 两处逐字一致映射抽头）：in_progress→active（●）/ completed→done（✓）/ 其余→pending（○）记号码点与行状态字符串逐字钉死 + 未知空串前向兼容，零夹具恒跑
 int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 IO）：provider 名单解析 / 配置门 fail-closed（brave/tavily 要 key、searxng 要 endpoint 且不代猜 scheme）/ max_results 钳制 / 三 provider 请求装配（GET/POST、URL 编码承重、header 与 body 形态）/ 内容类型闸（验证码页拒收）/ 两族 JSON 解析与形状卫兵（错误载荷不得读成零命中）/ 回执诚实标注 / 终局失败折叠优先级序，零夹具恒跑，不发任何真实网络请求
+int tst_slashcompletion(); // s18.10 输入框 `/` 补全纯判据（SlashCompletion.h）+ 目录扫描口（CommandCatalog.cpp）：上下文判定/前缀过滤/应用补全/选中环绕/候选表合并/描述单源/接线隔离，零夹具恒跑 + 目录扫描夹具组
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -210,6 +212,31 @@ int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 I
 // CI LITE_TEST_MIN_PASS 3581→**3591**（3991×0.9≈3591.9 取整，仍留约 10% 余量）。
 // 主题链接色批：新套件 themelink +5（ThemeLinkColor.h 纯头，零夹具恒跑、两形态等量上浮）
 // → 求和 2979→2984、带夹具 3991→3996，CI 下界 3591→**3596**（3996×0.9≈3596.4 取整）。
+// s18.10 输入框 `/` 补全批：新套件 slashcompletion +66（SlashCompletion.h 纯头 + CommandCatalog
+// 扫描口，零夹具恒跑 66 条 + 目录扫描夹具组 5 条）→ 无夹具求和 3050→**3117**；带夹具
+// 4062→**4134**（+66 恒跑 +5 夹具），CI 下界 3655→**3720**（4134×0.9≈3720.6 取整，仍留约 10%）。
+// 同批 tst_customcommands 66→67（扫描口抽到 CommandCatalog.cpp 后多一条「AgentLoop 走共用
+// 扫描口」的接线断言），故 +1 计入上面的 3050→3117（66+1=67）。
+// s18.10 真机修正批 +1（tst_slashcompletion 66→67：中文 IME 把 `/` 键转全角顿号「、」上屏——
+// 空输入框收到「、」/「／」提交须改写半角 '/' 的接线断言；真机 slashdiag 日志实锤
+// text=「、」→ctx active=false，修后 text=/ →active=true→弹窗显示）→ 无夹具求和 3117→**3118**；
+// 带夹具 4134→**4135**，CI 下界 3720→**3721**（4135×0.9≈3721.5 取整，仍留约 10%）。
+// s18.10 真机修正批二 +4（slashcompletion 67→71：纯头新增 filterOrAll——中文 IME 把字母
+// 转成汉字前缀，真机日志实锤敲 /h 上屏成 /好 → filtered=0 → 菜单自动隐藏，用户感知即
+// 「敲 / 没有菜单」；改法=前缀无匹配回落全部候选保持菜单可 ↑↓ 选择。filterOrAll 直测 3 条
+// + 接线断言 1 条）→ 无夹具求和 3118→**3122**；带夹具 4135→**4139**，CI 下界 3721→**3725**
+// （4139×0.9≈3725.1 取整，仍留约 10%）。
+// s18.10 真机修正批四 +3（slashcompletion 71→74：真机日志实锤两个「菜单没弹出」真凶——
+// ① 5→1 候选重建行后布局失效异步投递，同轮 adjustSize 拿到 h=10 塌成一条缝（setCandidates
+// 与 showAbove 各补 layout()->activate()）；② 外部窗口抢激活派发 FocusOut(ActiveWindow)
+// 被当作用户离开输入框直接收菜单（豁免该 reason）。接线断言 3 条）→ 无夹具求和 3122→**3125**；
+// 带夹具 4139→**4142**，CI 下界 3725→**3727**（4142×0.9≈3727.8 取整，仍留约 10%）。
+// s18.10 真机修正批五 +2（slashcompletion 74→76：批四那两处 activate() **实测没救回高度**——
+// 重建后同轮 sizeHint 仍只给到 padding+边框的量（rows=1 h=10），弹窗照旧塌成一条缝；改法不是
+// 继续哄布局，而是 showAbove **显式算高**（行数×行高+上下 padding+边框）后 setFixedSize，彻底
+// 不碰 adjustSize/sizeHint。断言换成「显式定高 + 禁 adjustSize + 行高/padding 单源」3 条、
+// 删掉失效的 activate 断言 1 条）→ 无夹具求和 3125→**3127**；带夹具 4142→**4144**，
+// CI 下界 3727→**3729**（4144×0.9≈3729.6 取整，仍留约 10%）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -254,6 +281,8 @@ static const SuiteFloor kSuiteFloors[] = {
     {"mcpprotocol", 37},
     {"websearchrules", 133},
     {"themelink", 5},
+    {"customcommands", 67},
+    {"slashcompletion", 76},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -382,6 +411,12 @@ int main()
  // 主题链接色单源批：ThemeLinkColor.h 纯头（消费点 MessageBubbleWidget 文档后处理，
  // QTextDocument 链 QtGui 进不了本目标），三主题映射 + 未知回落 + 字面格式，零夹具恒跑
  failed += runSuite("themelink", tst_themelink);
+ // 用户自定义斜杠命令批：CustomCommands.h 纯头（config/.lite-harness/commands/*.md →
+ // /name 展开为模板文本），判据全为纯函数，零夹具恒跑
+ failed += runSuite("customcommands", tst_customcommands);
+ // s18.10 输入框 `/` 补全批：SlashCompletion.h 纯头（上下文判定/过滤/应用/选中环绕/候选
+ // 合并）+ CommandCatalog.cpp 扫描口（与 AgentLoop 共用），零夹具恒跑 + 目录扫描夹具组
+ failed += runSuite("slashcompletion", tst_slashcompletion);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();
