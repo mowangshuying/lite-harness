@@ -10,6 +10,7 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - 魔法数字进 `AgentConstants.h`（agent）或 `LayoutConstants.h`（布局），不散落。
 - 工具失败折叠为输出字符串交还 LLM，不抛异常、不弹窗（团队/队友/`worktree` 同口径）。
 - lcc 注释以 `lcc sXX + hash` 标阶段，`3rdparty/lcc` 不入构建。
+- `3rdparty/opencode` 仅为研读另一套 agent harness 的**只读参考副本**：不入构建、不入库、不注册子模块。它自带 `.git`，`git add` 会把它登记成 gitlink；已在 `.gitignore` 忽略，勿改回、勿提交其内容、勿写进 `.gitmodules`。
 - FluentUI 头在 `3rdparty/FluentUI/{controls,utils}`。
 - **日志单源 `FluLogUtils`**：`App.cpp` 在 `QApplication` 后 `mkpath("../log")` + `__init()`，`exec()` 返回后 `__deinit()`（缺它丢末段；`mkpath` 必需——`QFile::open` 不建目录，缺失即静默全丢）。`LOG_*` 前缀是唯一时间/定位来源，调用点经 `src/LiteLog.h`；测试侧 `LITE_NO_FLU_LOG` 退化 `qDebug().nospace().noquote()`。**写法 `LOG_XXX << …`**（裸写、无括号、无 `.noquote()`），多参数空格靠字面量。级别 `qDebug→DEBUG`/`qInfo→INFO`/`qWarning→WARN`；2 处 `qCritical` 保留（`LOG_ERR` 底层是 `qDebug()`）。每启动一个新文件、无轮转。
 
