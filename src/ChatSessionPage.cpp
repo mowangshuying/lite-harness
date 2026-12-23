@@ -269,9 +269,10 @@ ChatSessionPage::ChatSessionPage(const QString &sessionDataId, const QString &wo
     m_agentLoop = new AgentLoop(sessionDataId, workDir, this);
     // 模型切换接线：用户在下拉框改选 → 后端 setModel（下一轮请求生效）
     connect(m_inputEdit, &ChatMsgEdit::modelChanged, m_agentLoop, &AgentLoop::setModel);
-    // 侧栏模型名联动（同一 modelChanged 第二订阅，不回环）
-    connect(m_inputEdit, &ChatMsgEdit::modelChanged, this, [this](const QString &model) {
-        m_sidebar->setSessionMeta(m_sessionTitle, model);
+    // 侧栏模型名联动（同一 modelChanged 第二订阅，不回环）；走单点 helper，
+    // 不直接用广播串——helper 读下拉 currentModel()，与显示口径恒同源
+    connect(m_inputEdit, &ChatMsgEdit::modelChanged, this, [this](const QString &) {
+        syncSidebarModel();
     });
     // 初始显示同步为后端生效模型（MODEL_ID 环境变量值不在两选项内时，下拉回落显示 qwen3.8-flash）
     m_inputEdit->setCurrentModel(m_agentLoop->model());
@@ -282,7 +283,7 @@ ChatSessionPage::ChatSessionPage(const QString &sessionDataId, const QString &wo
     // 侧栏初始快照：工作目录 + 会话元（标题占位「新会话」，首条用户消息后经
     // maybeCaptureSessionTitle 定稿）+ 后端生效模型
     m_sidebar->setWorkDir(m_agentLoop->workDir());
-    m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit->currentModel());
+    syncSidebarModel();
 
     // AgentLoop 输出信号 → UI 的接线整体搬移至 wireAgent()（纯移动，不改任何 lambda 逻辑）
     wireAgent();
@@ -876,6 +877,9 @@ void ChatSessionPage::restoreFromDisk()
     replayHistory(m_agentLoop->replayHistoryMessages());
     // 恢复后端生效模型到下拉框；setCurrentModel 不发 modelChanged，无回环
     m_inputEdit->setCurrentModel(m_agentLoop->model());
+    // 恢复路径同样要同步侧栏：setCurrentModel 静默、且会话存的模型可能与构造期
+    // 快照不同——漏这一步侧栏停在旧值（单点 helper 收口批补上的缺口）
+    syncSidebarModel();
     // 侧栏上下文占用基线：重放完成后按内存历史估算一次
     refreshContextUsage();
 }
@@ -1006,6 +1010,17 @@ void ChatSessionPage::replayHistory(const QVector<QJsonObject> &messages)
     scrollToBottom();    // 回放全程唯一一次贴底结算
 }
 
+// 侧栏模型名单点同步（分叉守卫）：一律喂下拉的 currentModel()（兜底后 ref），
+// 禁喂 m_agentLoop->model() 原始值——原始值可能是清单外 legacy 裸名，而 setCurrentModel
+// 会兜底选中清单项；喂原始值则侧栏经 modelDisplayFor 的 legacy 回落显裸名、下拉显兜底项，
+// 两处显示口径分叉（用户实报：侧栏 qwen3.7-max vs 下拉 local/qwen4-35b-a3b-ultra，细节见台账）。
+// 兜底到哪一条的判据内核在 SidebarModelSource.h，与 ChatMsgEdit::findOptionIndex 同源。
+void ChatSessionPage::syncSidebarModel()
+{
+    if (m_sidebar)
+        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit ? m_inputEdit->currentModel() : QString());
+}
+
 void ChatSessionPage::setModel(const QString &model)
 {
     // 宿主注入初始模型（如新建会话页继承用户选择）：编辑器与后端同步设置，
@@ -1013,8 +1028,7 @@ void ChatSessionPage::setModel(const QString &model)
     m_agentLoop->setModel(model);
     m_inputEdit->setCurrentModel(model);
     // setCurrentModel 不发 modelChanged，宿主注入路径需自行同步侧栏模型名
-    if (m_sidebar)
-        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit->currentModel());
+    syncSidebarModel();
 }
 
 // 宿主回传会话标题：右侧信息面板是纯视图，其标题唯一来源就是本页 m_sessionTitle，
@@ -1023,8 +1037,7 @@ void ChatSessionPage::setModel(const QString &model)
 void ChatSessionPage::setSessionTitle(const QString &title)
 {
     m_sessionTitle = title.simplified();
-    if (m_sidebar)
-        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit ? m_inputEdit->currentModel() : QString());
+    syncSidebarModel();
 }
 
 void ChatSessionPage::startConversation(const QString &text,
@@ -1444,6 +1457,5 @@ void ChatSessionPage::maybeCaptureSessionTitle(const QString &userText)
     if (title.isEmpty())
         title = tr("新会话");
     m_sessionTitle = title;
-    if (m_sidebar)
-        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit->currentModel());
+    syncSidebarModel();
 }

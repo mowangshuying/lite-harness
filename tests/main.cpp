@@ -90,6 +90,7 @@ int tst_editcheckpoint();  // 编辑快照判据纯头（EditCheckpoint.h）：�
 int tst_mcpprotocol();     // MCP stdio 传输层判据纯头（McpProtocol.h）：请求帧四键+结尾换行 / 通知帧不带 id / initialize 参数 / 按 '\n' 分帧且尾段留缓冲 / 空行不是消息 / frameId 只认 double（字符串 id 不是配对键，悬挂请求永不收口）/ 错误帧承重前缀 / tools/list 丢无名工具 / tools/call 取文与 isError 前缀 / 非 text 项不拼接，零夹具恒跑，不发任何进程或网络请求          // todo 三态归一判据（TodoState.h 渲染收口批，setTodos/rebuildRows 两处逐字一致映射抽头）：in_progress→active（●）/ completed→done（✓）/ 其余→pending（○）记号码点与行状态字符串逐字钉死 + 未知空串前向兼容，零夹具恒跑
 int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 IO）：provider 名单解析 / 配置门 fail-closed（brave/tavily 要 key、searxng 要 endpoint 且不代猜 scheme）/ max_results 钳制 / 三 provider 请求装配（GET/POST、URL 编码承重、header 与 body 形态）/ 内容类型闸（验证码页拒收）/ 两族 JSON 解析与形状卫兵（错误载荷不得读成零命中）/ 回执诚实标注 / 终局失败折叠优先级序，零夹具恒跑，不发任何真实网络请求
 int tst_slashcompletion(); // s18.10 输入框 `/` 补全纯判据（SlashCompletion.h）+ 目录扫描口（CommandCatalog.cpp）：上下文判定/前缀过滤/应用补全/选中环绕/候选表合并/描述单源/接线隔离，零夹具恒跑 + 目录扫描夹具组
+int tst_sidebarmodel();    // 侧栏/下拉模型显示判据单源（SidebarModelSource.h）：空值/精确 ref/routeRef 表序兜底（防「显示甲家打到乙家」）/非规范 id 反推裸名/route 查无退裸名首条/全落空 -1 + 接线读源断言（薄壳转发、setSessionMeta 单点），零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -285,6 +286,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"themelink", 5},
     {"customcommands", 67},
     {"slashcompletion", 76},
+    {"sidebarmodel", 17},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -423,6 +425,9 @@ int main()
  // s18.10 输入框 `/` 补全批：SlashCompletion.h 纯头（上下文判定/过滤/应用/选中环绕/候选
  // 合并）+ CommandCatalog.cpp 扫描口（与 AgentLoop 共用），零夹具恒跑 + 目录扫描夹具组
  failed += runSuite("slashcompletion", tst_slashcompletion);
+ // 侧栏模型显示单点收口批：判据内核升格进 SidebarModelSource.h（下拉 findOptionIndex
+ // 与侧栏 syncSidebarModel 共用同一兜底口径），接线读源断言防薄壳被改回副本
+ failed += runSuite("sidebarmodel", tst_sidebarmodel);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

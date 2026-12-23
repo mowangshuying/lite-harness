@@ -25,6 +25,7 @@
 #include <FluComboBox.h>
 #include <FluPushButton.h> // s18.6 待发图片芯片与「清除」钮（三主题 QSS 现成，不新增样式表）
 #include "AgentConstants.h" // 模型清单单源（config.json 可配置，取值见 AgentConst::modelOptions()）
+#include "SidebarModelSource.h" // 下拉定位判据单源（findOptionIndex 薄壳转发，tst_sidebarmodel 直测）
 #include "CommandCatalog.h" // s18.10 补全候选的自定义命令来源（与 AgentLoop 共用同一扫描口）
 #include "LayoutConstants.h"
 #include "LitePaths.h" // s18.10 commands 目录单源（补全弹窗扫它）
@@ -98,46 +99,13 @@ static int modelComboWidth(const QStringList &options)
     return UiScale::scaled(qMin(340, qMax(130, 24 + longest * 8)));
 }
 
-// 在 refs 里定位 model 对应的下拉项下标：先精确匹配 ref，再按裸名兜底——存量会话/旧配置
-// 盘上是裸名，而下拉项是 ref。
-// 【兜底必须与路由同口径】裸名兜底**不能**取「排序后首条」：候选末尾按 display 排过序
-// （ChatMsgEdit.cpp modelCandidates），而 routeRef 查无 providerId 时回落的是 route() 按
-// **providers 表序**首个命中。两个「首条」不同源——同名模型挂两家时，下拉会显示选中甲家、
-// 请求实际打到乙家（用乙的 key/端点）。故兜底先问 routeRef「这一发究竟落哪家」，再按那家的
-// id 反推出应当选中的 ref；该条不在清单里（被显隐过滤等）才退回裸名首条。
+// 在 refs 里定位 model 对应的下拉项下标：判据单源在 SidebarModelSource.h 纯头
+// （侧栏模型名与下拉共用同一兜底口径，tst_sidebarmodel 直测），此处只是消费点薄壳。
 static int findOptionIndex(const QStringList &refs,
                            const QList<ProviderSpec::Provider> &providers,
                            const QString &model)
 {
-    if (model.isEmpty())
-        return -1;
-    for (int i = 0; i < refs.size(); ++i)
-    {
-        if (refs.at(i) == model)
-            return i;
-    }
-    const QString bare = ProviderSpec::bareNameOfRef(model);
-    if (bare.isEmpty())
-        return -1;
-    const int at = ProviderSpec::routeRef(providers, bare);
-    if (at >= 0 && at < providers.size())
-    {
-        // 非规范 id 那侧 allModelRefs 给的是裸名（形态闸门），这里同口径反推
-        const QString want = ProviderSpec::isProviderIdConforming(providers.at(at).id)
-            ? ProviderSpec::makeModelRef(providers.at(at).id, bare)
-            : bare;
-        for (int i = 0; i < refs.size(); ++i)
-        {
-            if (refs.at(i) == want)
-                return i;
-        }
-    }
-    for (int i = 0; i < refs.size(); ++i)
-    {
-        if (ProviderSpec::bareNameOfRef(refs.at(i)) == bare)
-            return i;
-    }
-    return -1;
+    return SidebarModel::findModelOptionIndex(refs, providers, model);
 }
 
 // IME 组合态判定（P0-1）见 eventFilter：中文输入法在候选词未上屏时，Enter 的语义是

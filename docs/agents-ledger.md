@@ -2344,3 +2344,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **修复**（`b108890`，`ChatSessionPage.cpp` 四处调用点改喂 `m_inputEdit->currentModel()` 兜底后 ref）：初始快照（285）、宿主注入 `setModel`（1017）、标题回传 `setSessionTitle`（1027）、`maybeCaptureSessionTitle`（1448）。
 - **验证**：全目标构建 `exit=0`（仅 FluentUI 第三方 warning，无 `error C`/`LNK` 命中）；`ctest` `100% tests passed, 0 tests failed out of 1`、`Test #1 Passed 0.35 sec`；push `413f9c0..b108890`。GUI 冒烟未做（代码级修复，用户下次启动验证）。
 - **校准**：AGENTS.md 架构节 SessionSidebar 条目补宿主喂值规则（喂 `currentModel()` 兜底后 ref，禁喂 `m_agentLoop->model()` 原始值）。
+
+## 登记：侧栏模型显示判据单源升格 + 同步单点收口（2026-12-23）
+
+- **缘起**：上一条修复（`b108890`）留下两个尾巴，用户裁决「先做1+2」——① 四处调用点各自喂 `currentModel()` 有漂移风险，且复查发现**恢复会话路径（878）只设下拉、没同步侧栏**（构造与恢复之间模型变了侧栏停旧值，当前同值未暴露）；② 根因判据「兜底到哪一条」在 tst 里零覆盖——UI 接线测不了，但判据内核可以钉。
+- **纯头**：`src/SidebarModelSource.h`——`SidebarModel::findModelOptionIndex(refs, providers, model)` 成为「model 串 → 下拉项下标」唯一落点（空 → -1、精确 ref、legacy 裸名走 routeRef **providers 表序**兜底、非规范 id 反推裸名形态、route 查无退 refs 裸名首条、全落空 -1）。
+- **消费点薄壳**：`ChatMsgEdit.cpp::findOptionIndex` 函数体收为一行转发（include 纯头），判据副本从消费点消失——副本即分叉种子。
+- **单点 helper**：`ChatSessionPage::syncSidebarModel()` 六处全走：modelChanged 第二订阅 lambda、构造初始快照、**恢复路径（本批补上的缺口）**、宿主注入 `setModel`、标题回传 `setSessionTitle`、标题定稿 `maybeCaptureSessionTitle`；一律喂 `m_inputEdit->currentModel()`，`m_agentLoop->model()` 直喂形态绝迹。
+- **新套件**：`tests/tst_sidebarmodel.cpp` 17 条 = 判据 10（含核心回归判据「同名模型挂两家兜底按表序非排序首条」，防「下拉显示选中甲家、请求实际打到乙家」）+ 接线读源 7（沿 tst_agentsize 的 LITE_REPO_ROOT 先例：include 在、薄壳转发、无判据副本、helper 声明+实现、全文件 `setSessionMeta(` 调用点唯一、无原始值直喂）。`tests/main.cpp` 三处登记（声明 / floors 17 / runSuite）。
+- **实测数字**：全目标构建 `EXIT=0`（首跑 C2664 失败，见踩坑）；带夹具 ctest `100% tests passed`、`Test #1 Passed 6.15 sec`、`SUITE sidebarmodel pass=17 fail=0`、全量 `pass=4388 fail=0 skip=1`（4371+17 逐条对上）；CI `LITE_TEST_MIN_PASS 3729→3949`（4388×0.9≈3949.2，同时清 s18.8 发布轮 +227 未上调的欠账，余量回到约 10%）。
+- **踩坑（登记以免重犯）**：`TestHarness::check` 签名是 `check(bool condition, const char *name)`——**条件在前、名字在后**，与常见「名字在前」直觉相反；名字写前面时字符串字面量隐式转 bool 过第一参、bool 转不了 `const char*` 第二参，整文件 14 处同型 C2664。新套件先读 TestHarness.h 签名再落笔。

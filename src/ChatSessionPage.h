@@ -134,6 +134,10 @@ private:
     // 分母 = AgentConst::contextTokenBudget()，即设置页声明的上下文上限本身
     // ——s17.9 起不再 ÷4，见规格修4 与 AgentConstants.h）
     void refreshContextUsage();
+    // 侧栏模型名单点同步：一律喂下拉的 currentModel()（兜底后 ref），禁喂
+    // m_agentLoop->model() 原始值——原始值可能是清单外 legacy 裸名，直喂会让侧栏
+    // 显裸名、下拉显兜底项，两处显示口径分叉（判据内核在 SidebarModelSource.h，细节见台账）
+    void syncSidebarModel();
     // s13 观测面：队友活卡按名收口（置终态 + 从活卡表除名，幂等——重复 settle no-op）
     void settleTeammateCard(const QString &teammateName, const QString &outcome);
     // 首条用户消息派生会话标题（抄宿主 LiteHarness 规则）并同步侧栏；已有标题则 no-op
