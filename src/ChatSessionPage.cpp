@@ -282,7 +282,7 @@ ChatSessionPage::ChatSessionPage(const QString &sessionDataId, const QString &wo
     // 侧栏初始快照：工作目录 + 会话元（标题占位「新会话」，首条用户消息后经
     // maybeCaptureSessionTitle 定稿）+ 后端生效模型
     m_sidebar->setWorkDir(m_agentLoop->workDir());
-    m_sidebar->setSessionMeta(m_sessionTitle, m_agentLoop->model());
+    m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit->currentModel());
 
     // AgentLoop 输出信号 → UI 的接线整体搬移至 wireAgent()（纯移动，不改任何 lambda 逻辑）
     wireAgent();
@@ -1014,7 +1014,7 @@ void ChatSessionPage::setModel(const QString &model)
     m_inputEdit->setCurrentModel(model);
     // setCurrentModel 不发 modelChanged，宿主注入路径需自行同步侧栏模型名
     if (m_sidebar)
-        m_sidebar->setSessionMeta(m_sessionTitle, model);
+        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit->currentModel());
 }
 
 // 宿主回传会话标题：右侧信息面板是纯视图，其标题唯一来源就是本页 m_sessionTitle，
@@ -1024,7 +1024,7 @@ void ChatSessionPage::setSessionTitle(const QString &title)
 {
     m_sessionTitle = title.simplified();
     if (m_sidebar)
-        m_sidebar->setSessionMeta(m_sessionTitle, m_agentLoop ? m_agentLoop->model() : QString());
+        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit ? m_inputEdit->currentModel() : QString());
 }
 
 void ChatSessionPage::startConversation(const QString &text,
@@ -1445,5 +1445,5 @@ void ChatSessionPage::maybeCaptureSessionTitle(const QString &userText)
         title = tr("新会话");
     m_sessionTitle = title;
     if (m_sidebar)
-        m_sidebar->setSessionMeta(m_sessionTitle, m_agentLoop->model());
+        m_sidebar->setSessionMeta(m_sessionTitle, m_inputEdit->currentModel());
 }
