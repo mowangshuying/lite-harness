@@ -1,20 +1,27 @@
 // s14 MCP 工具机制层单测（lcc s14 7b4ac1c 移植对照）：直接 include 生产头，测真实编译产物。
 //
 // 覆盖：normalizeName 净化与空名错误（含 error nullptr 容错）、hostPolicy 缺省
-// fail-closed、registerServer 四道校验、connect 三态文案（含 Available 排序与
+// fail-closed 与 open-websearch 登记条目（search=allow / fetch 类仍 confirm）、
+// stdio 生命周期三 latch 结构守卫（connectFired/alive/settled 分开，读源码）、
+// registerServer 四道校验、connect 三态文案（含 Available 排序与
 // "(none)" 回落）、assemble 拼名/OpenAI 信封/schema 补型/三类错误与快照原子性、
 // toolPolicy 快照语义、handlerFor 命中与未命中、systemPromptNote、runConnectMcp 边界。
-// 纯引擎零夹具：不依赖 LITE_TEST_TMPROOT，任何环境全量执行。
+// 纯引擎零夹具：不依赖 LITE_TEST_TMPROOT；结构守卫组依赖 LITE_REPO_ROOT（取不到即诚实 skip）。
 
 #include "TestHarness.h"
 
 #include "McpManager.h"
 #include "ToolNames.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+
+#ifndef LITE_REPO_ROOT
+#define LITE_REPO_ROOT ""
+#endif
 
 namespace {
 
@@ -63,10 +70,118 @@ void testNormalizeName()
 
 void testHostPolicy()
 {
-    // 空表缺省 confirm（fail-closed）：授权只认宿主策略表，未登记一律询问
+    // 未登记一律 confirm（fail-closed）：授权只认宿主策略表，绝不认 server 自述 annotations
     TestHarness::check(McpManager::hostPolicy(QStringLiteral("any"), QStringLiteral("tool"))
                            == QStringLiteral("confirm"),
                        "hostPolicy: 未登记一律 confirm，缺省拒绝直放");
+    // open-websearch 已登记：只放 search 一件（本机 daemon、只读检索、免凭据）
+    TestHarness::check(McpManager::hostPolicy(QStringLiteral("open-websearch"),
+                                              QStringLiteral("search"))
+                           == QStringLiteral("allow"),
+                       "hostPolicy: open-websearch 的 search 已登记 allow");
+    // 它那 5 个 fetch 工具刻意留在 confirm：url 全由模型给、走 server 自己的抓取栈，
+    // 绕开 WebRules 的字面 IP SSRF 门与重定向逐跳门——web_fetch 的「只读 GET 故不接权限门」
+    // 豁免不能顺着 MCP 旁路漏出去。
+    TestHarness::check(McpManager::hostPolicy(QStringLiteral("open-websearch"),
+                                              QStringLiteral("fetchWebContent"))
+                           == QStringLiteral("confirm"),
+                       "hostPolicy: open-websearch 的 fetch 类仍 confirm（SSRF 旁路防线）");
+    // 换名即回落 confirm：白名单认的是登记时那个 server 名，改名不得继承授权
+    TestHarness::check(McpManager::hostPolicy(QStringLiteral("open-websearch2"),
+                                              QStringLiteral("search"))
+                           == QStringLiteral("confirm"),
+                       "hostPolicy: server 改名不继承 allow（缺省 fail-closed）");
+}
+
+// ---- stdio 生命周期 latch 结构守卫（读源码，同 tst_bubbleledger 先例）----
+//
+// 为什么必须是结构断言而不是行为断言：connectAsync/callToolAsync 是 QProcess 信号 + QTimer
+// 两拍，需要事件循环，而 tests/main.cpp 是裸 int main() 无 QCoreApplication——行为测不了。
+// s18.9 正是因此零覆盖：握手成功路径误调 settle()（终局销毁：关进程 + proc=nullptr），
+// 于是 callToolAsync 的守卫恒真，**每次 tools/call 都回「is not connected」**——MCP 工具
+// 看得见、永远调不动。本轮用独立探针编译本仓生产代码连真 server 才暴露。
+// 修法是把三个语义拆成三个 latch，此处钉住拆开的形态不被「顺手合并回去」。
+void testStdioLifecycleLatches()
+{
+    const QString root = QString::fromUtf8(LITE_REPO_ROOT);
+    if (root.isEmpty())
+    {
+        TestHarness::skip("mcpmanager: SKIP (LITE_REPO_ROOT not injected at configure time)\n");
+        return;
+    }
+    QFile f(root + QLatin1Char('/') + QStringLiteral("src/McpManager.cpp"));
+    if (!f.open(QIODevice::ReadOnly))
+    {
+        TestHarness::skip("mcpmanager: SKIP (src/McpManager.cpp unreadable)\n");
+        return;
+    }
+    const QString src = QString::fromUtf8(f.readAll());
+    f.close();
+    TestHarness::check(!src.isEmpty(), "mcpmanager: McpManager source is non-empty");
+
+    // ① 三个 latch 各自独立存在（合并即回归）
+    TestHarness::check(src.contains(QStringLiteral("bool connectFired = false;")),
+                       "mcpmanager: connectFired latch 在（connect 回调恒一次）");
+    TestHarness::check(src.contains(QStringLiteral("bool alive = false;")),
+                       "mcpmanager: alive latch 在（握手成过且进程活着）");
+    TestHarness::check(src.contains(QStringLiteral("bool settled = false;")),
+                       "mcpmanager: settled latch 在（终局销毁发生过）");
+
+    // ② 成功收口必须是 finishConnect，不是 settle——本批 bug 的承重一行。
+    //    **必须按完整 token 匹配**：`Connected to MCP server` 这句在同步 connect() 里也出现，
+    //    按 indexOf 首命中会锚到同步路径 → 断言假红（本轮实测踩过，故改整串锚定）。
+    TestHarness::check(
+        src.contains(QStringLiteral("finishConnect(QStringLiteral(\"Connected to MCP server")),
+        "mcpmanager: 握手成功走 finishConnect（不销毁进程）");
+    TestHarness::check(
+        !src.contains(QStringLiteral("settle(QStringLiteral(\"Connected to MCP server")),
+        "mcpmanager: 握手成功不得走 settle（回归即 tools/call 恒被拒）");
+
+    // ③ callToolAsync 的守卫认 alive，不再认 settled。同理不按 `is not connected` 定位——
+    //    该串也出现在本组上方注释里，首命中锚到注释。
+    TestHarness::check(
+        src.contains(QStringLiteral("!conn || !conn->proc || !conn->alive")),
+        "mcpmanager: callToolAsync 守卫用 !conn->alive");
+    TestHarness::check(
+        !src.contains(QStringLiteral("!conn || !conn->proc || conn->settled")),
+        "mcpmanager: callToolAsync 守卫不得回退到 settled");
+
+    // ④ finishConnect 绝不关进程（长驻复用是这条路径的存在理由）
+    const int fcAt = src.indexOf(QStringLiteral("auto finishConnect"));
+    TestHarness::check(fcAt > 0, "mcpmanager: finishConnect 定义在");
+    if (fcAt > 0)
+    {
+        const QString body = src.mid(fcAt, src.indexOf(QStringLiteral("};"), fcAt) - fcAt);
+        TestHarness::check(!body.contains(QStringLiteral("proc->close()"))
+                               && !body.contains(QStringLiteral("proc->kill()")),
+                           "mcpmanager: finishConnect 不关不杀进程（连接须活到 tools/call）");
+        TestHarness::check(body.contains(QStringLiteral("conn->alive = true")),
+                           "mcpmanager: finishConnect 置 alive");
+        TestHarness::check(body.contains(QStringLiteral("std::exchange(conn->connectDone")),
+                           "mcpmanager: finishConnect 用 exchange 收口（回调恒一次）");
+    }
+
+    // ⑤ settle 必须同时掐掉 alive 并认领 connectFired（否则成功收口能被失败收口二次触发）
+    const int stAt = src.indexOf(QStringLiteral("auto settle"));
+    if (stAt > 0)
+    {
+        const QString body = src.mid(stAt, src.indexOf(QStringLiteral("};"), stAt) - stAt);
+        TestHarness::check(body.contains(QStringLiteral("conn->alive = false")),
+                           "mcpmanager: settle 置 alive=false（死连接不再接单）");
+        TestHarness::check(body.contains(QStringLiteral("conn->connectFired = true")),
+                           "mcpmanager: settle 认领 connectFired（恒一次跨两条收口路径）");
+    }
+
+    // ⑥ cancelAll 仍是「丢回调」族（析构窗口零 emit 红线未破）
+    const int caAt = src.indexOf(QStringLiteral("void McpManager::cancelAll"));
+    if (caAt > 0)
+    {
+        const QString body = src.mid(caAt, src.indexOf(QStringLiteral("m_conns.clear()"), caAt) - caAt);
+        TestHarness::check(body.contains(QStringLiteral("conn->connectDone = nullptr")),
+                           "mcpmanager: cancelAll 丢 connect 回调（零 emit 族）");
+        TestHarness::check(body.contains(QStringLiteral("conn->pending.clear()")),
+                           "mcpmanager: cancelAll 丢在途 tools/call 回调（零 emit 族）");
+    }
 }
 
 void testRegisterServer()
@@ -303,6 +418,7 @@ int tst_mcpmanager()
     const int before = TestHarness::failCount();
     testNormalizeName();
     testHostPolicy();
+    testStdioLifecycleLatches();
     testRegisterServer();
     testConnectStates();
     testAssembleHappyPath();

@@ -126,6 +126,13 @@ inline QString normalizeUrl(const QString &raw)
     return QStringLiteral("https://") + text;
 }
 
+// True only when the authority component carries a user or password. Empty-string
+// userinfo ("https://@host/") is not credentials and is left through, as in browsers.
+inline bool hasUserInfo(const QUrl &url)
+{
+    return !url.userName().isEmpty() || !url.password().isEmpty();
+}
+
 inline UrlIssue urlIssue(const QString &normalized)
 {
     if (normalized.isEmpty())
@@ -150,8 +157,12 @@ inline UrlIssue urlIssue(const QString &normalized)
     if (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
         return UrlIssue::NotHttp;
     // Credentials in a URL get written into history.json and resent on every later turn. A
-    // page that needs them is not this tool's business.
-    if (url.toString().contains(QLatin1Char('@')))
+    // page that needs them is not this tool's business. Judged on the parsed authority
+    // components (same test as opencode's `url.username || url.password`), NOT on a raw
+    // '@' scan of the whole string: the path and the query are full of legitimate '@'
+    // (cdn.jsdelivr.net/gh/sst/opencode@dev/..., mailto links in a query string), and a
+    // whole-string scan refused every one of them with "credentials are not accepted".
+    if (hasUserInfo(url))
         return UrlIssue::HasUserInfo;
     if (url.host().isEmpty())
         return UrlIssue::MissingHost;
@@ -465,11 +476,63 @@ inline bool redirectTargetAllowed(const QString &toUrl)
     const QString scheme = url.scheme().toLower();
     if (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
         return false;
-    if (url.toString().contains(QLatin1Char('@')))
+    if (hasUserInfo(url))
         return false;
     if (url.host().isEmpty())
         return false;
     return !isBlockedHost(url.host());
+}
+
+// ---------------------------------------------------------------------------
+// Request identity (the three headers a page sees before it decides to answer)
+// ---------------------------------------------------------------------------
+
+// Deliberately NOT UpdateRules::userAgentFor(): that string ends in
+// "(self-update-check)" and is the identity the release server sees; a page that
+// reads it learns nothing true about this request. What matters for a fetch is the
+// shape: GitHub's API and a long tail of CDN front-ends refuse requests whose UA is
+// not browser-shaped, so the prefix is the common Gecko-compatible one and the
+// product still identifies itself honestly instead of pretending to be Chrome
+// (same construction as opencode's "compatible; OpenCode-User/1.0").
+inline QString browserUserAgentFor(const QString &version)
+{
+    return QStringLiteral("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; "
+                          "lite-harness/")
+        + (version.isEmpty() ? QStringLiteral("unknown") : version);
+}
+
+// Second identity, used once when a Cloudflare-managed site answers the browser-shaped
+// UA with a managed challenge: the bare product name is what the challenge layer
+// whitelists for known agents. Mirrors opencode's retry with UA "opencode".
+inline QString plainUserAgent()
+{
+    return QStringLiteral("lite-harness");
+}
+
+// Content negotiation for "an HTML page first, text is fine too". Servers that pick a
+// representation by Accept answer 406 to a request that sends none, which Qt does by
+// default. Ordered like opencode's html format.
+inline QString acceptHeader()
+{
+    return QStringLiteral("text/html;q=1.0, application/xhtml+xml;q=0.9, text/plain;q=0.8, "
+                          "*/*;q=0.1");
+}
+
+// Derived from the system locale name ("zh_CN", "en_US") so a multi-language site
+// answers in the language the user runs, with English as the usual fallback. An
+// English locale collapses onto opencode's constant rather than repeating "en"
+// at two weights. Takes the locale name as an argument to stay a pure function.
+inline QString acceptLanguageHeader(const QString &localeName)
+{
+    QString full = localeName.trimmed();
+    full.replace(QLatin1Char('_'), QLatin1Char('-'));
+    const int dash = full.indexOf(QLatin1Char('-'));
+    const QString language = (dash > 0) ? full.left(dash) : full;
+    if (language.isEmpty())
+        return QStringLiteral("en-US,en;q=0.9");
+    if (language.compare(QLatin1String("en"), Qt::CaseInsensitive) == 0)
+        return full + QStringLiteral(",en;q=0.9");
+    return full + QLatin1Char(',') + language + QStringLiteral(";q=0.9,en;q=0.8");
 }
 
 // ---------------------------------------------------------------------------
@@ -1216,9 +1279,14 @@ inline QString pageTitle(const QString &html)
 // Receipt shape (pure string assembly, so the header the model reads is pinned too)
 // ---------------------------------------------------------------------------
 
+// `format` names the extraction that produced the body ("markdown" for an HTML page, "text"
+// for a plain body). It is optional and omitted when empty, so a caller that has nothing to
+// say about the shape gets the byte-identical receipt it always got. The line exists because
+// a model that sees "# Heading" and "[link](url)" needs to know it is looking at markdown
+// before it decides to quote or follow it.
 inline QString successReceipt(const QString &url, int status, const QString &contentType,
                              const QString &title, ContentKind kind, const QString &fullText,
-                             int maxChars)
+                             int maxChars, const QString &format = QString())
 {
     const QString body = clampToBudget(fullText, maxChars);
     QStringList lines;
@@ -1228,6 +1296,8 @@ inline QString successReceipt(const QString &url, int status, const QString &con
     if (!contentType.trimmed().isEmpty())
         lines << QStringLiteral("Content-Type: ") + contentType.trimmed();
     lines << QStringLiteral("Kind: ") + kindLabel(kind);
+    if (!format.trimmed().isEmpty())
+        lines << QStringLiteral("Format: ") + format.trimmed();
     if (!title.trimmed().isEmpty())
         lines << QStringLiteral("Title: ") + title;
 

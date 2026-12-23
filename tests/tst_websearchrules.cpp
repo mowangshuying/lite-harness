@@ -19,6 +19,7 @@
 #include "WebSearchRules.h"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QJsonValue>
 #include <QString>
 #include <QUrl>
@@ -51,6 +52,8 @@ void testProviderNames()
           "websearch: tavily 正名命中");
     check(WebSearchRules::providerForName(QStringLiteral("searxng")) == Provider::SearXng,
           "websearch: searxng 正名命中");
+    check(WebSearchRules::providerForName(QStringLiteral("openwebsearch")) == Provider::OpenWebSearch,
+          "websearch: openwebsearch 正名命中");
     check(WebSearchRules::providerForName(QStringLiteral("  Brave ")) == Provider::Brave,
           "websearch: provider 名 trim+大小写不敏感");
     check(WebSearchRules::providerForName(QStringLiteral("SEARXNG")) == Provider::SearXng,
@@ -62,8 +65,25 @@ void testProviderNames()
     check(WebSearchRules::providerName(Provider::Brave) == QStringLiteral("brave")
               && WebSearchRules::providerName(Provider::Tavily) == QStringLiteral("tavily")
               && WebSearchRules::providerName(Provider::SearXng) == QStringLiteral("searxng")
+              && WebSearchRules::providerName(Provider::OpenWebSearch)
+                     == QStringLiteral("openwebsearch")
               && WebSearchRules::providerName(Provider::Unknown) == QStringLiteral("unknown"),
           "websearch: providerName 往返一致（回执 Provider: 行单源）");
+
+    // resolveProvider 与 providerForName 的分工承重：默认值只住在这里。
+    // 空串是「用户没填」，落到默认后端；非空认不出是「用户填错了」，必须留在 Unknown
+    // 让配置门拦下——把拼错的 brave2 悄悄洗成默认后端，用户会以为自己在用 brave。
+    check(WebSearchRules::resolveProvider(QString()) == Provider::OpenWebSearch,
+          "websearch: resolveProvider 空串 → 默认 open-websearch");
+    check(WebSearchRules::resolveProvider(QStringLiteral("   ")) == Provider::OpenWebSearch,
+          "websearch: resolveProvider 全空白 → 默认 open-websearch");
+    check(WebSearchRules::resolveProvider(QStringLiteral("bing")) == Provider::Unknown,
+          "websearch: resolveProvider 非空未知名不回落默认（拼错要看得见）");
+    check(WebSearchRules::resolveProvider(QStringLiteral("Tavily")) == Provider::Tavily,
+          "websearch: resolveProvider 认得出的名原样透传");
+    check(WebSearchRules::providerForName(QString()) == Provider::Unknown
+              && WebSearchRules::resolveProvider(QString()) != Provider::Unknown,
+          "websearch: 纯名查找与默认解析两条口径分开（设置页要能问「这串是不是真名」）");
 }
 
 // ---- 组 2：配置门（fail-closed 承重面）----
@@ -71,8 +91,14 @@ void testProviderNames()
 void testConfigurationGate()
 {
     // provider 键缺失/未知
-    check(!WebSearchRules::configurationProblem(QString(), QString(), QString()).isEmpty(),
-          "websearch: provider 空 → 配置门拦截");
+    // provider 空不再是拦截：它解析到默认 open-websearch（本机 daemon、无需凭据），
+    // 新装机因此有一条能用的搜索路径而不是一句必然的 Error。
+    // 认不出的非空名仍拦——这条是本批刻意翻转的旧语义，翻转本身由下面两条钉住。
+    check(WebSearchRules::configurationProblem(QString(), QString(), QString()).isEmpty(),
+          "websearch: provider 空 → 默认 open-websearch 放行（本批语义变更）");
+    check(WebSearchRules::configurationProblem(QStringLiteral("  "), QString(), QString())
+              .isEmpty(),
+          "websearch: provider 全空白 → 同空串走默认");
     check(!WebSearchRules::configurationProblem(QStringLiteral("bing"), QString(), QString())
                .isEmpty(),
           "websearch: provider 不认识 → 配置门拦截");
@@ -119,6 +145,26 @@ void testConfigurationGate()
                                                QString())
               .isEmpty(),
           "websearch: searxng endpoint scheme 大小写不敏感放行");
+
+    // openwebsearch（默认后端）：endpoint 可空（回落本机 daemon 默认基址），key 从不要求；
+    // 但用户手填了一个没 scheme 的地址仍然拦——不代猜 http/https，同 searxng 那把尺。
+    check(WebSearchRules::configurationProblem(QStringLiteral("openwebsearch"), QString(),
+                                               QString())
+              .isEmpty(),
+          "websearch: openwebsearch 无 endpoint 无 key → 放行（默认基址顶上）");
+    check(WebSearchRules::configurationProblem(QStringLiteral("openwebsearch"),
+                                               QStringLiteral("http://127.0.0.1:3211"),
+                                               QString())
+              .isEmpty(),
+          "websearch: openwebsearch 有 endpoint → 放行");
+    check(!WebSearchRules::configurationProblem(QStringLiteral("openwebsearch"),
+                                                QStringLiteral("127.0.0.1:3210"), QString())
+               .isEmpty(),
+          "websearch: openwebsearch endpoint 无 scheme → 拦截（不代猜）");
+    check(WebSearchRules::configurationProblem(QStringLiteral("openwebsearch"),
+                                               QStringLiteral("http://h:1"), QString())
+              .isEmpty(),
+          "websearch: openwebsearch 从不要求 webSearchApiKey");
 }
 
 // ---- 组 2b：notConfiguredText 的 Error: 前缀与措辞组装 ----
@@ -170,6 +216,18 @@ void testQueryGate()
           "websearch: 空 query 文案说明要求");
     check(startsWithError(WebSearchRules::networkFailureText(QStringLiteral("x"))),
           "websearch: 网络失败文案带 Error: 前缀");
+    // 默认后端是本机进程，连不上最常见的原因就是「没起」——文案必须给出那条命令，
+    // 否则模型只能回用户一句「连不上」，用户不知道该干什么。
+    const QString daemonDown = WebSearchRules::networkFailureText(
+        QStringLiteral("Connection refused"), Provider::OpenWebSearch);
+    check(startsWithError(daemonDown), "websearch: daemon 未起文案带 Error: 前缀");
+    check(daemonDown.contains(QStringLiteral("open-websearch serve")),
+          "websearch: daemon 连不上给出启动命令");
+    check(daemonDown.contains(QStringLiteral("webSearchEndpoint")),
+          "websearch: daemon 连不上同时给出改配置这条路");
+    check(!WebSearchRules::networkFailureText(QStringLiteral("x"), Provider::Brave)
+               .contains(QStringLiteral("open-websearch serve")),
+          "websearch: 托管 API 的失败文案不混入 daemon 启动命令（按家分叉）");
     check(startsWithError(WebSearchRules::timeoutText()),
           "websearch: 超时文案带 Error: 前缀");
     check(startsWithError(WebSearchRules::httpStatusText(403)),
@@ -184,22 +242,22 @@ void testQueryGate()
 
 void testSearxngUrl()
 {
-    check(WebSearchRules::searxngSearchUrl(QStringLiteral("http://h:8888"))
+    check(WebSearchRules::searchUrlFor(QStringLiteral("http://h:8888"))
               == QStringLiteral("http://h:8888/search"),
           "websearch: 裸基址补 /search");
-    check(WebSearchRules::searxngSearchUrl(QStringLiteral("http://h:8888/"))
+    check(WebSearchRules::searchUrlFor(QStringLiteral("http://h:8888/"))
               == QStringLiteral("http://h:8888/search"),
           "websearch: 尾斜线归一后补 /search（不双补）");
-    check(WebSearchRules::searxngSearchUrl(QStringLiteral("http://h:8888//"))
+    check(WebSearchRules::searchUrlFor(QStringLiteral("http://h:8888//"))
               == QStringLiteral("http://h:8888/search"),
           "websearch: 多个尾斜线全剥");
-    check(WebSearchRules::searxngSearchUrl(QStringLiteral("http://h:8888/search"))
+    check(WebSearchRules::searchUrlFor(QStringLiteral("http://h:8888/search"))
               == QStringLiteral("http://h:8888/search"),
           "websearch: 已带 /search 不再追加");
-    check(WebSearchRules::searxngSearchUrl(QStringLiteral("http://h:8888/SEARCH/"))
+    check(WebSearchRules::searchUrlFor(QStringLiteral("http://h:8888/SEARCH/"))
               == QStringLiteral("http://h:8888/SEARCH"),
           "websearch: /search 大小写不敏感识别（只剥尾斜线不改写路径）");
-    check(WebSearchRules::searxngSearchUrl(QStringLiteral("http://h:8888/searxng"))
+    check(WebSearchRules::searchUrlFor(QStringLiteral("http://h:8888/searxng"))
               == QStringLiteral("http://h:8888/searxng/search"),
           "websearch: 反代前缀路径保留再补 /search");
 }
@@ -292,6 +350,50 @@ void testBuildRequestSearxng()
           "websearch: 恶意 query 原值落在 q 参数位内");
 }
 
+// ---- 组 6b：open-websearch 请求装配（默认后端，POST + 信封）----
+
+void testBuildRequestOpenWebSearch()
+{
+    // endpoint 留空 → 上游 daemon 的默认基址（实测取自 localDaemon.js 的 DEFAULT_PORT=3210；
+    // README 表里的 PORT=3000 是 MCP HTTP 监听端口，不同轴，照抄即连到一个没监听的口）
+    const WebSearchRules::RequestSpec spec = WebSearchRules::buildRequest(
+        Provider::OpenWebSearch, QString(), QString(), QStringLiteral("qt6 widgets"), 5);
+    check(spec.isPost, "websearch: openwebsearch 是 POST");
+    check(spec.provider == Provider::OpenWebSearch,
+          "websearch: RequestSpec 带上后端身份（终局文案要按家分叉）");
+    check(spec.url.toString() == QStringLiteral("http://127.0.0.1:3210/search"),
+          "websearch: openwebsearch 空 endpoint 回落 daemon 默认基址 + /search");
+    const QJsonDocument doc = QJsonDocument::fromJson(spec.body);
+    check(doc.object().value(QStringLiteral("query")).toString()
+              == QStringLiteral("qt6 widgets"),
+          "websearch: openwebsearch body 带 query");
+    check(doc.object().value(QStringLiteral("limit")).toInt() == 5,
+          "websearch: openwebsearch body 条数键名是 limit（不是 max_results）");
+    bool contentTypeSeen = false;
+    bool authSeen = false;
+    for (const auto &header : spec.headers) {
+        if (header.first == QStringLiteral("Content-Type")
+            && header.second == QStringLiteral("application/json"))
+            contentTypeSeen = true;
+        if (header.first == QStringLiteral("Authorization")
+            || header.first == QStringLiteral("X-Subscription-Token"))
+            authSeen = true;
+    }
+    check(contentTypeSeen, "websearch: openwebsearch 携带 Content-Type: application/json");
+    check(!authSeen, "websearch: openwebsearch 不带任何凭据头（免 key 是这家的卖点）");
+
+    // 显式 endpoint 覆盖默认；尾斜线归一后仍只补一个 /search
+    const WebSearchRules::RequestSpec custom = WebSearchRules::buildRequest(
+        Provider::OpenWebSearch, QStringLiteral("http://127.0.0.1:3211/"), QString(),
+        QStringLiteral("a b&c=d"), 3);
+    check(custom.url.toString() == QStringLiteral("http://127.0.0.1:3211/search"),
+          "websearch: openwebsearch 显式 endpoint 覆盖默认（尾斜线不双补 /search）");
+    // 编码承重：query 里的 & 走 JSON 字段，天然不可能拆成第二个参数
+    check(QJsonDocument::fromJson(custom.body).object().value(QStringLiteral("query")).toString()
+              == QStringLiteral("a b&c=d"),
+          "websearch: openwebsearch 特殊字符 query 原样落 JSON 字段");
+}
+
 // ---- 组 7：响应内容类型闸（验证码/登录页不得进解析器）----
 
 void testResponseGate()
@@ -347,6 +449,20 @@ void testParseResponseBrave()
     check(results.at(1).snippet.isEmpty(), "websearch: brave 缺 description 得空 snippet");
     check(clause.isEmpty(), "websearch: brave 成功路径无错误从句");
 
+    // page_age 原样透传：归一化日期形态等于替 provider 猜时区，错了模型看不出来。
+    const QByteArray aged = QByteArrayLiteral(
+        "{\"web\":{\"results\":[{\"title\":\"T\",\"url\":\"https://t\","
+        "\"page_age\":\"2024-05-01T08:00:00\"}]}}");
+    QVector<WebSearchRules::SearchResult> dated;
+    QString agedClause;
+    check(WebSearchRules::parseResponse(Provider::Brave, aged, &dated, &agedClause)
+              && dated.size() == 1
+              && dated.at(0).published == QStringLiteral("2024-05-01T08:00:00"),
+          "websearch: brave page_age 落 published 且逐字不加工");
+    check(WebSearchRules::parseResponse(Provider::Brave, body, &dated, &agedClause)
+              && dated.at(0).published.isEmpty(),
+          "websearch: brave 无 page_age → published 为空（不是缺省日期）");
+
     check(!WebSearchRules::parseResponse(Provider::Brave, QByteArrayLiteral("{\"detail\":\"x\"}"),
                                          &results, &clause),
           "websearch: brave 缺 web 容器 → 形状错（错误载荷不得读成零命中）");
@@ -376,6 +492,22 @@ void testParseResponseFlat()
     check(WebSearchRules::parseResponse(Provider::SearXng, body, &results, &clause)
               && results.size() == 2,
           "websearch: 同一平铺形状服务 searxng（共用解析器契约）");
+
+    // Tavily 写 published_date、SearXNG 写 publishedDate：两种拼法都要认，否则一家的日期静默丢失。
+    const QByteArray tavilyDates = QByteArrayLiteral(
+        "{\"results\":[{\"title\":\"A\",\"url\":\"https://a\","
+        "\"published_date\":\"2025-01-02T03:04:05\"}]}");
+    QVector<WebSearchRules::SearchResult> withDate;
+    QString dateClause;
+    check(WebSearchRules::parseResponse(Provider::Tavily, tavilyDates, &withDate, &dateClause)
+              && withDate.at(0).published == QStringLiteral("2025-01-02T03:04:05"),
+          "websearch: tavily published_date 落 published");
+    const QByteArray searxDates = QByteArrayLiteral(
+        "{\"results\":[{\"title\":\"A\",\"url\":\"https://a\","
+        "\"publishedDate\":\"yesterday\"}]}");
+    check(WebSearchRules::parseResponse(Provider::SearXng, searxDates, &withDate, &dateClause)
+              && withDate.at(0).published == QStringLiteral("yesterday"),
+          "websearch: searxng publishedDate 同样认（相对措辞也不改写）");
 
     // 错误载荷形状卫兵：Tavily {"detail":"Invalid API key"} 不得读成「零命中」
     check(!WebSearchRules::parseResponse(Provider::Tavily,
@@ -410,6 +542,62 @@ void testParseResponseFailures()
           "websearch: 解析失败经 badResponseText 组装后带 Error: 前缀");
 }
 
+void testParseResponseOpenWebSearch()
+{
+    // 形状取自本机实测 daemon 响应（docs/agents-ledger.md 登记）：信封 + data.results[]
+    // + 条目字段是 description（不是 tavily/searxng 的 content），且没有日期字段。
+    const QByteArray body = QByteArrayLiteral(
+        "{\"status\":\"ok\",\"data\":{\"query\":\"qt6 widgets\",\"totalResults\":3,"
+        "\"results\":["
+        "{\"title\":\"Qt 6\",\"url\":\"https://qt.io\",\"description\":\"Framework\",\"engine\":\"bing\"},"
+        "{\"title\":\"No url\",\"url\":\"\",\"description\":\"skipped\"},"
+        "{\"title\":\"Bare\",\"url\":\"https://b\"}],"
+        "\"partialFailures\":[]},\"error\":null,\"hint\":null}");
+    QVector<WebSearchRules::SearchResult> results;
+    QString clause;
+    check(WebSearchRules::parseResponse(Provider::OpenWebSearch, body, &results, &clause),
+          "websearch: openwebsearch 信封形状解析成功");
+    check(results.size() == 2, "websearch: openwebsearch 无 url 条目被跳过");
+    check(results.at(0).snippet == QStringLiteral("Framework"),
+          "websearch: openwebsearch description 落 snippet 位");
+    check(results.at(0).published.isEmpty() && results.at(1).published.isEmpty(),
+          "websearch: openwebsearch 无日期字段 → published 全空（回执不出 Published 行）");
+    check(clause.isEmpty(), "websearch: openwebsearch 成功路径无错误从句");
+
+    // 合法零命中（容器在、数组空）是成功，不是失败：Error: 前缀红线同其余各家
+    check(WebSearchRules::parseResponse(
+              Provider::OpenWebSearch,
+              QByteArrayLiteral("{\"status\":\"ok\",\"data\":{\"results\":[]}}"), &results,
+              &clause)
+              && results.isEmpty(),
+          "websearch: openwebsearch 合法零命中 → 成功且空表");
+
+    // 错误信封：data 为 null 时 toObject() 得空对象，results 不是数组 → 走错误分支，
+    // 且要把 daemon 自己的 message 带出来（模型据此决定下一步，裸「shape changed」没用）
+    check(!WebSearchRules::parseResponse(
+              Provider::OpenWebSearch,
+              QByteArrayLiteral("{\"status\":\"error\",\"data\":null,"
+                                "\"error\":{\"code\":\"validation_failed\","
+                                "\"message\":\"Use a valid URL\"},\"hint\":\"Retry\"}"),
+              &results, &clause),
+          "websearch: openwebsearch 错误信封不得读成零命中");
+    check(clause.contains(QStringLiteral("Use a valid URL")),
+          "websearch: openwebsearch 错误从句带 daemon 原话（逐字不改写）");
+
+    // 既无 data.results 又无 error.message 的第三种形态（上游改了形状）：点名缺的容器
+    check(!WebSearchRules::parseResponse(
+              Provider::OpenWebSearch, QByteArrayLiteral("{\"status\":\"ok\"}"), &results,
+              &clause),
+          "websearch: openwebsearch 缺 data 容器 → 形状错");
+    check(clause.contains(QStringLiteral("data.results")),
+          "websearch: openwebsearch 形状错文案点名 data.results");
+
+    // 信封之外的串：顶层非对象/非法 JSON 由共用前置门拦下，这里钉一家即覆盖
+    check(!WebSearchRules::parseResponse(Provider::OpenWebSearch, QByteArrayLiteral("[1,2]"),
+                                         &results, &clause),
+          "websearch: openwebsearch 顶层数组拒解析（共用前置门）");
+}
+
 // ---- 组 9：回执装配（诚实标注承重面）----
 
 void testFormatReceipt()
@@ -438,6 +626,28 @@ void testFormatReceipt()
     const QString zero = WebSearchRules::formatReceipt(QStringLiteral("q"), Provider::Tavily,
                                                        results, 0, 20000);
     check(zero.contains(QStringLiteral("Results: 0")), "websearch: requestedMax=0 → 0 条展示");
+
+    // published 只在 provider 真给了的时候出现：空日期打一行 "Published: " 就是编造字段。
+    QVector<WebSearchRules::SearchResult> dated;
+    dated.append({ QStringLiteral("T"), QStringLiteral("https://t"),
+                   QStringLiteral("s"), QStringLiteral("2024-05-01T08:00:00") });
+    const QString datedReceipt = WebSearchRules::formatReceipt(QStringLiteral("q"),
+                                                              Provider::Brave, dated, 5, 20000);
+    check(datedReceipt.contains(QStringLiteral("Published: 2024-05-01T08:00:00")),
+          "websearch: 有日期 → Published 行逐字透传");
+    check(!full.contains(QStringLiteral("Published:")),
+          "websearch: 无日期不编造 Published 行");
+
+    // 真零命中（provider 给了空数组）是**成功**：提示下一步动作，但绝不带 Error: 前缀，
+    // 否则 RecoveryRules::isToolFailureText 会把一次正常搜索洗成失败卡片。
+    QVector<WebSearchRules::SearchResult> none;
+    const QString emptyReceipt = WebSearchRules::formatReceipt(QStringLiteral("q"),
+                                                              Provider::Brave, none, 5, 20000);
+    check(emptyReceipt.contains(QStringLiteral("Results: 0")),
+          "websearch: 零命中出 Results: 0");
+    check(emptyReceipt.contains(QStringLiteral("rephrase")),
+          "websearch: 零命中提示换查询（裸「no results」会被读成终局失败）");
+    check(!startsWithError(emptyReceipt), "websearch: 零命中不是失败串（Error: 前缀红线）");
 
     QVector<WebSearchRules::SearchResult> five;
     for (int i = 0; i < 5; ++i)
@@ -489,11 +699,31 @@ void testTerminalFailure()
               .contains(QStringLiteral("503")),
           "websearch: 有 HTTP 状态的 5xx 折叠为状态文案（非传输层原因）");
 
-    // 非 2xx
-    const QString http = WebSearchRules::terminalFailure(false, false, 403, QString(), false);
-    check(http.contains(QStringLiteral("403")), "websearch: 非 2xx 文案携带状态码");
+    // 非 2xx：403 已走分级文案（"refused…check the plan/permissions"），通用分支改由 500 钉
+    const QString http = WebSearchRules::terminalFailure(false, false, 500, QString(), false);
+    check(http.contains(QStringLiteral("500")), "websearch: 非 2xx 文案携带状态码");
     check(http.contains(QStringLiteral("redirects are not followed")),
-          "websearch: 状态文案声明不跟随重定向（与 web_fetch 的登记偏差可见）");
+          "websearch: 未分级状态仍声明不跟随重定向（与 web_fetch 的登记偏差可见）");
+    // 分级文案：模型下一步动作随状态不同，裸状态码会诱导它做错的那一步
+    check(WebSearchRules::terminalFailure(false, false, 401, QString(), false)
+              .contains(QStringLiteral("webSearchApiKey")),
+          "websearch: 401 指向要修的键（不是让它重试）");
+    check(WebSearchRules::terminalFailure(false, false, 403, QString(), false)
+              .contains(QStringLiteral("format=json")),
+          "websearch: 403 提示 searxng 的 json 开关（自建实例的常见原因）");
+    check(WebSearchRules::terminalFailure(false, false, 429, QString(), false, 30)
+              .contains(QStringLiteral("30 seconds")),
+          "websearch: 429 带 Retry-After 秒数");
+    check(WebSearchRules::terminalFailure(false, false, 429, QString(), false)
+              .contains(QStringLiteral("retry later")),
+          "websearch: 429 无 Retry-After 时明确「稍后」而非立刻重试");
+    check(WebSearchRules::terminalFailure(false, false, 402, QString(), false)
+              .contains(QStringLiteral("quota")),
+          "websearch: 402 读作配额/付费问题");
+    // 优先级不被分级打断：溢出与超时仍先于状态码
+    check(WebSearchRules::terminalFailure(true, false, 429, QString(), false, 10)
+              .contains(QStringLiteral("larger than")),
+          "websearch: 溢出仍优先于 429 分级");
 
     // 200 但 transport 报错
     check(WebSearchRules::terminalFailure(false, false, 200, QStringLiteral("eof"), true)
@@ -505,6 +735,36 @@ void testTerminalFailure()
           "websearch: 干净 200 不折叠");
     // 恰在上限不触发溢出（边界与 web_fetch 同源）
     check(AgentConst::kWebMaxBytes > 0, "websearch: 字节闸常量为正（引用同源）");
+}
+
+// ---- 组 10b：Retry-After 双形态解析（纯函数，时钟由入参给）----
+
+void testRetryAfter()
+{
+    const qint64 now = 1700000000000LL;   // 整秒锚点：断言不读真实时钟
+    check(WebSearchRules::retryAfterSeconds(QString(), now) == -1,
+          "retryafter: 缺头 = 没有承诺（-1，不是 0）");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral("   "), now) == -1,
+          "retryafter: 空白头同上");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral("120"), now) == 120,
+          "retryafter: delta-seconds 直取");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral(" 45 "), now) == 45,
+          "retryafter: 前后空白容忍");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral("0"), now) == 0,
+          "retryafter: 0 是合法读数（立刻可重试），与 -1 的「不知道」区分开");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral("-5"), now) == -1,
+          "retryafter: 负数不是承诺");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral("999999999"), now) == -1,
+          "retryafter: 荒谬长（>24h）不采信，免得模型等一天");
+    check(WebSearchRules::retryAfterSeconds(QStringLiteral("not a date"), now) == -1,
+          "retryafter: 两种形态都解不出 → -1");
+
+    const QString future = QDateTime::fromMSecsSinceEpoch(now + 60000).toString(Qt::RFC2822Date);
+    check(WebSearchRules::retryAfterSeconds(future, now) == 60,
+          "retryafter: HTTP-date 折算成秒");
+    const QString past = QDateTime::fromMSecsSinceEpoch(now - 60000).toString(Qt::RFC2822Date);
+    check(WebSearchRules::retryAfterSeconds(past, now) == -1,
+          "retryafter: 已过期的时间点不是承诺（编造等待比说「稍后」更坏）");
 }
 
 // ---- 组 11：常量与键名契约 ----
@@ -540,13 +800,16 @@ int tst_websearchrules()
     testBuildRequestBrave();
     testBuildRequestTavily();
     testBuildRequestSearxng();
+    testBuildRequestOpenWebSearch();
     testResponseGate();
     testParseResponseBrave();
     testParseResponseFlat();
+    testParseResponseOpenWebSearch();
     testParseResponseFailures();
     testFormatReceipt();
     testFormatReceiptBudget();
     testTerminalFailure();
+    testRetryAfter();
     testConstantsAndKeys();
 
     return TestHarness::failCount() - before;

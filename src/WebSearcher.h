@@ -84,6 +84,10 @@ private:
     QTimer *m_timer = nullptr;
     QByteArray m_body;
 
+    // Which backend this request goes to, carried in on the spec. Only used to pick the
+    // failure wording (the local daemon gets "start it with `open-websearch serve`").
+    WebSearchRules::Provider m_provider = WebSearchRules::Provider::Unknown;
+
     bool m_overflow = false;  // byte cap tripped mid-download
     bool m_timedOut = false;
     bool m_delivered = false; // first-wins latch, shared by every terminal path

@@ -14,8 +14,9 @@
 //   2. lcc 的 CONNECT_TOOL schema 带 enum [docs, deploy]（与 MOCK_SERVERS 手工同步，lcc 自认
 //      设计债）；lite 注册表为空无枚举源，schema 刻意不带 enum——偏差即裁决，勿"修回"。
 //   3. lcc 的 MCP_HOST_POLICY 含 4 条 mock 条目（docs/search=allow 等）；随 mock 一并弃。
-//      lite 策略表机制在、条目空：任何 (server, tool) 键未登记即缺省 confirm（fail-closed），
-//      行为与 lcc 对未登记表键完全一致。
+//      lite 策略表机制在、**条目现仅一条**（`open-websearch/search`=allow）：任何未登记键
+//      缺省 confirm（fail-closed），行为与 lcc 对未登记表键完全一致。fetch 类刻意不登记——
+//      它们的 url 由模型给、走 server 自己的抓取栈，绕开 WebRules 的 SSRF 门。
 //   4. lcc assemble 产物是 Anthropic 形态 {name, description, input_schema}；lite 主循环走
 //      OpenAI function 信封 {type:function, function:{name, description, parameters}}——
 //      拼名/碰撞/长度/校验逻辑逐字保留，只换最后的外壳翻译。
@@ -162,7 +163,7 @@ public:
     static QString hostPolicy(const QString &serverName, const QString &rawToolName);
 
 private:
-    QHash<QString, McpServerDef> m_registry;   // 注册接缝：name → 定义（当前恒空）
+    QHash<QString, McpServerDef> m_registry;   // 注册接缝：name → 定义（由 config `app/mcpServers` 灌入）
     QVector<QString> m_connected;              // 已连 server 名（保序）。组装/查询一律按名现查
                                                // m_registry——不存值副本也不存指针（防 rehash
                                                // 悬垂），lcc clients dict 同构语义。

@@ -1,11 +1,13 @@
 #include "WebFetcher.h"
 
 #include "AgentConstants.h"
-#include "UpdateRules.h"
 #include "WebFetchDecide.h" // s18.9 测试切口批：编排层纯决策抽头（tst_webfetchdecide 直测）
+#include "WebMarkdown.h"    // HTML→Markdown 管线（零 IO 纯头，tst_webmarkdown 直测）
 #include "WebRules.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -61,7 +63,10 @@ void Request::start(const QString &url, int maxChars)
             m_reply->abort();   // abort lands in finishReply(), which folds it into the timeout text
     });
     // Total budget for the whole fetch including every hop. Idle-only timeouts do not
-    // survive a server that trickles bytes forever without finishing.
+    // survive a server that trickles bytes forever without finishing. m_clock is the anchor
+    // the budget is measured against, because finishReply stops the timer before it re-sends
+    // and a hop that forgot to restart it would run without any deadline at all.
+    m_clock.start();
     m_timer->start(AgentConst::kWebTimeoutMs);
 
     sendHop(m_origin);
@@ -70,17 +75,28 @@ void Request::start(const QString &url, int maxChars)
 void Request::sendHop(const QUrl &target)
 {
     QNetworkRequest request(target);
-    // GitHub's API refuses a request with no User-Agent, and a plain HTTP server is free to
-    // do the same - the failure would otherwise look like a dead site. Version string comes
-    // from the same single source the updater sends.
+    // Browser-shaped identity, honestly labelled. UpdateRules::userAgentFor() is the updater's
+    // string and ends in "(self-update-check)", which tells a page nothing true about this
+    // request; what a fetch needs from the shape is the Gecko prefix GitHub's API and a long
+    // tail of CDN front-ends expect to see, plus the product name so a site owner can find us.
+    // The bare product name is the one retry UA (Cloudflare managed challenges).
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      UpdateRules::userAgentFor(QCoreApplication::applicationVersion()));
+                      m_plainUserAgent
+                          ? WebRules::plainUserAgent()
+                          : WebRules::browserUserAgentFor(
+                                QCoreApplication::applicationVersion()));
+    // Content negotiation: Qt sends no Accept at all, and a server choosing between an HTML
+    // page and a JSON error is then free to pick whichever it likes.
+    request.setRawHeader("Accept", WebRules::acceptHeader().toUtf8());
+    request.setRawHeader("Accept-Language",
+                         WebRules::acceptLanguageHeader(QLocale::system().name()).toUtf8());
     // Manual is the security-relevant choice, not a style one. See WebFetcher.h.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
 
     m_body.clear();
     m_overflow = false;
+    m_lengthChecked = false;
 
     m_reply = m_manager->get(request);
     connect(m_reply, &QNetworkReply::readyRead, this, &Request::onReadyRead);
@@ -91,6 +107,21 @@ void Request::onReadyRead()
 {
     if (!m_reply)
         return;
+
+    // Declared-length pre-check, once per hop: a server that says it will send 40 MB should not
+    // make us buffer 2 MB of it first. This only moves the failure earlier - under Qt's
+    // transparent gzip the declared number is the compressed size, so the accumulated-bytes
+    // gate below stays the authority.
+    if (!m_lengthChecked) {
+        m_lengthChecked = true;
+        m_declaredBytes =
+            m_reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+        if (WebFetchDecide::declaredLengthOverflow(m_declaredBytes)) {
+            m_overflow = true;
+            m_reply->abort();
+            return;
+        }
+    }
 
     m_body += m_reply->readAll();
 
@@ -139,7 +170,38 @@ void Request::followRedirect(const QUrl &from, const QUrl &location)
         m_reply = nullptr;
     }
     ++m_hops;
-    sendHop(QUrl(normalized, QUrl::StrictMode));   // timer intentionally not restarted
+    // The budget carries across hops instead of resetting: five redirects must not buy five
+    // full timeouts. Without the restart this hop would run with no deadline at all, since
+    // finishReply stopped the timer before getting here.
+    if (!restartTimerWithRemainingBudget())
+        return;   // budget already spent: folded to the timeout line, nothing goes out
+    sendHop(QUrl(normalized, QUrl::StrictMode));
+}
+
+bool Request::restartTimerWithRemainingBudget()
+{
+    if (!m_timer)
+        return true;
+    const qint64 left = AgentConst::kWebTimeoutMs - m_clock.elapsed();
+    if (left <= 0) {
+        deliver(false, WebRules::timeoutText());
+        return false;
+    }
+    m_timer->start(int(left));
+    return true;
+}
+
+void Request::retryWithPlainUserAgent(const QUrl &target)
+{
+    if (m_reply) {
+        m_reply->disconnect(this);
+        m_reply->deleteLater();
+        m_reply = nullptr;
+    }
+    m_plainUserAgent = true;
+    if (!restartTimerWithRemainingBudget())
+        return;
+    sendHop(target);
 }
 
 void Request::finishReply()
@@ -156,11 +218,24 @@ void Request::finishReply()
     const QNetworkReply::NetworkError error = reply->error();
     const QString errorText = reply->errorString();
     const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
+    // "cf-mitigated" is not a registered header, so QNetworkRequest has no enum slot for it;
+    // rawHeader reads it by name. Captured here because nothing may touch `reply` after the
+    // teardown below.
+    const QString cfMitigated = QString::fromLatin1(reply->rawHeader("cf-mitigated"));
     const bool overflow = m_overflow;
     const bool timedOut = m_timedOut;
 
     if (WebFetchDecide::shouldFollowRedirect(location, status)) {
         followRedirect(hop, location);   // owns the teardown of this reply
+        return;
+    }
+
+    // A managed challenge is the site saying "I do not recognise this client", not "you may
+    // not have this". One retry under the bare product name is what opencode does for the same
+    // 403, and it is bounded to once by m_plainUserAgent so a challenge that never lifts cannot
+    // loop. It is not a redirect, so it does not spend the redirect budget.
+    if (WebFetchDecide::shouldRetryAsPlainUserAgent(status, cfMitigated, m_plainUserAgent)) {
+        retryWithPlainUserAgent(hop);    // owns the teardown of this reply
         return;
     }
 
@@ -172,7 +247,10 @@ void Request::finishReply()
 
     const QString failure = WebFetchDecide::terminalFailure(
         overflow, timedOut, status, errorText,
-        error != QNetworkReply::NoError, m_body.size(), m_originText);
+        error != QNetworkReply::NoError,
+        // The declared length is the honest number when the pre-check tripped before any
+        // byte arrived; otherwise it is the accumulated size.
+        qMax<qint64>(m_body.size(), m_declaredBytes), m_originText);
 
     if (!failure.isEmpty()) {
         deliver(false, failure);
@@ -191,10 +269,25 @@ void Request::finishReply()
     const QString decoded = WebRules::decodeBody(m_body);
     const bool isHtml = (kind == WebRules::ContentKind::Html);
     const QString title = isHtml ? WebRules::pageTitle(decoded) : QString();
-    // Plain text keeps its own line structure; the only thing dropped is CR, which carries
-    // no information once the body is a QString.
-    const QString extracted = isHtml ? WebRules::htmlToText(decoded)
-                                     : WebRules::stripCarriageReturns(decoded);
+    // HTML goes through the markdown pipeline: link targets, code-fence boundaries and list
+    // nesting are the three things plain-text extraction discards, and they are exactly what
+    // the model needs for its next action (follow a link, quote a snippet, name a section).
+    // An empty result falls back to WebRules::htmlToText - a converter that missed the page is
+    // recoverable, a page delivered as nothing is not. `hop` (not the origin) is the base, so
+    // relative hrefs resolve against the document that actually contains them.
+    QString extracted;
+    QString format;
+    if (isHtml) {
+        extracted = WebMarkdown::convert(decoded, hop);
+        if (extracted.trimmed().isEmpty())
+            extracted = WebRules::htmlToText(decoded);
+        else
+            format = QStringLiteral("markdown");
+    } else {
+        // Plain text keeps its own line structure; the only thing dropped is CR, which carries
+        // no information once the body is a QString.
+        extracted = WebRules::stripCarriageReturns(decoded);
+    }
 
     // An empty extraction is its own failure, not a success with an empty body: "fetched
     // successfully, here is nothing" invites the model to conclude the page was blank.
@@ -204,7 +297,7 @@ void Request::finishReply()
     }
 
     deliver(true, WebRules::successReceipt(m_originText, status, contentType, title, kind,
-                                           extracted, m_maxChars));
+                                           extracted, m_maxChars, format));
 }
 
 void Request::deliver(bool ok, const QString &text)

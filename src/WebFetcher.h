@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QString>
 #include <QUrl>
 
@@ -75,12 +76,24 @@ private:
     void followRedirect(const QUrl &from, const QUrl &location);
     void finishReply();
 
+    // Re-issue the same URL under the bare product UA. Not a redirect: it must not spend the
+    // redirect budget, and it happens exactly once (WebRules::plainUserAgent).
+    void retryWithPlainUserAgent(const QUrl &target);
+
+    // Carries the total timeout budget across hops. finishReply stops the timer before any
+    // re-send, so without this a redirect (or a UA retry) leaves the rest of the chain with no
+    // deadline at all - the opposite of the "total budget, not idle" rule start() sets up.
+    // Returns false when the budget is already spent, in which case the caller must fold to
+    // the timeout line instead of sending.
+    bool restartTimerWithRemainingBudget();
+
     // Single terminal exit: latches, tears the reply down, hands the result over, self-destructs.
     void deliver(bool ok, const QString &text);
 
     QNetworkAccessManager *m_manager = nullptr;
     QNetworkReply *m_reply = nullptr;
     QTimer *m_timer = nullptr;
+    QElapsedTimer m_clock;   // monotonic start of the whole fetch, for the cross-hop budget
     QByteArray m_body;
 
     QUrl m_origin;            // the URL the caller asked for (quoted in every error line)
@@ -89,6 +102,9 @@ private:
     int m_hops = 0;           // redirects already followed
     bool m_overflow = false;  // byte cap tripped mid-download
     bool m_timedOut = false;
+    bool m_lengthChecked = false;   // Content-Length pre-check runs once per hop
+    bool m_plainUserAgent = false;  // already retried once under the bare product UA
+    qint64 m_declaredBytes = 0;     // what the server said the body would be (-1 = unknown)
     bool m_delivered = false; // first-wins latch, shared by every terminal path
 
     std::function<void(const Result &)> m_callback;

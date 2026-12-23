@@ -31,6 +31,25 @@ inline bool bodyOverflow(qint64 accumulatedBytes)
     return accumulatedBytes > AgentConst::kWebMaxBytes;
 }
 
+// Content-Length 预检（首拍 readyRead 判一次）：声明长度已超上限就不必等字节堆满。只做
+// 「提前失败」，不替代累积判——Qt 透明解压 gzip 时声明的是压缩后长度，解压后仍可能超限，
+// bodyOverflow 继续按实际累积字节兜底。未知/缺失（-1 或 0）不触发；恰等于上限不触发。
+inline bool declaredLengthOverflow(qint64 declaredContentLength)
+{
+    return declaredContentLength > AgentConst::kWebMaxBytes;
+}
+
+// Cloudflare 托管挑战重试判据（参照 opencode webfetch 的 isCloudflareChallenge 回退）：
+// 403 且响应头 `cf-mitigated: challenge`，说明站点拒的不是本请求而是「不认识的 UA」，
+// 换裸产品名 UA 重发**恰一次**。alreadyRetried 为真即不再试，避免 403 循环烧满总计时预算。
+inline bool shouldRetryAsPlainUserAgent(int status, const QString &mitigatedHeader,
+                                        bool alreadyRetried)
+{
+    return !alreadyRetried && status == 403
+           && mitigatedHeader.trimmed().compare(QStringLiteral("challenge"),
+                                                Qt::CaseInsensitive) == 0;
+}
+
 // 终局失败折叠：返回非空 = 该串直接交付模型；空串 = 走成功路径（kind 分派与提取）。
 // 优先级承重（顺序不可换）：溢出优先于超时（abort 落回 finishReply 时两标志可能同时
 // 置位，用户该读「体积问题」而非「超时」）；超时优先于 HTTP 状态（总计时预算烧尽的

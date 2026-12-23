@@ -10,20 +10,31 @@
 // caller (AgentConst::webSearch*Value() at the wiring site), which keeps this header a
 // pure function of its arguments.
 //
-// Provider abstraction: one search, three backends, one uniform result shape.
-//   brave   - GET api.search.brave.com/res/v1/web/search, token header, web.results[]
-//   tavily  - POST api.tavily.com/search, bearer header, JSON body, results[].content
-//   searxng - GET <user endpoint>/search?format=json, results[].content (flat shape)
-// Brave and SearXNG are GETs; Tavily is the only POST, so the engine takes a method flag.
+// Provider abstraction: one search, four backends, one uniform result shape.
+//   brave         - GET api.search.brave.com/res/v1/web/search, token header, web.results[]
+//   tavily        - POST api.tavily.com/search, bearer header, JSON body, results[].content
+//   searxng       - GET <user endpoint>/search?format=json, results[].content (flat shape)
+//   openwebsearch - POST <daemon endpoint>/search, JSON body, data.results[].description
+//                   (envelope shape: {status, data, error, hint})
+// Brave and SearXNG are GETs; Tavily and open-webSearch are POSTs, so the engine takes a
+// method flag. openwebsearch is the **default** backend: an empty webSearchProvider resolves
+// to it (no key, no endpoint needed - it is a local daemon the user starts themselves), so a
+// fresh install has a working search path instead of a guaranteed Error line. The fail-closed
+// gate still covers everything else: an unknown provider name, a key-requiring backend
+// without its key, and a scheme-less endpoint all still refuse to send a request.
 //
-// Fail-closed philosophy (same as the McpManager default policy): an unconfigured or
-// half-configured search never sends a request. The model reads "Error: web_search is not
-// configured: ..." and can tell the user what to set; a success-shaped zero-result answer
-// for a missing API key would be a lie the user pays for in trust.
+// Fail-closed philosophy (same as the McpManager default policy): a half-configured search
+// never sends a request. The model reads "Error: web_search is not configured: ..." and can
+// tell the user what to set; a success-shaped zero-result answer for a missing API key would
+// be a lie the user pays for in trust. The one deliberate exception is the empty-provider
+// case: it resolves to the default open-websearch backend, which needs no credential and
+// talks to a daemon on the user's own machine, so there is no key to be missing and no
+// third party to leak a query to. Unknown provider names are NOT covered by that exception.
 //
 // Registered deviation from WebRules: the endpoint is USER configuration, not model input,
-// so the literal-IP SSRF guard deliberately does not apply - a self-hosted SearXNG on the
-// LAN is half the reason that backend exists. The model only controls the query, which is
+// so the literal-IP SSRF guard deliberately does not apply - the default backend is literally
+// 127.0.0.1, and a self-hosted SearXNG on the LAN is half the reason that other backend
+// exists. The model only controls the query, which is
 // URL-encoded into a single parameter (or a JSON body field), so it cannot escape into the
 // host or a second parameter. 3xx responses are not followed at all: an API endpoint that
 // redirects is folded by the non-2xx branch instead of re-running a redirect gauntlet.
@@ -36,6 +47,7 @@
 #include "WebRules.h" // WebRules::clampToBudget (same character-budget domain as web_fetch)
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -58,9 +70,14 @@ enum class Provider
     Brave,
     Tavily,
     SearXng,
+    OpenWebSearch,
     Unknown
 };
 
+// Pure name lookup: empty and unknown both give Unknown. The default-backend rule lives in
+// resolveProvider, not here - keeping this a function of its argument is what lets the
+// settings page ask "is this stored string a real provider name" without inheriting the
+// default, and lets the tests pin the two questions separately.
 inline Provider providerForName(const QString &name)
 {
     const QString key = name.trimmed().toLower();
@@ -70,7 +87,20 @@ inline Provider providerForName(const QString &name)
         return Provider::Tavily;
     if (key == QLatin1String("searxng"))
         return Provider::SearXng;
+    if (key == QLatin1String("openwebsearch"))
+        return Provider::OpenWebSearch;
     return Provider::Unknown;
+}
+
+// Stored value -> backend to use. An empty value is the default path (open-websearch local
+// daemon); a non-empty unknown value stays Unknown so configurationProblem can fail closed
+// on it. Conflating the two would silently swallow a typo like "brave2" behind the default.
+inline Provider resolveProvider(const QString &providerStored)
+{
+    const Provider provider = providerForName(providerStored);
+    if (provider == Provider::Unknown && providerStored.trimmed().isEmpty())
+        return Provider::OpenWebSearch;
+    return provider;
 }
 
 inline QString providerName(Provider provider)
@@ -79,6 +109,7 @@ inline QString providerName(Provider provider)
     case Provider::Brave: return QStringLiteral("brave");
     case Provider::Tavily: return QStringLiteral("tavily");
     case Provider::SearXng: return QStringLiteral("searxng");
+    case Provider::OpenWebSearch: return QStringLiteral("openwebsearch");
     case Provider::Unknown: break;
     }
     return QStringLiteral("unknown");
@@ -91,8 +122,8 @@ inline QString providerName(Provider provider)
 inline QString notConfiguredText(const QString &clause)
 {
     return QStringLiteral("Error: web_search is not configured: ") + clause
-           + QStringLiteral(". Set webSearchProvider (brave, tavily or searxng) plus "
-                            "webSearchApiKey or webSearchEndpoint in config.json, then retry");
+           + QStringLiteral(". Set webSearchProvider (openwebsearch, brave, tavily or searxng) "
+                            "plus webSearchApiKey or webSearchEndpoint in config.json, then retry");
 }
 
 inline QString queryProblemText()
@@ -100,8 +131,16 @@ inline QString queryProblemText()
     return QStringLiteral("Error: web_search needs a non-empty query");
 }
 
-inline QString networkFailureText(const QString &reason)
+inline QString networkFailureText(const QString &reason, Provider provider = Provider::Unknown)
 {
+    if (provider == Provider::OpenWebSearch)
+        // The default backend is a process the user has to start, so a refused connection is
+        // almost always "the daemon is not running" - naming the command turns the failure
+        // into one action instead of a dead end.
+        return QStringLiteral("Error: web_search could not reach the open-websearch daemon: ")
+               + reason
+               + QStringLiteral(" - start it with `open-websearch serve`, or point "
+                                "webSearchEndpoint at a running daemon");
     return QStringLiteral("Error: web_search could not reach the search endpoint: ") + reason;
 }
 
@@ -111,11 +150,62 @@ inline QString timeoutText()
         .arg(AgentConst::kWebTimeoutMs);
 }
 
-inline QString httpStatusText(int status)
+// Status-specific failure text, because the model's next action depends on which one it is:
+// a 401 means "ask the user to fix the key", a 429 means "wait and retry", a bare "HTTP 429"
+// invites a retry this second and burns the same quota again. opencode splits 401/429 out of
+// its generic branch for the same reason (its httpErrors map). Anything unrecognised keeps the
+// original wording, so an unexpected status never loses the honest "body is not parsed".
+inline QString httpStatusText(int status, int retryAfterSeconds = -1)
 {
+    switch (status) {
+    case 401:
+        return QStringLiteral("Error: web_search was rejected by the endpoint (HTTP 401): the "
+                              "API key in webSearchApiKey is missing, wrong or expired - do not "
+                              "retry until it is fixed");
+    case 403:
+        return QStringLiteral("Error: web_search was refused by the endpoint (HTTP 403): the key "
+                              "is accepted but not allowed (check the plan/permissions, or for "
+                              "searxng that the instance allows format=json)");
+    case 429:
+        if (retryAfterSeconds >= 0)
+            return QStringLiteral("Error: web_search was rate limited (HTTP 429): retry after "
+                                  "about %1 seconds").arg(retryAfterSeconds);
+        return QStringLiteral("Error: web_search was rate limited (HTTP 429): retry later rather "
+                              "than immediately");
+    case 402:
+    case 432:
+        return QStringLiteral("Error: web_search needs payment or has no quota left (HTTP %1): "
+                              "check the account's credits, or switch webSearchProvider")
+            .arg(status);
+    default:
+        break;
+    }
     return QStringLiteral("Error: web_search got HTTP %1 from the search endpoint (the body "
                           "is not parsed; redirects are not followed)")
         .arg(status);
+}
+
+// Retry-After, both legal forms (RFC 9110): a delta in seconds, or an HTTP-date. Returns -1 for
+// "absent, unparsable, or negative" - a server that sends a date in the past is not promising
+// anything, and inventing a wait from it would be worse than saying "retry later". Takes the
+// clock as an argument to stay a pure function (the IO side passes
+// QDateTime::currentMSecsSinceEpoch()).
+inline int retryAfterSeconds(const QString &headerValue, qint64 nowMSecs)
+{
+    const QString value = headerValue.trimmed();
+    if (value.isEmpty())
+        return -1;
+    bool ok = false;
+    const qint64 seconds = value.toLongLong(&ok);
+    if (ok)
+        return (seconds >= 0 && seconds <= 24 * 3600) ? int(seconds) : -1;
+    const QDateTime when = QDateTime::fromString(value, Qt::RFC2822Date);
+    if (!when.isValid())
+        return -1;
+    const qint64 delta = when.toMSecsSinceEpoch() - nowMSecs;
+    if (delta <= 0)
+        return -1;
+    return int(qMin<qint64>(24 * 3600, (delta + 999) / 1000));   // round a partial second up
 }
 
 inline QString badResponseText(const QString &clause)
@@ -131,15 +221,17 @@ inline QString badResponseText(const QString &clause)
 // notConfiguredText. brave/tavily need the API key (endpoint optional - the official
 // default applies); searxng needs the endpoint (no sensible default exists) and refuses
 // scheme-less addresses instead of guessing http or https on the user's behalf.
+// openwebsearch needs nothing at all - it is the default backend and its endpoint falls back
+// to the local daemon's base - but a scheme-less endpoint set by hand is still refused.
 inline QString configurationProblem(const QString &providerStored, const QString &endpoint,
                                     const QString &apiKey)
 {
-    if (providerStored.trimmed().isEmpty())
-        return QStringLiteral("webSearchProvider is empty (expected brave, tavily or searxng)");
-
-    const Provider provider = providerForName(providerStored);
+    // Empty is no longer an error: it resolves to the default backend. A non-empty unknown
+    // value still fails closed - swallowing "brave2" behind the default would hide a typo.
+    const Provider provider = resolveProvider(providerStored);
     if (provider == Provider::Unknown)
-        return QStringLiteral("webSearchProvider \"%1\" is not one of brave/tavily/searxng")
+        return QStringLiteral(
+            "webSearchProvider \"%1\" is not one of openwebsearch/brave/tavily/searxng")
             .arg(providerStored.trimmed());
 
     if (provider == Provider::SearXng) {
@@ -149,6 +241,15 @@ inline QString configurationProblem(const QString &providerStored, const QString
                                   "URL of your instance)");
         const QString lower = trimmed.toLower();
         if (!lower.startsWith(QLatin1String("http://")) && !lower.startsWith(QLatin1String("https://")))
+            return QStringLiteral("webSearchEndpoint must start with http:// or https://");
+        return QString();
+    }
+
+    if (provider == Provider::OpenWebSearch) {
+        const QString trimmed = endpoint.trimmed();
+        const QString lower = trimmed.toLower();
+        if (!trimmed.isEmpty() && !lower.startsWith(QLatin1String("http://"))
+            && !lower.startsWith(QLatin1String("https://")))
             return QStringLiteral("webSearchEndpoint must start with http:// or https://");
         return QString();
     }
@@ -194,12 +295,17 @@ struct RequestSpec
     QUrl url;
     QList<QPair<QString, QString>> headers;
     QByteArray body;
+    // Carried so the transport layer can hand the backend identity back to terminalFailure
+    // (the daemon's "it is not running" wording differs from a hosted API's) without
+    // threading a second argument through Request::send.
+    Provider provider = Provider::Unknown;
 };
 
-// The SearXNG base URL gains /search unless the user already ended the endpoint with it.
-// Trailing slashes are stripped first so "http://host:8888/" and "http://host:8888" land
-// on the same URL instead of double-appending the path.
-inline QString searxngSearchUrl(const QString &endpoint)
+// The base URL gains /search unless the user already ended the endpoint with it. Shared by
+// SearXNG (GET) and open-webSearch (POST) - both are "<base>/search". Trailing slashes are
+// stripped first so "http://host:8888/" and "http://host:8888" land on the same URL instead
+// of double-appending the path.
+inline QString searchUrlFor(const QString &endpoint)
 {
     QString base = endpoint.trimmed();
     while (base.endsWith(QLatin1Char('/')))
@@ -213,6 +319,7 @@ inline RequestSpec buildRequest(Provider provider, const QString &endpoint, cons
                                 const QString &query, int maxResults)
 {
     RequestSpec spec;
+    spec.provider = provider;
     if (provider == Provider::Brave) {
         QUrl url(endpoint.trimmed().isEmpty() ? AgentConst::kWebSearchBraveEndpoint
                                               : endpoint.trimmed());
@@ -235,13 +342,29 @@ inline RequestSpec buildRequest(Provider provider, const QString &endpoint, cons
         body.insert(QStringLiteral("max_results"), maxResults);
         spec.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
     } else if (provider == Provider::SearXng) {
-        QUrl url(searxngSearchUrl(endpoint));
+        QUrl url(searchUrlFor(endpoint));
         QUrlQuery queryItems;
         queryItems.addQueryItem(QStringLiteral("q"), query);
         queryItems.addQueryItem(QStringLiteral("format"), QStringLiteral("json"));
         url.setQuery(queryItems);
         spec.url = url;
         spec.headers.append({ QStringLiteral("Accept"), QStringLiteral("application/json") });
+    } else if (provider == Provider::OpenWebSearch) {
+        // The local open-websearch daemon: POST <base>/search, JSON body, no auth header.
+        // An empty endpoint falls back to the daemon's own default base (measured
+        // DEFAULT_PORT=3210 in its localDaemon.js - the README's PORT=3000 is the MCP HTTP
+        // listener, a different axis, so it is not what belongs here).
+        // `limit` is the daemon's key name (its range is 1-50; our clamp is 1-10, inside it).
+        spec.isPost = true;
+        spec.url = QUrl(searchUrlFor(endpoint.trimmed().isEmpty()
+                                          ? AgentConst::kWebSearchDaemonEndpoint
+                                          : endpoint));
+        spec.headers.append({ QStringLiteral("Content-Type"), QStringLiteral("application/json") });
+        spec.headers.append({ QStringLiteral("Accept"), QStringLiteral("application/json") });
+        QJsonObject body;
+        body.insert(QStringLiteral("query"), query);
+        body.insert(QStringLiteral("limit"), maxResults);
+        spec.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
     }
     return spec;
 }
@@ -286,6 +409,11 @@ struct SearchResult
     QString title;
     QString url;
     QString snippet;
+    // Publication date as the provider wrote it (Brave page_age, Tavily published_date,
+    // SearXNG publishedDate), kept verbatim: normalising "3 days ago" and "2024-01-02T00:00:00Z"
+    // into one shape would mean guessing a timezone and an "as of", and a wrong date is worse
+    // than a raw one the model can read. Empty is the normal case (SearXNG often omits it).
+    QString published;
 };
 
 // One parse entry point per response family. Entries without a URL are skipped rather
@@ -304,6 +432,7 @@ inline QVector<SearchResult> parseBraveResults(const QJsonObject &root)
         result.title = entry.value(QLatin1String("title")).toString().trimmed();
         result.url = entry.value(QLatin1String("url")).toString().trimmed();
         result.snippet = entry.value(QLatin1String("description")).toString().trimmed();
+        result.published = entry.value(QLatin1String("page_age")).toString().trimmed();
         if (result.url.isEmpty())
             continue;
         out.append(result);
@@ -322,6 +451,32 @@ inline QVector<SearchResult> parseFlatResults(const QJsonObject &root)
         result.title = entry.value(QLatin1String("title")).toString().trimmed();
         result.url = entry.value(QLatin1String("url")).toString().trimmed();
         result.snippet = entry.value(QLatin1String("content")).toString().trimmed();
+        // Tavily and SearXNG disagree on the casing of the same idea; take whichever is there
+        // rather than picking one and silently losing the other's dates.
+        result.published = entry.value(QLatin1String("published_date")).toString().trimmed();
+        if (result.published.isEmpty())
+            result.published = entry.value(QLatin1String("publishedDate")).toString().trimmed();
+        if (result.url.isEmpty())
+            continue;
+        out.append(result);
+    }
+    return out;
+}
+
+// open-webSearch wraps its payload in an envelope: {status, data:{results[]}, error, hint}.
+// The entry fields are title/url/description (not `content` like Tavily/SearXNG), and the
+// daemon reports no publication date, so `published` stays empty - the receipt omits the
+// line rather than inventing one.
+inline QVector<SearchResult> parseEnvelopeResults(const QJsonObject &data)
+{
+    QVector<SearchResult> out;
+    const QJsonArray array = data.value(QLatin1String("results")).toArray();
+    for (const QJsonValue &value : array) {
+        const QJsonObject entry = value.toObject();
+        SearchResult result;
+        result.title = entry.value(QLatin1String("title")).toString().trimmed();
+        result.url = entry.value(QLatin1String("url")).toString().trimmed();
+        result.snippet = entry.value(QLatin1String("description")).toString().trimmed();
         if (result.url.isEmpty())
             continue;
         out.append(result);
@@ -366,6 +521,29 @@ inline bool parseResponse(Provider provider, const QByteArray &body, QVector<Sea
         return true;
     }
 
+    if (provider == Provider::OpenWebSearch) {
+        // Envelope first: a daemon error answer is {"status":"error","error":{...}} and must
+        // not read as "searched, found nothing". The message is the daemon's own words, kept
+        // verbatim for the same reason the other dates are - rewriting it would be guessing.
+        const QJsonObject data = root.value(QLatin1String("data")).toObject();
+        if (!data.value(QLatin1String("results")).isArray()) {
+            const QJsonObject error = root.value(QLatin1String("error")).toObject();
+            const QString message = error.value(QLatin1String("message")).toString().trimmed();
+            if (clause) {
+                if (!message.isEmpty())
+                    *clause = QStringLiteral("the daemon reported an error: %1")
+                                  .arg(message);
+                else
+                    *clause = QStringLiteral("no data.results array in the response (shape "
+                                             "changed or an error payload)");
+            }
+            return false;
+        }
+        if (out)
+            *out = parseEnvelopeResults(data);
+        return true;
+    }
+
     if (!root.value(QLatin1String("results")).isArray()) {
         if (clause)
             *clause = QStringLiteral("no results array in the response (shape changed or an "
@@ -405,6 +583,10 @@ inline QString formatReceipt(const QString &query, Provider provider,
                      .arg(i + 1)
                      .arg(result.title.isEmpty() ? QStringLiteral("(untitled)") : result.title);
         block += QStringLiteral("   ") + result.url + QLatin1Char('\n');
+        // Only when present: a date the provider never gave must not look like a fact about
+        // the page, and an empty "Published: " line spends a line on nothing.
+        if (!result.published.isEmpty())
+            block += QStringLiteral("   Published: ") + result.published + QLatin1Char('\n');
         if (!result.snippet.isEmpty())
             block += QStringLiteral("   ") + result.snippet + QLatin1Char('\n');
         block += QLatin1Char('\n');
@@ -421,7 +603,10 @@ inline QString formatReceipt(const QString &query, Provider provider,
     header << QStringLiteral("Provider: ") + providerName(provider);
     QString resultsLine = QStringLiteral("Results: %1").arg(included);
     if (total == 0)
-        resultsLine += QStringLiteral(" (no results)");
+        // "no results" alone reads as a terminal answer; the model tends to stop and report
+        // failure. Naming the next action (opencode's NO_RESULTS does the same) turns the empty
+        // case into one more tool call instead.
+        resultsLine += QStringLiteral(" (no results; rephrase the query or try fewer terms)");
     else if (included < total)
         resultsLine += QStringLiteral(" (first %1 of %2 results shown)").arg(included).arg(total);
     header << resultsLine;
@@ -442,7 +627,8 @@ inline QString formatReceipt(const QString &query, Provider provider,
 // Only the wording differs - web_search family, no origin URL to quote (the endpoint is
 // user config, not something the model chose).
 inline QString terminalFailure(bool overflow, bool timedOut, int status, const QString &errorText,
-                               bool transportError)
+                               bool transportError, int retryAfterSeconds = -1,
+                               Provider provider = Provider::Unknown)
 {
     if (overflow)
         return QStringLiteral("Error: web_search refused a response larger than %1 bytes - the "
@@ -451,11 +637,11 @@ inline QString terminalFailure(bool overflow, bool timedOut, int status, const Q
     if (timedOut)
         return timeoutText();
     if (status <= 0)
-        return networkFailureText(errorText);
+        return networkFailureText(errorText, provider);
     if (status < 200 || status >= 300)
-        return httpStatusText(status);
+        return httpStatusText(status, retryAfterSeconds);
     if (transportError)
-        return networkFailureText(errorText);
+        return networkFailureText(errorText, provider);
     return QString();
 }
 

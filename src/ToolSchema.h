@@ -550,7 +550,10 @@ QJsonArray createToolsDefinition()
     tools.append(makeTool(
         ToolNames::WEB_FETCH,
         QStringLiteral("Fetch a web page over http or https and return its readable text. "
-                       "The url argument may omit the scheme; https is then assumed. Local, "
+                       "HTML is converted to markdown, so headings, links, lists and code "
+                       "blocks survive the extraction, and relative links are resolved "
+                       "against the page that was actually fetched. The url argument may "
+                       "omit the scheme; https is then assumed. Local, "
                        "private-network and metadata addresses are refused. Binary payloads "
                        "(images, PDF) are reported, not downloaded or converted. Optional "
                        "max_chars limits how many extracted characters are returned; the reply "
@@ -569,7 +572,10 @@ QJsonArray createToolsDefinition()
     tools.append(makeTool(
         ToolNames::WEB_SEARCH,
         QStringLiteral("Search the web and get a numbered list of results (title, url, "
-                       "snippet). Requires one-time configuration in config.json: "
+                       "snippet, plus a publication date when the provider reports one). "
+                       "Defaults to the open-websearch local daemon (webSearchProvider empty; "
+                       "start it with `open-websearch serve`, endpoint 127.0.0.1:3210). "
+                       "Other providers need one-time configuration in config.json: "
                        "webSearchProvider = brave | tavily | searxng, plus webSearchApiKey "
                        "for brave/tavily or webSearchEndpoint for a searxng instance. "
                        "Follow up interesting results with web_fetch to read the full page. "

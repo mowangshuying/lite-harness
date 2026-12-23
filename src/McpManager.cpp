@@ -51,10 +51,19 @@ QString McpManager::hostPolicy(const QString &serverName, const QString &rawTool
     // 授权只认本表，绝不认 server 自述 annotations（readOnlyHint/destructiveHint 等——组装期
     // 即丢弃，见偏差7）。当前表刻意为空（偏差3：lcc 的 4 条 mock 条目随 mock server 一并弃），
     // 任何未登记键缺省 confirm（fail-closed），与 lcc 对未登记表键的行为逐字一致。
-    // 真实 MCP server 接入时在此登记白名单条目，形如：
-    //   { qMakePair(QStringLiteral("docs"), QStringLiteral("search")), QStringLiteral("allow") }
+    // 真实 MCP server 接入时在此登记白名单条目。
+    //
+    // open-websearch 只放 `search` 一件，刻意**不放它那 5 个 fetch 工具**：
+    // `fetchWebContent`/`fetchGithubReadme`/… 的 url 完全由模型给，走的是 server 自己的抓取栈，
+    // 绕开了本仓 `WebRules` 的字面 IP SSRF 门与重定向逐跳门（`web_fetch` 正因只读 GET 才
+    // 「权限门刻意不接」，这条豁免不能顺着 MCP 旁路漏出去）。缺省 confirm 即那道门。
+    //
+    // 键的 server 名取 config `app/mcpServers[].name`，改名即回落 confirm（fail-closed 的
+    // 自然结果，不是 bug——白名单认的是「你登记的那个名字」）。
     static const QHash<QPair<QString, QString>, QString> policyTable = [] {
         QHash<QPair<QString, QString>, QString> t;
+        t.insert(qMakePair(QStringLiteral("open-websearch"), QStringLiteral("search")),
+                 QString(kPolicyAllow));
         return t;
     }();
 
@@ -64,8 +73,8 @@ QString McpManager::hostPolicy(const QString &serverName, const QString &rawTool
 
 QString McpManager::registerServer(const McpServerDef &server)
 {
-    // 注册接缝校验（lcc MCPClient.register 四道校验的转译，失败折叠为返回字符串）：
-    // 当前全仓零调用点（偏差1：机制在、表空），真实传输层接入时在装配期填充，勿删。
+    // 注册接缝校验：调用点是 `setServerDefinitions`（config `app/mcpServers` 灌入），
+    // 非 stdio 的测试夹具也直连此口——「当前全仓零调用点」已随 s18.9 传输层落地失效，勿据此删校验。
     if (server.name.trimmed().isEmpty())
         return QStringLiteral("MCP server needs a non-empty name");
 
@@ -316,7 +325,11 @@ struct McpManager::Conn
     QHash<QString, QString> prefixedRaw;                 // 拼名 → 原始工具名（调用期反查，认原始名）
     std::function<void(QString)> connectDone;
     QTimer *timer = nullptr;
-    bool settled = false;                                // connect 是否已收口
+    // 三个 latch 各管一件事，**勿合并**（s18.9 曾把前两者混进 `settled` 一个字段，于是握手
+    // 成功即销毁进程、tools/call 恒被拒——stdio 异步路径当时零覆盖故未暴露，本轮独立探针实测坐实）：
+    bool connectFired = false;                           // connect 回调是否已恒一次触发（成功/失败都算）
+    bool alive = false;                                  // 握手成功且进程在跑 → 可接 tools/call
+    bool settled = false;                                // 终局销毁是否已发生
 };
 
 void McpManager::setServerDefinitions(const QList<McpServerDef> &defs)
@@ -423,12 +436,17 @@ void McpManager::connectAsync(const QString &name, std::function<void(QString)> 
             conn->proc->write(frame);
     };
 
-    // 收口：恒一次。flushPending=true 时把该 conn 所有在途 tools/call 以同一文本收口
+    // 终局销毁：恒一次。flushPending=true 时把该 conn 所有在途 tools/call 以同一文本收口
     // （连接死了，挂在它上面的调用也必须有个说法，不能留悬挂回调）。
-    auto settle = [conn](const QString &text, bool flushPending) {
+    // **只用于失败/退出/超时**——握手成功走 finishConnect，不走这里（见其注释）。
+    auto settle = [this, conn](const QString &text, bool flushPending) {
         if (conn->settled)
             return;
         conn->settled = true;
+        conn->alive = false;
+        conn->connectFired = true;          // 此后 finishConnect 必须成为 no-op（回调恒一次）
+        // 死连接的动态工具下一轮就从池里消失，否则模型持续看到调不动的工具。
+        m_connected.removeAll(conn->server);
         if (conn->timer)
         {
             conn->timer->stop();
@@ -455,8 +473,24 @@ void McpManager::connectAsync(const QString &name, std::function<void(QString)> 
         }
     };
 
+    // 握手成功的收口：**只结 connect 这一拍，绝不销毁进程**——stdio server 是长驻会话，
+    // 后续 tools/call 还要复用同一条 stdin/stdout。s18.9 误用 settle() 收这条路径，等于
+    // 一连上就把进程关掉，之后每次 tools/call 都被守卫拒成「is not connected」
+    // （本轮用独立探针编译本仓生产代码连真 server 实测坐实；当时 stdio 异步路径零覆盖）。
+    auto finishConnect = [conn](const QString &text) {
+        if (conn->connectFired)
+            return;
+        conn->connectFired = true;
+        conn->alive = true;
+        if (conn->timer)
+            conn->timer->stop();            // 只停不删：tools/call 复用同一张定时器续期
+        const std::function<void(QString)> done = std::exchange(conn->connectDone, nullptr);
+        if (done)
+            done(text);
+    };
+
     // 单帧处理：先按握手阶段配对，再按 tools/call 配对；两者都不中即忽略（通知/进度/日志）。
-    auto handleFrame = [this, conn, send, settle](const QString &frame) {
+    auto handleFrame = [this, conn, send, settle, finishConnect](const QString &frame) {
         bool ok = false;
         const QJsonObject obj = McpProtocol::parseFrame(frame, &ok);
         if (!ok)
@@ -521,11 +555,10 @@ void McpManager::connectAsync(const QString &name, std::function<void(QString)> 
                 m_prefixedServer.insert(it.key(), conn->server);
             m_connected.append(conn->server);
             LOG_INFO << QStringLiteral("[mcp] connected: %1 -> %2").arg(conn->server, toolNames.join(QStringLiteral(", ")));
-            settle(QStringLiteral("Connected to MCP server '%1'. Discovered %2 tools: %3")
-                       .arg(conn->server)
-                       .arg(newDef.tools.size())
-                       .arg(toolNames.join(QStringLiteral(", "))),
-                   true);
+            finishConnect(QStringLiteral("Connected to MCP server '%1'. Discovered %2 tools: %3")
+                              .arg(conn->server)
+                              .arg(newDef.tools.size())
+                              .arg(toolNames.join(QStringLiteral(", "))));
             return;
         }
 
@@ -592,8 +625,9 @@ void McpManager::callToolAsync(const QString &prefixedName, const QJsonObject &a
         onComplete(QStringLiteral("Unknown tool: %1").arg(prefixedName));
         return;
     }
+    // 守卫认的是「握手成过且进程还活着」，不是 `settled`（后者现已只表示终局销毁发生过）。
     const auto conn = m_conns.value(server);
-    if (!conn || !conn->proc || conn->settled)
+    if (!conn || !conn->proc || !conn->alive)
     {
         onComplete(QStringLiteral("Error: MCP server '%1' is not connected").arg(server));
         return;

@@ -12,9 +12,13 @@
 // 本测试守两条**可判的终态**，不是「文件越短越好」：
 //   ① 锚点在窗：会致错的规则必须落在前 budget 个码元之内。只测总长度挡不住「长度没涨但把
 //      规则挪去了尾部」，故按锚点判。
-//   ② 棘轮：总码元数不得超过登记上限，上限**只准下调、不准上调**——防下一轮再往正文追加
-//      一批复测，把规则重新推出窗口。逐批次复测/实跑登记的落点是 docs/agents-ledger.md（不注入）。
-//   ③ 搬运不是删除：台账文件必须真的含有那些内容，否则「搬出去」等于把历史记录删了。
+//   ② 搬运不是删除：台账文件必须真的含有那些内容，否则「搬出去」等于把历史记录删了。
+//
+// 体量棘轮已移除（s18.8 批，用户裁决「无需限制 AGENTS.md 文件大小——切分机制按模块自己加载」）：
+// 原判据「总码元 ≤ 28,000、只准下调」删除。成因：切分机制下每轮只注入索引
+// （kAgentsIndexCharBudget = 4000，超限运行时截断并标注），模块按需 read_file——
+// AGENTS.md 总量不再是注入成本的代理，总量上限失去保护对象；注入闸门由 ① 的锚点在窗
+// 与索引预算的运行时截断兜住，单模块过重属该模块内部再切分的问题，不用全局上限卡。
 //
 // 刻意**不**断言「文件已小于预算」：现状仍超预算（约 7.6x），那是已知缺口而非终态。断言一个
 // 待修的坏状态会让「真去瘦身」的人当场撞红——判据必须奖励改进，不能把现状焊死。
@@ -57,17 +61,6 @@ bool readUtf16(const QString &relPath, QString *out)
     *out = QString::fromUtf8(raw);
     return true;
 }
-
-// 棘轮上限：s18.7 文档分层批搬运后实测 121,531 码元，取整留约 500 余量。
-// **要抬高此数必须先真的把内容搬进 docs/agents-ledger.md**，否则本条即红。
-// 体量棘轮：s19 规则化精简批实测 **27,792**（搬出前 91,035，降 63,243 = 69.5%），封顶
-// **28,000**——留约 200 码元正常编辑余量。上一登记值 123,000 只剩 18 码元余量，下批任何正常编辑
-// 都会误红，那次逼近即证明「只准下调」必须有配套动作：正文涨到贴线时，正确反应是把逐批登记
-// 搬去 docs/agents-ledger.md 再下调本常量，而不是就地抬线。
-// 搬出后投递率 16000/91035 = 17.6%（搬出前 13.0%），`行数口径`(15315)、`断言数口径`(15839)
-// 两条规则句首次进入注入窗口；`StreamRate`(16315) 仍在窗外，差 316 码元（初判三者同批回窗
-// 已被当轮实测推翻，此处按实测改写）。
-constexpr qsizetype kAgentsSizeRatchet = 28000;
 
 // 锚点用 UTF-8 字节串写，避免源码里出现需要转义的引号组合（本仓已登记 PS/编码类坑同族防线）。
 struct Anchor {
@@ -129,30 +122,14 @@ int tst_agentsize()
         }
     }
 
-    // ---- ② 棘轮 ----
-    // 按**内容码元**判，不按检出后的字节流判：本仓没有 `.gitattributes`，CI 的 Windows runner
-    // 全局 `core.autocrlf=true`，checkout 会把 LF 换成 CRLF。同一份内容于是有两种码元数——
-    // s18.7.1 发布批实证：AGENTS.md 的 LF 形态 27,966、CRLF 形态 28,124（差 = 158 个行尾），
-    // 而棘轮 28,000 卡在两者之间，本地 15/0、CI 14/1。上一批把 AGENTS.md 从 CRLF 工作区改写成
-    // LF 工作区（`git ls-files --eol` 可见 AGENTS.md 是 w/lf 而 CMakeLists/README/doc.md 仍 w/crlf），
-    // 并按 LF 数重设了棘轮，却没同步 CI 侧口径——这才是红的根因，与版本 bump 无关。
-    // 归一 CR 之后判据与行尾策略解耦：本地与 CI 同结果，也不逼全仓去加 `.gitattributes`。
-    // 代价是 CRLF 检出时实际体量多约 0.6%，而注入预算是 16,000 码元、本闸门只管「正文别无限膨胀」，
-    // 故可接受；锚点在窗那条判据（①）**不归一**，因为它测的就是注入侧读到的真实检出文本。
-    QString agentsContentUnits = agents;
-    agentsContentUnits.remove(QLatin1Char('\r'));
-    check(agentsContentUnits.size() <= kAgentsSizeRatchet,
-          "agentsize: AGENTS.md code-unit count within ratchet ceiling (move per-batch "
-          "ledgers into docs/agents-ledger.md instead of raising this number)");
-
-    // ---- ③ 台账落点存在、非空、且 AGENTS.md 留了指针 ----
+    // ---- ② 台账落点存在、非空、且 AGENTS.md 留了指针 ----
     check(haveLedger, "agentsize: docs/agents-ledger.md is reachable");
     check(ledger.size() > 1000, "agentsize: ledger actually holds the moved content");
     check(agents.contains(QStringLiteral("agents-ledger")),
           "agentsize: AGENTS.md points at the ledger file (otherwise the next batch has "
           "nowhere to put its retest and stacks it back into the body)");
 
-    // ---- ④ 搬运是「移动」不是「删除」，也不是「复制」 ----
+    // ---- ③ 搬运是「移动」不是「删除」，也不是「复制」 ----
     for (const char *fp : kLedgerFingerprints) {
         const QString needle = QString::fromUtf8(fp);
         check(ledger.contains(needle),

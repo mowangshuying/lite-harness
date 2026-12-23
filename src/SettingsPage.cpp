@@ -531,8 +531,10 @@ void WebSearchKeySettingCard::retranslate()
 void WebSearchKeySettingCard::updateValue()
 {
     const QString stored = AgentConst::webSearchApiKeyValue();
+    // 空 key 不再等于「web_search 拒绝执行」：默认后端 open-websearch 免凭据，
+    // 缺 key 只让 brave/tavily 两家 fail-closed。写旧话会让用户以为必须去填一个 key。
     setInfoValue(tr("brave/tavily 必填"),
-                 stored.isEmpty() ? tr("未设置（web_search 拒绝执行）") : maskedApiToken(stored),
+                 stored.isEmpty() ? tr("未设置（默认后端不需要）") : maskedApiToken(stored),
                  stored.isEmpty() ? QString() : maskedApiToken(stored));
 }
 
@@ -542,7 +544,8 @@ void WebSearchKeySettingCard::promptEdit()
     // 原文是机密，回填进输入框等于明文复曝；用户要换 key 就整体重输（同模型凭据卡取舍）。
     const auto [input, accepted] = InputDialog::getInputText(
         window(), tr("设置搜索 API Key"),
-        tr("输入 provider 签发的 API Key（明文存于 config.json；清除后 web_search 停用）。"),
+        tr("输入 provider 签发的 API Key（明文存于 config.json）。"
+           "只有 Brave / Tavily 需要；默认的 open-websearch 本机 daemon 免凭据，清除不影响它。"),
         QString());
     if (!accepted)
         return; // 取消：保持原值
@@ -551,8 +554,9 @@ void WebSearchKeySettingCard::promptEdit()
 }
 
 // web_search 服务端点卡（联网搜索批）：config.json 键 app/webSearchEndpoint。
-// brave/tavily 留空回落官方默认端点（AgentConst 单源），可覆盖指向代理/自建网关；
-// searxng 必填。非空值在本卡统一校验 http(s):// 前缀——与
+// 留空的回落去向按后端分叉（AgentConst 单源）：默认后端 openwebsearch → 本机 daemon 基址
+// kWebSearchDaemonEndpoint，brave/tavily → 官方端点；只有 searxng 留空即 fail-closed。
+// 显式值可指向代理/自建网关。非空值在本卡统一校验 http(s):// 前缀——与
 // WebSearchRules::configurationProblem 同一把尺（判据侧有测试钉，设置页不写脏值）。
 WebSearchEndpointSettingCard::WebSearchEndpointSettingCard(QWidget *parent)
     : InfoSlotSettingCard(parent)
@@ -593,15 +597,20 @@ void WebSearchEndpointSettingCard::retranslate()
 void WebSearchEndpointSettingCard::updateValue()
 {
     const QString stored = AgentConst::webSearchEndpointValue();
-    setInfoValue(tr("brave/tavily 留空走默认"),
-                 stored.isEmpty() ? tr("未设置（官方默认端点）") : stored, stored);
+    // 只有 searxng 留空不能用；brave/tavily 回落官方端点，openwebsearch（默认后端）
+    // 回落本机 daemon 基址——值位直显「未设置」并把回落去向写进说明位，免得读成「没配就等于没配」。
+    setInfoValue(tr("留空走各家默认端点"),
+                 stored.isEmpty() ? tr("未设置（默认 open-websearch: 127.0.0.1:3210）") : stored,
+                 stored);
 }
 
 void WebSearchEndpointSettingCard::promptEdit()
 {
     const auto [input, accepted] = InputDialog::getInputText(
         window(), tr("设置服务端点"),
-        tr("brave/tavily 留空回落官方默认端点；searxng 填实例基址（须以 http:// 或 https:// 开头）。"),
+        tr("留空即用各家默认端点（默认后端 open-websearch 走本机 127.0.0.1:3210，"
+           "Brave / Tavily 走官方地址）；只有 SearXNG 必须填实例基址。"
+           "填写时须以 http:// 或 https:// 开头。"),
         AgentConst::webSearchEndpointValue());
     if (!accepted)
         return; // 取消：保持原值
@@ -846,16 +855,20 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     m_webSearchProviderBox = new FluSettingsSelectBox;
     m_webSearchProviderBox->setTitleInfo(tr("搜索服务"), tr("web_search 工具使用的搜索后端。"));
     m_webSearchProviderBox->setIcon(FluAwesomeType::Search);
-    m_webSearchProviderBox->setToolTip(tr("未配置时 web_search 调用直接折叠为错误（fail-closed）。"
+    // 空串即默认后端 open-websearch（resolveProvider 单源），故本项标签直说默认是谁——
+    // 再叫「未配置」会让用户以为不配就不能用，而实际它正是能用的那条路。
+    m_webSearchProviderBox->setToolTip(tr("未配置（默认项）走本机 open-websearch daemon，"
+                                          "需先执行 `open-websearch serve`；"
                                           "Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。"));
-    m_webSearchProviderBox->getComboBox()->addItem(tr("未配置"));
+    m_webSearchProviderBox->getComboBox()->addItem(tr("默认（open-websearch）"));
     // provider 专名不进 tr()（同主题的 AtomOneDark 豁免口径：任何语言下恒等，用户据此对表服务商）
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Brave"));
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Tavily"));
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("SearXNG"));
     // 初值同步先于 connect：构造期 setCurrentIndex 不会误触发下方写盘流程。
-    // 认不出的存储值落「未配置」展示——消费侧 configurationProblem 对未知值同样 fail-closed，
-    // 展示与行为一致，不会出现「显示未配置实际却在用某家」的错位。
+    // 空串与显式 "openwebsearch" 同义（都落默认项）。认不出的存储值也落本项展示：
+    // 此时消费侧 configurationProblem 仍 fail-closed 报错，用户重选任一项即把脏值洗成合法值
+    // ——展示说的是「你当前没有有效的 provider」，不是「正在用 open-websearch 搜索」。
     {
         const QString stored = AgentConst::webSearchProviderValue();
         int initial = 0;
@@ -936,7 +949,7 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     m_versionBox->getInfoLabel()->setText(tr("@2026 lite harness. 保留所有权利。"));
     // 版本号 = 运行时 applicationVersion（CMake project VERSION 单源，经
     // App.cpp setApplicationVersion 注入），数字豁免翻译；原硬编码
-    // "0.0.1" 与 CMake 版本脱节，本案修结；现值 = project VERSION 拼 s 前缀（如 s18.7.9）
+    // "0.0.1" 与 CMake 版本脱节，本案修结；现值 = project VERSION 拼 s 前缀（如 s18.8）
     m_versionBox->getVersionLabel()->setText(QCoreApplication::applicationVersion());
 
     m_versionBox->getIconLabel()->setPixmap(AppIcon::pixmap(45));
@@ -1384,9 +1397,10 @@ void SettingsPage::retranslateUi()
     // 联网搜索组（provider 专名 1-3 项豁免翻译，同构造期口径）
     m_webSearchLabel->setText(tr("联网搜索"));
     m_webSearchProviderBox->setTitleInfo(tr("搜索服务"), tr("web_search 工具使用的搜索后端。"));
-    m_webSearchProviderBox->setToolTip(tr("未配置时 web_search 调用直接折叠为错误（fail-closed）。"
+    m_webSearchProviderBox->setToolTip(tr("未配置（默认项）走本机 open-websearch daemon，"
+                                          "需先执行 `open-websearch serve`；"
                                           "Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。"));
-    m_webSearchProviderBox->getComboBox()->setItemText(0, tr("未配置"));
+    m_webSearchProviderBox->getComboBox()->setItemText(0, tr("默认（open-websearch）"));
     if (m_webSearchKeyCard)
         m_webSearchKeyCard->retranslate();
     if (m_webSearchEndpointCard)

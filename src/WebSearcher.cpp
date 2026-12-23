@@ -5,6 +5,7 @@
 #include "WebFetchDecide.h" // bodyOverflow 边界单源复用（按实际累积字节判，恰在上限不触发）
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -31,6 +32,7 @@ void Request::start(const WebSearchRules::RequestSpec &spec)
     // One manager per request, parented to this object: a cancelled search then cannot
     // leave a live socket owned by something long-lived, reading into buffers nobody
     // waits for. Same reason WebFetcher defers.
+    m_provider = spec.provider;
     m_manager = new QNetworkAccessManager(this);
 
     m_timer = new QTimer(this);
@@ -92,6 +94,11 @@ void Request::finishReply()
     const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
     const QNetworkReply::NetworkError error = reply->error();
     const QString errorText = reply->errorString();
+    // Raw header rather than the enum: the value may be a delta or an HTTP-date, and the
+    // parsing (including "a past date is not a promise") is WebSearchRules' job, not here.
+    const int retryAfter = WebSearchRules::retryAfterSeconds(
+        QString::fromLatin1(reply->rawHeader("Retry-After")),
+        QDateTime::currentMSecsSinceEpoch());
     const bool overflow = m_overflow;
     const bool timedOut = m_timedOut;
 
@@ -101,8 +108,11 @@ void Request::finishReply()
     reply->deleteLater();
     m_reply = nullptr;
 
+    // m_provider comes from the assembled spec, so the default backend's "the daemon is not
+    // running" wording reaches the model instead of a generic unreachable line.
     const QString failure = WebSearchRules::terminalFailure(
-        overflow, timedOut, status, errorText, error != QNetworkReply::NoError);
+        overflow, timedOut, status, errorText, error != QNetworkReply::NoError, retryAfter,
+        m_provider);
     if (!failure.isEmpty()) {
         Result result;
         result.ok = false;

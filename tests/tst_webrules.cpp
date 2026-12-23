@@ -140,6 +140,17 @@ void testUrlValidation()
           "webrules: password in URL rejected");
     check(WebRules::urlIssue(QStringLiteral("https://user@example.com")) == UrlIssue::HasUserInfo,
           "webrules: user-only info rejected");
+    // The judgment is on the parsed authority, not a raw '@' scan. jsdelivr-style version
+    // specifiers and email-ish path segments are legal URL content, and a whole-string scan
+    // refused them (this harness lost a real fetch to "cdn.jsdelivr.net/gh/sst/opencode@dev/…").
+    check(WebRules::urlIssue(QStringLiteral("https://cdn.jsdelivr.net/gh/sst/opencode@dev/x.ts"))
+              == UrlIssue::None,
+          "webrules: '@' in the path is not credentials");
+    check(WebRules::urlIssue(QStringLiteral("https://e.com/a?mailto=x@y.dev")) == UrlIssue::None,
+          "webrules: '@' in the query is not credentials");
+    check(WebRules::urlIssue(QStringLiteral("https://user:pass@e.com/a@b"))
+              == UrlIssue::HasUserInfo,
+          "webrules: real credentials still rejected when the path also has an '@'");
 
     // "example.com:8080" is a host:port pair, not a URL: QUrl reads it as a relative reference
     // with scheme "example.com". The documented decision is to assume https for anything
@@ -981,6 +992,62 @@ void testReceipt()
                                                  QStringLiteral("hello"), 500);
     check(plain.contains(QStringLiteral("hello")), "webrules: plain receipt carries body");
     check(!plain.contains(QStringLiteral("None")), "webrules: plain receipt invents no title");
+
+    // The optional format line: present when the caller says how the body was produced, and
+    // byte-identical to the old receipt when it does not. Every assertion above calls the
+    // 7-argument form, so "no regression" there is structural, not a hope.
+    const QString md = WebRules::successReceipt(QStringLiteral("https://e.com"), 200,
+                                                QStringLiteral("text/html"), QString(),
+                                                ContentKind::Html, QStringLiteral("# H"), 500,
+                                                QStringLiteral("markdown"));
+    check(md.contains(QStringLiteral("Format: markdown")),
+          "webrules: receipt names the extraction format when given one");
+    check(!whole.contains(QStringLiteral("Format:")),
+          "webrules: an unnamed format prints no Format line (old shape unchanged)");
+    check(!WebRules::successReceipt(QStringLiteral("https://e.com"), 200, QString(), QString(),
+                                    ContentKind::PlainText, QStringLiteral("x"), 500,
+                                    QStringLiteral("   "))
+               .contains(QStringLiteral("Format:")),
+          "webrules: a whitespace-only format is not a format");
+}
+
+// Request identity: three headers the IO side sends verbatim. Pinned here because the whole
+// point of moving them out of WebFetcher.cpp is that a change to any of them is a test-visible
+// decision, not an edit nobody notices.
+void testRequestIdentity()
+{
+    const QString ua = WebRules::browserUserAgentFor(QStringLiteral("s18.9"));
+    check(ua.startsWith(QStringLiteral("Mozilla/5.0 AppleWebKit/537.36")),
+          "webrules: fetch UA is browser-shaped (CDN front-ends refuse anything else)");
+    check(ua.contains(QStringLiteral("lite-harness/s18.9")),
+          "webrules: fetch UA names the product honestly (a site owner can find us)");
+    check(!ua.contains(QStringLiteral("self-update-check")),
+          "webrules: fetch identity is NOT the updater's (that string says something else)");
+    check(WebRules::browserUserAgentFor(QString()).contains(QStringLiteral("unknown")),
+          "webrules: empty version degrades to 'unknown', never an empty UA");
+    // The retry identity must be distinguishable, or a log cannot tell the two attempts apart.
+    check(WebRules::plainUserAgent() == QStringLiteral("lite-harness"),
+          "webrules: retry UA is the bare product name");
+    check(!ua.contains(WebRules::plainUserAgent() + QLatin1Char(';')),
+          "webrules: the two identities are not the same string");
+
+    const QString accept = WebRules::acceptHeader();
+    check(accept.startsWith(QStringLiteral("text/html;q=1.0")),
+          "webrules: Accept prefers an HTML page");
+    check(accept.contains(QStringLiteral("*/*;q=0.1")),
+          "webrules: Accept keeps a wildcard tail so a JSON API is not a hard 406");
+
+    // Accept-Language is derived from the system locale, never hardcoded to one language.
+    check(WebRules::acceptLanguageHeader(QStringLiteral("zh_CN"))
+              == QStringLiteral("zh-CN,zh;q=0.9,en;q=0.8"),
+          "webrules: zh_CN expands to full+language+english fallback");
+    check(WebRules::acceptLanguageHeader(QStringLiteral("en_US"))
+              == QStringLiteral("en-US,en;q=0.9"),
+          "webrules: an English locale does not list 'en' at two weights");
+    check(WebRules::acceptLanguageHeader(QString()) == QStringLiteral("en-US,en;q=0.9"),
+          "webrules: an empty locale still sends a usable header");
+    check(!WebRules::acceptLanguageHeader(QStringLiteral("de_DE")).contains(QLatin1Char('_')),
+          "webrules: locale underscores are normalized to the hyphen form HTTP wants");
 }
 
 } // namespace
@@ -1005,6 +1072,7 @@ int tst_webrules()
     testPageTitle();
     testFailureTexts();
     testReceipt();
+    testRequestIdentity();
 
     return TestHarness::failCount() - before;
 }

@@ -78,8 +78,10 @@ inline const QString WORKFLOW = QStringLiteral("workflow");
 inline const QString WEB_FETCH = QStringLiteral("web_fetch");
 // web_search adds one provider-backed search tool name (31 tool names total, main pool
 // 31): Lead-only on the same terms as connect_mcp/workflow/web_fetch - deliberately absent
-// from the SubAgent whitelist and from the teammate schema. Fail-closed until config.json
-// carries webSearchProvider (+ webSearchApiKey or webSearchEndpoint); judgment single
+// from the SubAgent whitelist and from the teammate schema. Empty webSearchProvider is the
+// default path (open-websearch local daemon, no credential); an explicit brave/tavily/searxng
+// still fails closed on its missing key/endpoint. resolveProvider owns that default -
+// providerForName is the pure name lookup and must not grow it. Judgment single
 // source WebSearchRules.h, engine WebSearcher, host wiring still AgentLoopWeb.cpp.
 inline const QString WEB_SEARCH = QStringLiteral("web_search");
 

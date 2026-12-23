@@ -73,7 +73,7 @@
 <context>
     <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="+195"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="+199"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</source>
         <translation>Type a message. Enter sends, Shift+Enter adds a newline. You can paste or drop images.</translation>
     </message>
@@ -108,7 +108,7 @@
         <translation>Select All</translation>
     </message>
     <message>
-        <location line="+227"/>
+        <location line="+328"/>
         <source>图片超过 %1 MB，已拒收</source>
         <translation>Image exceeds %1 MB; rejected</translation>
     </message>
@@ -591,7 +591,7 @@ No consumption recorded</translation>
 <context>
     <name>ModelListSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="+159"/>
+        <location filename="../src/SettingsPage.cpp" line="+168"/>
         <location line="+21"/>
         <source>可选模型</source>
         <translation>Available Models</translation>
@@ -913,7 +913,7 @@ No consumption recorded</translation>
 <context>
     <name>ModelServiceTarget</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-511"/>
+        <location filename="../src/SettingsPage.cpp" line="-520"/>
         <source>保存失败</source>
         <translation>Save Failed</translation>
     </message>
@@ -1401,55 +1401,55 @@ No consumption recorded</translation>
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="+487"/>
-        <location line="+651"/>
+        <location filename="../src/SettingsPage.cpp" line="+496"/>
+        <location line="+655"/>
         <source>外观与行为</source>
         <translation>Appearance &amp; Behavior</translation>
     </message>
     <message>
-        <location line="-645"/>
-        <location line="+647"/>
+        <location line="-649"/>
+        <location line="+651"/>
         <source>应用主题</source>
         <translation>App theme</translation>
     </message>
     <message>
-        <location line="-647"/>
-        <location line="+647"/>
+        <location line="-651"/>
+        <location line="+651"/>
         <source>选择应用显示的主题。</source>
         <translation>Select which theme to display.</translation>
     </message>
     <message>
-        <location line="-645"/>
-        <location line="+646"/>
+        <location line="-649"/>
+        <location line="+650"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
-        <location line="-645"/>
-        <location line="+646"/>
+        <location line="-649"/>
+        <location line="+650"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
-        <location line="-645"/>
-        <location line="+646"/>
+        <location line="-649"/>
+        <location line="+650"/>
         <source>AtomOneDark</source>
         <translation>AtomOneDark</translation>
     </message>
     <message>
-        <location line="-614"/>
-        <location line="+616"/>
+        <location line="-618"/>
+        <location line="+620"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location line="-616"/>
-        <location line="+616"/>
+        <location line="-620"/>
+        <location line="+620"/>
         <source>选择界面显示的语言。</source>
         <translation>Select which language to display.</translation>
     </message>
     <message>
-        <location line="-601"/>
+        <location line="-605"/>
         <source>语言设置</source>
         <translation>Language Settings</translation>
     </message>
@@ -1460,120 +1460,120 @@ No consumption recorded</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+590"/>
+        <location line="+594"/>
         <source>工作目录</source>
         <translation>Working Directory</translation>
     </message>
     <message>
-        <location line="-577"/>
-        <location line="+581"/>
+        <location line="-581"/>
+        <location line="+585"/>
         <source>上下文</source>
         <translation>Context</translation>
     </message>
     <message>
-        <location line="-568"/>
-        <location line="+572"/>
+        <location line="-572"/>
+        <location line="+576"/>
         <source>最大轮次</source>
         <translation>Max Rounds</translation>
     </message>
     <message>
-        <location line="-558"/>
-        <location line="+562"/>
+        <location line="-562"/>
+        <location line="+566"/>
         <source>权限</source>
         <translation>Permissions</translation>
     </message>
     <message>
-        <location line="-558"/>
-        <location line="+559"/>
+        <location line="-562"/>
+        <location line="+563"/>
         <source>工具执行权限审批</source>
         <translation>Tool Execution Approval</translation>
     </message>
     <message>
-        <location line="-559"/>
-        <location line="+559"/>
+        <location line="-563"/>
+        <location line="+563"/>
         <source>命中询问规则时是否需要你批准。</source>
         <translation>Whether a tool call that hits an ask rule needs your approval.</translation>
     </message>
     <message>
-        <location line="-557"/>
-        <location line="+558"/>
+        <location line="-561"/>
+        <location line="+562"/>
         <source>关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny 策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。</source>
         <translation>When off, tools run directly without an approval card. The bash deny list, workflow deny policies and workspace-escape checks are unaffected. Takes effect on the next tool call; no restart needed.</translation>
     </message>
     <message>
-        <location line="-556"/>
-        <location line="+558"/>
+        <location line="-560"/>
+        <location line="+562"/>
         <source>需要审批</source>
         <translation>Requires approval</translation>
     </message>
     <message>
-        <location line="-557"/>
-        <location line="+558"/>
+        <location line="-561"/>
+        <location line="+562"/>
         <source>无需审批</source>
         <translation>No approval needed</translation>
     </message>
     <message>
-        <location line="-539"/>
-        <location line="+542"/>
+        <location line="-543"/>
+        <location line="+546"/>
         <source>联网搜索</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-538"/>
-        <location line="+539"/>
+        <location line="-542"/>
+        <location line="+543"/>
         <source>搜索服务</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-539"/>
-        <location line="+539"/>
+        <location line="-543"/>
+        <location line="+543"/>
         <source>web_search 工具使用的搜索后端。</source>
         <translation></translation>
     </message>
     <message>
+        <location line="-539"/>
+        <location line="+540"/>
+        <source>未配置（默认项）走本机 open-websearch daemon，需先执行 `open-websearch serve`；Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。</source>
+        <translation>Unset (the default) uses the local open-websearch daemon, which you must start first with `open-websearch serve`; Brave / Tavily also need the search API Key below, and SearXNG also needs the service endpoint below.</translation>
+    </message>
+    <message>
         <location line="-537"/>
-        <location line="+538"/>
-        <source>未配置时 web_search 调用直接折叠为错误（fail-closed）。Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。</source>
-        <translation></translation>
+        <location line="+540"/>
+        <source>默认（open-websearch）</source>
+        <translation>Default (open-websearch)</translation>
     </message>
     <message>
-        <location line="-536"/>
-        <location line="+538"/>
-        <source>未配置</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="-492"/>
-        <location line="+498"/>
+        <location line="-493"/>
+        <location line="+499"/>
         <source>模型服务</source>
         <translation>Model Service</translation>
     </message>
     <message>
-        <location line="-477"/>
-        <location line="+482"/>
+        <location line="-478"/>
+        <location line="+483"/>
         <source>更新</source>
         <translation>Update</translation>
     </message>
     <message>
-        <location line="-470"/>
-        <location line="+476"/>
+        <location line="-471"/>
+        <location line="+477"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location line="-471"/>
+        <location line="-472"/>
         <source>lite-harness</source>
         <translation>lite-harness</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+471"/>
+        <location line="+472"/>
         <source>@2026 lite harness. 保留所有权利。</source>
         <translation>@2026 lite harness. All rights reserved.</translation>
     </message>
     <message>
-        <location line="-459"/>
-        <location line="+461"/>
+        <location line="-460"/>
+        <location line="+462"/>
         <source>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</source>
         <translation>LiteHarness is a lightweight C++ coding-agent harness that fills the gap of harness implementations in the C++ ecosystem. As a hands-on learning project, it demonstrates step by step how to build a harness from scratch with Qt and modern C++.</translation>
     </message>
@@ -1581,7 +1581,7 @@ No consumption recorded</translation>
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+90"/>
+        <location filename="../src/SlashCommands.h" line="+119"/>
         <source>可用命令：</source>
         <translation>Available commands:</translation>
     </message>
@@ -1591,32 +1591,32 @@ No consumption recorded</translation>
         <translation>Other capabilities (file IO, running commands, history compaction, scheduled tasks, agent teams and so on) are tools the model invokes, not slash commands — just ask in natural language.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-24"/>
         <source>显示本命令清单</source>
         <translation>Show this command list</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
         <source>显示当前版本</source>
         <translation>Show the current version</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <source>显示软件简介</source>
         <translation>Show a short introduction to this app</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+3"/>
         <source>立即压缩当前上下文（会调用一次模型做摘要）</source>
         <translation>Compact the current context now (costs one model call to summarize)</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>查看当前目标状态</source>
         <translation>Show the current goal status</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+25"/>
         <source>完成条件</source>
         <translation>completion condition</translation>
     </message>
@@ -2103,7 +2103,7 @@ No consumption recorded</translation>
 <context>
     <name>UpdateSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-442"/>
+        <location filename="../src/SettingsPage.cpp" line="-443"/>
         <location line="+68"/>
         <source>版本更新</source>
         <translation>Version Update</translation>
@@ -2295,7 +2295,7 @@ No consumption recorded</translation>
 <context>
     <name>WebSearchEndpointSettingCard</name>
     <message>
-        <location line="-738"/>
+        <location line="-747"/>
         <location line="+27"/>
         <source>服务端点</source>
         <translation></translation>
@@ -2313,27 +2313,27 @@ No consumption recorded</translation>
         <translation>Clear</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>brave/tavily 留空走默认</source>
-        <translation></translation>
+        <location line="+9"/>
+        <source>留空走各家默认端点</source>
+        <translation>Leave blank to use each backend's default endpoint</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>未设置（官方默认端点）</source>
-        <translation></translation>
+        <source>未设置（默认 open-websearch: 127.0.0.1:3210）</source>
+        <translation>Not set (default open-websearch: 127.0.0.1:3210)</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
+        <source>留空即用各家默认端点（默认后端 open-websearch 走本机 127.0.0.1:3210，Brave / Tavily 走官方地址）；只有 SearXNG 必须填实例基址。填写时须以 http:// 或 https:// 开头。</source>
+        <translation>Leave blank to use each backend's default endpoint (the default open-websearch backend uses the local 127.0.0.1:3210, while Brave / Tavily use their official addresses); only SearXNG requires an instance base URL. Any value must start with http:// or https://.</translation>
+    </message>
+    <message>
+        <location line="-1"/>
         <source>设置服务端点</source>
         <translation></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>brave/tavily 留空回落官方默认端点；searxng 填实例基址（须以 http:// 或 https:// 开头）。</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>无效端点</source>
         <translation></translation>
     </message>
@@ -2346,7 +2346,7 @@ No consumption recorded</translation>
 <context>
     <name>WebSearchKeySettingCard</name>
     <message>
-        <location line="-118"/>
+        <location line="-127"/>
         <location line="+29"/>
         <source>搜索 API Key</source>
         <translation></translation>
@@ -2364,23 +2364,23 @@ No consumption recorded</translation>
         <translation>Clear</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+9"/>
         <source>brave/tavily 必填</source>
         <translation></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>未设置（web_search 拒绝执行）</source>
-        <translation></translation>
+        <source>未设置（默认后端不需要）</source>
+        <translation>Not set (the default backend does not need one)</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
+        <source>输入 provider 签发的 API Key（明文存于 config.json）。只有 Brave / Tavily 需要；默认的 open-websearch 本机 daemon 免凭据，清除不影响它。</source>
+        <translation>Enter the API Key issued by the provider (stored in plain text in config.json). Only Brave / Tavily need one; the default local open-websearch daemon needs no credential, so clearing it does not affect it.</translation>
+    </message>
+    <message>
+        <location line="-1"/>
         <source>设置搜索 API Key</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>输入 provider 签发的 API Key（明文存于 config.json；清除后 web_search 停用）。</source>
         <translation></translation>
     </message>
 </context>
@@ -2402,7 +2402,7 @@ No consumption recorded</translation>
 <context>
     <name>WorkDirSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-261"/>
+        <location filename="../src/SettingsPage.cpp" line="-262"/>
         <location line="+39"/>
         <source>默认工作目录</source>
         <translation>Default Working Directory</translation>

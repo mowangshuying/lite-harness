@@ -148,9 +148,9 @@ private:
 };
 
 // web_search 服务端点设置卡（联网搜索批）：config.json 键 app/webSearchEndpoint。
-// brave/tavily 留空回落官方默认端点（可覆盖指向代理/自建网关）；searxng 必填且不代猜
-// scheme——非空值在本卡统一校验 http(s):// 前缀，与 WebSearchRules::configurationProblem
-// 同一把尺（判据侧有测试钉，设置页不写脏值）。
+// 留空按后端回落默认（openwebsearch → 本机 daemon、brave/tavily → 官方端点，均可覆盖指向
+// 代理/自建网关）；只有 searxng 必填，且一律不代猜 scheme——非空值在本卡统一校验 http(s)://
+// 前缀，与 WebSearchRules::configurationProblem 同一把尺（判据侧有测试钉，设置页不写脏值）。
 class WebSearchEndpointSettingCard : public InfoSlotSettingCard
 {
     Q_OBJECT

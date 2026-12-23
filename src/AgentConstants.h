@@ -315,6 +315,12 @@ constexpr int kWebMaxCharsDefault = 20000;
 constexpr int kWebMaxCharsMin = 200;      // below this the receipt is noise, refuse it
 constexpr int kWebMaxCharsMax = 100000;   // cap the arg: a model asking for 10 M chars can be denied
 
+// HTML→Markdown 转换的输出软上限（UTF-16 字符，非字节）。转换是纯内存放大：相对链接补成
+// 绝对 URL、表格补分隔行、每个 token 可能带反斜杠转义，2 MiB 的 body 理论上能产出远超
+// max_chars 的中间串。命中即停止追加（已生成的块保留），交付侧仍按 max_chars 截断并标注。
+// 取 kWebMaxCharsMax 的 8 倍：正常页面永远碰不到，只挡 pathological 输入把内存吃满。
+constexpr qsizetype kWebMarkdownSoftChars = 800000;
+
 // web_fetch 交付侧卸载阈值（token 估算域，消费点 WebOffload::shouldOffload）。
 // 为什么管线自带的阈值不管用：toolResultBudget 的 large 档是 0.6×T'（T'=会话体预算
 // =全局窗口−overhead，默认窗口下 ≈120k token），而 web_fetch 满额正文才
@@ -375,9 +381,13 @@ inline QString webSearchApiKeyValue()
 
 // brave/tavily 官方端点默认值（endpoint 键留空即用官方地址，允许覆盖指向代理/自建网关）；
 // searxng 刻意无默认——实例地址只有用户知道，猜一个等于对内网乱指。
+// openwebsearch 是**默认后端**，它的默认基址是本机 daemon：3210 取自上游 `localDaemon.js` 的
+// `DEFAULT_PORT`（实测钉死）。README 表里的 `PORT=3000` 是 MCP HTTP 监听端口，与 daemon 地址
+// 不同轴，勿照抄成这里。
 inline const QString kWebSearchBraveEndpoint =
     QStringLiteral("https://api.search.brave.com/res/v1/web/search");
 inline const QString kWebSearchTavilyEndpoint = QStringLiteral("https://api.tavily.com/search");
+inline const QString kWebSearchDaemonEndpoint = QStringLiteral("http://127.0.0.1:3210");
 
 // 结果条数域：默认 5；上限 10。两家商业 API 的硬上限都是 20，取 10 是给回执预算的上界：
 // 10 条 × snippet ≈300 字符 ≈ 3000 字符，仍远低于 kWebMaxCharsDefault=20000 与卸载阈值档，

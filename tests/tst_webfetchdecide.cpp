@@ -98,5 +98,41 @@ int tst_webfetchdecide()
                        == WebRules::httpStatusText(300, QStringLiteral("https://x/")),
                        "fold: 300 without location folds as http status (terminal)");
 
+    // —— ④ declaredLengthOverflow：Content-Length 预检只是「提前失败」，边界与溢出一致 ——
+    // 未知/缺失（Qt 取不到头时是 0）绝不触发：那是「没有长度」，不是「长度为 0」。
+    TestHarness::check(!WebFetchDecide::declaredLengthOverflow(-1),
+                       "precheck: unknown declared length does not trip");
+    TestHarness::check(!WebFetchDecide::declaredLengthOverflow(0),
+                       "precheck: absent header (0) does not trip");
+    TestHarness::check(!WebFetchDecide::declaredLengthOverflow(AgentConst::kWebMaxBytes),
+                       "precheck: exactly at the cap does not trip");
+    TestHarness::check(WebFetchDecide::declaredLengthOverflow(AgentConst::kWebMaxBytes + 1),
+                       "precheck: one over the cap trips");
+    // 预检与累积判共用同一个上限常量，两条闸门不会各说一套。
+    TestHarness::check(WebFetchDecide::declaredLengthOverflow(AgentConst::kWebMaxBytes + 1)
+                           == WebFetchDecide::bodyOverflow(AgentConst::kWebMaxBytes + 1),
+                       "precheck: same boundary as the accumulated-bytes gate");
+
+    // —— ⑤ shouldRetryAsPlainUserAgent：Cloudflare 托管挑战换 UA 恰一次 ——
+    // 判据是「403 且点名 challenge」，不是「任何 403」：普通权限 403 换 UA 再打一次只是浪费预算。
+    TestHarness::check(WebFetchDecide::shouldRetryAsPlainUserAgent(403,
+                           QStringLiteral("challenge"), false),
+                       "retry: 403 + challenge retries once");
+    TestHarness::check(!WebFetchDecide::shouldRetryAsPlainUserAgent(403,
+                           QStringLiteral("challenge"), true),
+                       "retry: never a second time (a challenge that will not lift must not loop)");
+    TestHarness::check(!WebFetchDecide::shouldRetryAsPlainUserAgent(403, QString(), false),
+                       "retry: a plain 403 is a refusal, not a challenge");
+    TestHarness::check(!WebFetchDecide::shouldRetryAsPlainUserAgent(200,
+                           QStringLiteral("challenge"), false),
+                       "retry: only 403 carries the challenge meaning");
+    TestHarness::check(!WebFetchDecide::shouldRetryAsPlainUserAgent(403,
+                           QStringLiteral("block"), false),
+                       "retry: other cf-mitigated values do not trigger a retry");
+    // 头值大小写与空白不敏感（HTTP 头值不该由拼法决定语义）
+    TestHarness::check(WebFetchDecide::shouldRetryAsPlainUserAgent(403,
+                           QStringLiteral("  Challenge "), false),
+                       "retry: header value is trimmed and case-insensitive");
+
     return TestHarness::failCount() - before;
 }

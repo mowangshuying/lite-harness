@@ -108,12 +108,16 @@ void AgentLoop::cancelActiveWebFetch()
 
 // ---- web_search: provider-backed search, same wiring family as web_fetch above ----
 //
-// Config gate before anything else, and fail-closed: the three keys are read once here
-// and an unconfigured or half-configured search never sends a request - the model gets
-// "Error: web_search is not configured: ..." plus what to set, the same philosophy as
-// the McpManager default policy. The endpoint is user configuration, not model input, so
-// the WebRules literal-IP SSRF guard deliberately does not apply (a self-hosted SearXNG
-// on the LAN is half the reason that backend exists; registered in WebSearchRules.h).
+// Config gate before anything else, and fail-closed on a half-configured search: the three
+// keys are read once here and the model gets "Error: web_search is not configured: ..." plus
+// what to set, the same philosophy as the McpManager default policy. An empty provider is the
+// one deliberate pass-through - it resolves to the default open-websearch backend (local
+// daemon, no credential), so a fresh install searches instead of guaranteed-erroring.
+// resolveProvider (not providerForName) is what carries that default; calling the pure name
+// lookup here would put Unknown back on the wire and re-break the default path.
+// The endpoint is user configuration, not model input, so the WebRules literal-IP SSRF guard
+// deliberately does not apply (the default daemon is 127.0.0.1, and a self-hosted SearXNG on
+// the LAN is half the reason that backend exists; registered in WebSearchRules.h).
 void AgentLoop::startWebSearch(const QJsonObject &toolCall, const QJsonObject &args)
 {
     const QString summary = AgentLoopDetail::toolSummary(ToolNames::WEB_SEARCH, args);
@@ -128,7 +132,7 @@ void AgentLoop::startWebSearch(const QJsonObject &toolCall, const QJsonObject &a
     }
 
     const QString providerStored = AgentConst::webSearchProviderValue();
-    const WebSearchRules::Provider provider = WebSearchRules::providerForName(providerStored);
+    const WebSearchRules::Provider provider = WebSearchRules::resolveProvider(providerStored);
     const QString clause = WebSearchRules::configurationProblem(
         providerStored, AgentConst::webSearchEndpointValue(), AgentConst::webSearchApiKeyValue());
     if (!clause.isEmpty())
