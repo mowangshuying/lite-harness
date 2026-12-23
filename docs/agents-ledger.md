@@ -2336,3 +2336,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **发布动作**：`chore(release)` 提交 → push main（`efac90c..67b8154`）→ main CI `51219901286` `conclusion=success`（01:53:43Z）→ 附注 tag `s18.8`（`--cleanup=verbatim`）→ 读回校验（`BODY_CHARS=910`=`LOCAL_CHARS=910`、两个 `###` 标题在正文、`FIRST_LINE_IS_H1=False`、`BODY_EQ_LOCAL_TRIMMED=True`）→ push tag。
 - **发布动作实测回执**：tag 触发发布 run `51223066488` `conclusion=success`（02:08:37Z）；Release 实测 `name=lite-harness s18.8`、`draft=false`、`prerelease=false`、`published_at=2026-12-23T02:08:29Z`。**CI 资产与本地包两个产物、分开登记**：CI 资产 `lite-harness-s18.8-win64.zip` **56,207,119 字节**、`state=uploaded`、`digest=sha256:21743b94768ce6ab5c89b53ad81d0c74b066b280eccae521a9c3f75681cb0c1f`；本地包 **57,345,305 字节**——两者尺寸不同属两台机器各自编译的既有口径，非异常。
 - **取证踩坑（本轮新增，登记以免重犯）**：① **PowerShell 5.1 读无 BOM `.ps1` 按 GBK 解析**——脚本内中文字面量变乱码并破坏语法（verify_tag 首跑 ParserError，`'### 浜х墿'` 即「产物」乱码形态）；规避 = 脚本源码纯 ASCII，中文锚点从 UTF-8 文件按 `[IO.File]::ReadAllLines(-Encoding UTF8)` 读入。② **GUI 冒烟必须按 PID 隔离窗口**（`ProcessIdProperty` 条件过滤），按「标题+面积」选窗在多实例场景必误伤在用实例——本批实录误选用户实例被用户提醒终止；后续冒烟补判据：选定窗口后先断言 `ProcessId == 起进的 pid` 才允许点击/关闭。③ **分离进程的输出重定向路径不要用双引号内插构造**（`"$root/build/..."` 经宿主管道落盘后变量成空，Start-Process 参数校验直接失败），改单引号拼接（`$root + '/build/...'`）后正常；与「`-RedirectStandardInput` 要求文件已存在」是同族两坑。④ v1 冒烟 `NAV_CLICK_AT=886,989` 异常坐标 = FindFirst 命中离屏元素（`IsOffscreen` 不查就点）——v2 枚举全部同名元素打印 rect/vis 后即定位。
+
+## 修复登记：侧栏模型名与下拉初始口径分叉（2026-12-23）
+
+- **触发**：用户报告「打开程序后侧边栏模型名显示不对，切换后正常」，截图实证侧栏显 `qwen3.7-max`（裸名）、下拉显 `local/qwen4-35b-a3b-ultra`（providerName/裸名）。
+- **根因**：`m_agentLoop->model()` 返回 legacy 裸名（`qwen3.7-max`），不在下拉清单里；`setCurrentModel` 的 `findOptionIndex` 按裸名兜底选中清单项（`local/qwen4-35b-a3b-ultra`），但侧栏 `setSessionMeta` 被喂**原始值**，`modelDisplayFor` 走 legacy 回落返回裸名——下拉显兜底项、侧栏显裸名，两处「逐字一致」口径分叉。切换后正常是因为 `modelChanged` 广播的是 ref（联动链路本身通）。
+- **修复**（`b108890`，`ChatSessionPage.cpp` 四处调用点改喂 `m_inputEdit->currentModel()` 兜底后 ref）：初始快照（285）、宿主注入 `setModel`（1017）、标题回传 `setSessionTitle`（1027）、`maybeCaptureSessionTitle`（1448）。
+- **验证**：全目标构建 `exit=0`（仅 FluentUI 第三方 warning，无 `error C`/`LNK` 命中）；`ctest` `100% tests passed, 0 tests failed out of 1`、`Test #1 Passed 0.35 sec`；push `413f9c0..b108890`。GUI 冒烟未做（代码级修复，用户下次启动验证）。
+- **校准**：AGENTS.md 架构节 SessionSidebar 条目补宿主喂值规则（喂 `currentModel()` 兜底后 ref，禁喂 `m_agentLoop->model()` 原始值）。
