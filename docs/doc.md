@@ -15,7 +15,7 @@
 | 部分 | 定位 | 状态 | 与代码的关系 |
 |---|---|---|---|
 | [第二部分 · 模块结构总览](#architecture) | **结构与依赖边**：六层清单、AgentLoop 家族 18 个 TU 的职责地图、一条消息的完整数据流、运行时目录布局、单源纪律一览、已知分层异常、新增代码落位决策树 | 活文档（权威） | 增删 `src/` 模块、改各 TU 分工、改 `AgentLoopInternal.h` 符号归属必须同步 |
-| [第三部分 · 手工冒烟回归清单](#checklist) | **历轮验收场景沉淀**：十三组 P0/P1/P2 勾选项 | 活文档（发版必跑） | 每条对应一个已实现行为；实现变了要改条目，**只记现状、不记愿望** |
+| [第三部分 · 手工冒烟回归清单](#checklist) | **历轮验收场景沉淀**：十四组 P0/P1/P2 勾选项 | 活文档（发版必跑） | 每条对应一个已实现行为；实现变了要改条目，**只记现状、不记愿望** |
 | [第四部分 · 交互 UI 设计逻辑](#ui) | **交互设计原理**：折叠式渐进披露的公共骨架与各类卡片（思考块 / 工具卡 / 权限卡 / 待办卡 / 子代理进度 / 记忆与压缩卡 / 侧栏 / 历史回放）为什么这么设计 | 活文档（设计说明） | 只讲原理与契约，不逐控件枚举 API；新增一类卡片/一种进行态时补一节，别在源码注释里另写一套原理 |
 | [第五部分 · 异步链现状契约](#async) | **memory / compact 侧链的现行契约**：全异步不变量、`AsyncRequest` 语义、三条记忆链与压缩变体、`stop()` 收口顺序、UI 侧接线 | 活文档（改侧链契约必须同步） | 原「异步化实施规格」已落地，其迁移前现状表 / API 草案 / 分阶段计划 / 工作量估算**已删除**（正文行号锚定拆分前的旧 2063 行 `AgentLoop.cpp`，100% 不可回查）；历史决策与偏离登记只留 §7 |
 
@@ -145,7 +145,7 @@ L6 单源与设施    AgentConstants.h · ToolNames.h · LayoutConstants.h · Ap
 | `MessageBubbleWidget` | 一条消息气泡：流式打字机 + 纵向时间线（思考块/工具卡/权限卡/记忆进度按到达顺序内嵌） | `ThinkingBlock`、`ToolBlock`、`LayoutConstants` |
 | `CollapsibleBlock` | 折叠骨架基类：手动几何头部 + `contentHeight` 属性动画（300ms OutCubic）+ live 圆点轮播；构造禁调虚函数 | `ThemeAware` |
 | `ThinkingBlock` / `ToolBlock` / `TodoCard` | 思考折叠块 / 工具执行卡（终态 + 3 种 live 形态）/ 任务清单时点快照卡 | `CollapsibleBlock`；`ToolBlock` 另用 `ToolTagKind`、`ToolNames`、`AgentConstants` |
-| `PermissionCard` | 权限审批卡：待决主体 → 单行「已允许/已拒绝」留痕；发 `userResolved(bool)` | `ThemeAware`、`ToolTagKind` |
+| `PermissionCard` | 权限审批卡：待决主体 → 单行「已允许/已拒绝」留痕；三键「拒绝 / 允许 / 本会话允许」（第三键 s18.8 新增、与「允许」同款描边、**刻意无快捷键**防 Y 误触成整会话放行），「本会话允许」留痕带「· 本会话不再询问」后缀；发 `userResolved(bool)` 与 `userRememberResolved()` | `ThemeAware`、`ToolTagKind` |
 | `SessionSidebar` | 会话右栏信息面板（标题/模型/工作目录/上下文占用条+数字行（`#ctxNumbers`，**行内 K/M 紧凑、tooltip 千分位精确**）/状态灯/任务清单/团队名册/当前目标/后台任务/定时任务/页脚版本；后三节为 s17 P1 观测面，空态整节隐藏）；**纯视图，不订阅 `AgentLoop`**，全部由 `ChatSessionPage` 调 setter 推入 | `ThemeAware`、`LayoutConstants`、`UsageTokens.h`（形参类型 + `usageRatio` 比例算术 + `formatCompact` 紧凑读数） |
 | `ChatStatusStrip` | 输入框正下方的常驻状态条（**一行三段文字**：轮步段/消耗段/速度段）——s16.1 从侧栏拆出，作为输入组末位成员同栏宽；占用**条**与占用**数字**（数字按用户裁决自本行首段迁回侧栏「上下文」节，收起侧栏时随条一并不可见=明示代价）与「运行状态」三态灯归侧栏，本组件不复制一份灯；消耗段**行内走 K/M 紧凑读数、tooltip 给千分位精确值**；**纯视图，不订阅 `AgentLoop`、也不读 config.json**（轮步段的步数上限由页面传入） | `ThemeAware`、`LayoutConstants`、`UsageTokens.h`/`StreamRate.h`（形参类型 + `formatCompact` 紧凑读数，其余算术仍在纯头） |
 | `ChatMsgEdit` / `SendMsgButton` | 底部输入框（`sendMessage` / `stopRequested` / `modelChanged` + `setTurnBusy`；输入框本体是 `PlainPasteTextEdit`——`QTextEdit` 子类，只吃纯文本并按 `PasteText.h` 归一，防富文本粘贴盖掉 QSS 字色）/ 圆形发送-停止两态钮 | `AgentConstants`、`LayoutConstants`、`ThemeAware` |
@@ -239,7 +239,7 @@ L6 单源与设施    AgentConstants.h · ToolNames.h · LayoutConstants.h · Ap
 | `AgentLoopFileTools.cpp` | 393 | 沙箱文件工具（同步本地 IO）：逃逸判定 + read/write/edit/glob，全静态，宿主与子代理各传各的 workDir；edit/write 的行尾与编码防线见 `LineEnding.h`；edit 另有三道防线（空 `old_string` 拒绝 / 体量上限 `kEditFileMaxBytes` 拒绝 / 多处命中歧义拒绝） |
  `safePathIn`、`runReadFileIn`、`runWriteFileIn`、`runEditFileIn`、`runGlobIn` |
 | `AgentLoopBash.cpp` | 177 | bash 异步执行链与后台任务结果收割；**s15** bg 的 PostToolUse 时点由派发搬至 `QProcess::finished` 回调、以真实终态 output 触发（按值捕获 toolCall 零台账改动；FailedToStart 不触发=偏差登记） | `executeBashAsync`、`injectBackgroundResults` |
-| `AgentLoopPermission.cpp` | 166 | 权限门：硬拒绝黑名单、破坏性命令升级判定、ASK 规则、用户裁决续跑 | `checkDenyList`、`checkPermissionRules`、`resolvePermission`、`AgentLoopDetail::bashDenyList` 定义 |
+| `AgentLoopPermission.cpp` | 143 | 权限门：硬拒绝黑名单、破坏性命令升级判定、ASK 规则、用户裁决续跑（`resolvePermission` 两重载：`(allow)` 转调 `(allow, remember=false)`；`remember=true` 把 `askAllowedKey(toolName, reason)` 记入会话级放行表 `m_sessionAskAllowed`，此后同类 ASK 直接放行、硬拒表与宿主策略 deny 不受影响、表随会话销毁 `stop()` 不清） | `checkDenyList`、`checkPermissionRules`、`resolvePermission(bool,bool)`；`bashDenyList` 定义已抽纯头 `BashDenyList.h` |
 | `AgentLoopHooks.cpp` | 209 | 生命周期钩子注册表：注册顺序即执行顺序，四个 trigger（UserPromptSubmit/PreToolUse/PostToolUse/Stop）**首个非空返回短路**；**s15** ASK 门与 `mcp__` 策略门在异步回合（`m_asyncTurn`）改返 `RecoveryRules::asyncApprovalDenied()` 定值拒串（fail-closed 不弹卡，deny 表与 granted 短路顺序不动）；**s16** workflow 三态策略门位 `mcp__` 门后（deny→定值 "Permission denied by host policy" 硬拒 / confirm→ASK 卡且异步回合复用 asyncApprovalDenied / allow 放行；未登记名与空名 fail-closed 归 confirm）；**s17.2** 审批总开关 `AgentConst::permissionApprovalEnabled()`（config.json 键 `permissionApproval`，每次工具调用现取）为 false 时三道询问门（ASK 规则 / `mcp__` confirm / workflow confirm）整体跳过、异步 fail-closed 随之不可达，而 bash deny 表与 workflow 的 deny 定值硬拒**不受开关影响**（撤「问不问」非「许不许」） | `registerBuiltinHooks`（内置：`context_inject` / `permission` / `log_before` / `log_after`）、四个 `trigger*Hooks` |
 | `AgentLoopHistory.cpp` | 236 | `history.json` 落盘与磁盘恢复；**不再碰会话索引**（原 `lastActiveMs` 续活链已随索引并入 config.json 一并删除，理由见本 TU 末尾注释）；条目登记归 `LiteHarness::createSession` | `persistHistory`、`loadSavedHistory` |
 | `AgentLoopSkills.cpp` | 200 | 技能扫描与 `load_skill`；技能目录**全局共享一套** `<config>/.lite-harness/skills`（路径单源 `LitePaths::skillsDir()`；用户裁决：不再按 workDir 隔离，跨会话、跨项目、跨队友 worktree 同一份）| `scanSkills`、`skillsCatalog`、`runLoadSkill` |
@@ -275,8 +275,8 @@ API**：只供 `src/AgentLoop*.cpp` 与两个友元 TU（`SubAgent.cpp`、`ChatS
 
 - `toolSummary` / `callToolName` / `callToolArgsText` / `parseToolCall` / `parseToolArgsText` /
   `callToolArgs` / `ToolCallView` → 定义在 **AgentLoopTools.cpp**（工具分发侧）
-- `askPrefix` / `bashDenyList` → 定义在 **AgentLoopPermission.cpp**（权限门侧；`bashDenyList`
-  三方共用：`checkDenyList` + 主循环 `executeBashAsync` + 子代理）
+- `askPrefix` → 定义在 **AgentLoopPermission.cpp**（权限门侧）
+- `bashDenyList` → 定义在纯头 **BashDenyList.h**（`AgentLoopDetail` 命名空间，header-only 仅 QtCore、经 `AgentLoopInternal.h` 引入；四方共用：权限门 `checkDenyList` + 主循环 `executeBashAsync` + 子代理 + 队友；抽纯头供 `tst_bashrunner` 直测表内容）
 - `makeToolResult`（`:116`）/ `snapshotMessages`（`:125`）→ 定义在 **AgentLoopTools.cpp**（s13 协议
   装配单源：前者合成 `{role:tool, tool_call_id, content}`，断配对即上游 400；后者做会话历史 →
   wire messages 快照，全量 / mid(1) 口径仍由调用方显式表达，本函数不裁剪）
@@ -518,7 +518,7 @@ AgentLoopRequest 压缩入口门槛 conversationTokens > T'（T'=contextTokenBud
 | 工具名 | `ToolNames.h`（schema / handler 表 / executeTool 特判 / toolSummary / 钩子比较 / 子代理白名单 / ToolBlock 标题全部引用它） |
 | 工具摘要口径（实时与历史回放必须一致） | `AgentLoopDetail::toolSummary`（`AgentLoopTools.cpp`） |
 | 工具成败判定（UI 显形与历史折叠同源） | `AgentLoop::isToolFailure`（`AgentLoopTools.cpp`；s15：`Permission denied` 等值比较改 `startsWith` 前缀判定——异步定值拒长串必须判失败，`[Background task start error]` 判据删——新失败串 `Error:` 前缀天然覆盖；`TeammateRuntime.cpp` 镜像判定两处双写、注释互指，改文案族须两处同步） |
-| bash 危险黑名单 | `AgentLoopDetail::bashDenyList`（`AgentLoopPermission.cpp`，三方共用） |
+| bash 危险黑名单 | `AgentLoopDetail::bashDenyList`（纯头 `BashDenyList.h`，前台/后台/子代理/队友四方共用；抽纯头供 `tst_bashrunner` 直测表内容） |
 | tool_result 消息装配（协议硬要求，断配对即上游 400） | `AgentLoopDetail::makeToolResult`（`AgentLoopTools.cpp:120`；stop 的两处合成、cancelSubAgent、正常回填、历史恢复占位全部经它） |
 | 会话历史 → wire messages 快照 | `AgentLoopDetail::snapshotMessages`（`AgentLoopTools.cpp:129`；口径全量 / mid(1) 由调用方显式表达） |
 | 上下文溢出错误判定 | `AgentLoopDetail::isContextOverflowError`（声明 `AgentLoopInternal.h:65`、定义 `AgentLoopRequest.cpp:23`；主循环反应式压缩、队友流错误侧与 SubAgent 溢出重试（s18）三方共用） |
@@ -722,6 +722,7 @@ GBK 解码，**中文字符的尾字节会把紧随的 `0x0A` 当双字节的第
 - [ ] bash 触发硬拒绝表（`rm -rf /`、`sudo`、`shutdown`、`reboot`、`mkfs`、`dd if=`、`> /dev/`；大小写不敏感 contains）→ 直接回填 `Blocked: … is on the deny list`，不弹询问
 - [ ] bash 触发 ASK 规则（含 `rm ` 等破坏词「Potentially destructive command」）或 write_file/edit_file 越出工作目录（「Writing outside workspace」）→ 内联 PermissionCard 出现、默认焦点「拒绝」、理由中文与 EN→ZH 映射表一致（新增 reason 必须同步该表）
 - [ ] 审批卡点「拒绝」→ 历史回填 `Permission denied`、LLM 续跑下一轮；点「允许」→ 执行且同工具不再二次询问（仅跳过询问规则，硬拒不受批准影响）
+- [ ] （**s18.8** 权限卡「本会话允许」第三键）审批卡出现第三键「本会话允许」（与「允许」同款描边、**无快捷键**）→ 点击后本次放行、留痕带「· 本会话不再询问」后缀，且**同会话内同类请求（同一工具 + 同一 reason）不再弹卡直接放行**；换工具或换 reason 仍弹卡（放行表键是 `askAllowedKey(toolName, reason)`）；硬拒表项（`rm -rf` 等）与宿主策略 deny **不受影响**仍直接拒；`stop()` 不清该表、新会话即空；子代理命中同类 ASK 同样不再弹卡（与主循环共用一张表）
 - [ ] （**s15** 异步回合 fail-closed）在 cron 定时 / 团队唤醒 / 后台唤醒触发的回合里命中 ASK 确认规则或 `mcp__` confirm 策略 → **不弹审批卡**、历史回填逐字定值拒串（单源 `RecoveryRules::asyncApprovalDenied()`："Permission denied: interactive approval is unavailable during an asynchronous turn"），工具气泡判**红标**（`isToolFailure` 对 `Permission denied` 前缀判定）；bash 硬拒表仍先于一切拒绝、已 granted 的同工具照常放行不弹卡（deny 表与 granted 短路顺序不动）
 - [ ] （**s15** 回归）异步 fail-closed 不影响普通用户敲键回合：命中 ASK 照常出卡、允许/拒绝路径与上一致
 - [ ] （**s17.2** 审批总开关）设置页「权限」→「工具执行权限审批」切到「无需审批」→ 落 config.json 键 `permissionApproval`=false，**下一个工具调用即生效**（无需重启、无需新会话）：命中 ASK 规则（`rm ` 破坏词 / write_file 越界）不再出卡而直接执行、`mcp__` confirm 与 workflow confirm 同放行、异步回合（cron/团队/bg 唤醒）也不再回填 `asyncApprovalDenied()` 定值拒串；**仍拦的三类定值硬拒**：bash 硬拒绝黑名单回填 `Blocked: … is on the deny list`、workflow 的 deny 定值串 "Permission denied by host policy"、文件工具 `safePathIn` 越界错误（撤的是「问不问」，不是「许不许」）；队友侧注入④同源同开关（关后队友不再收 `Permission required:`）；切回「需要审批」后各询问门原样恢复；键缺失/写成认不出的串一律按 true（fail-safe 多问一次）
@@ -987,13 +988,15 @@ GBK 解码，**中文字符的尾字节会把紧随的 `0x0A` 当双字节的第
 ```
 [需要权限确认]                        ← 标题行
 [bash] 请求执行：rm -f build/...      ← 工具名标签 + 动作词条 + 参数摘要
-[风险原因：疑似破坏性命令]  [拒绝] [允许]   ← 拒绝在左且持默认焦点
+[风险原因：疑似破坏性命令]  [拒绝] [允许] [本会话允许]   ← 拒绝在左且持默认焦点
 ──────────────────────────────────
 [✓ 已允许 bash 请求执行：rm -f …]      ← 裁决后主体收起，只留一行留痕
+[✓ 已允许 · 请求写入 · … · 本会话不再询问]  ← 「本会话允许」的留痕带此后缀
 ```
 
 - **安全默认**：拒绝按钮持默认焦点（回车即拒绝）。焦点设置延到 `QTimer::singleShot(0)`——卡片刚构造时尚未入布局可见，此刻 `setFocus()` 会失效。
-- **裁决即收起**：`resolve()` 置 `m_resolved` 幂等门闩 → 两按钮禁用 → 发 `userResolved(bool)` → 主体隐藏、改显单行留痕（`✓ 已允许` / `✕ 已拒绝`，图标 `outcome` 动态属性喂 QSS 着色）。留痕行按当前块宽**中部省略**，tooltip 保全文。
+- **裁决即收起**：`handleDecision()` 置 `m_resolved` 幂等门闩 → 三按钮禁用 → 发 `userResolved(bool)` → 主体隐藏、改显单行留痕（`✓ 已允许` / `✕ 已拒绝`，图标 `outcome` 动态属性喂 QSS 着色）。留痕行按当前块宽**中部省略**，tooltip 保全文。
+- **「本会话允许」第三键（s18.8）**：`m_rememberButton` 与「允许」同款描边、**刻意不挂快捷键**（Y 只放行本次；盲按成整会话放行是比多点一次贵得多的错误），tooltip 说明「允许本次，且本会话内同类请求（同一工具、同一原因）不再询问」。点击走 `handleRemember()`：与 `handleDecision(true)` 同一套一次性锁定，差别只在留痕后缀（`applyTrace(true, remembered=true)` 追加「 · 本会话不再询问」——用户滚回时间线要能认出是哪次点击让后面同类请求不再弹卡）与发 `userRememberResolved()`（而非 `userResolved`）。会话页转呼 `AgentLoop::resolvePermission(true, /*remember=*/true)`，把 `askAllowedKey(toolName, reason)`（`toolName + '\n' + reason`）记入会话级放行表 `m_sessionAskAllowed`（`QSet<QString>`，纯内存、随会话销毁、`stop()` 不清）；此后同类 ASK 在 `executeTool` 门位直接放行不再弹卡。**只影响 ASK 询问门**：硬拒表与宿主策略 deny 走无前缀拦截层、不经 ASK，天然不受影响；`remember` 与拒绝搭配无意义、忽略。子代理共用同一张表（`resolvePermission(allow, remember)` 同步转发给 `m_activeSub`）。
 - **外部收口不发信号**：用户 stop 导致后端自动拒绝时走同一留痕形态（`applyTrace(false)`），但**不**再发 `userResolved`——否则会二次驱动后端。
 - **理由文案 EN→ZH 映射单源**：后端回传的英文 reason 经 `PermissionCard.cpp` 的映射表转中文（「Writing outside workspace」→「正在尝试访问工作区之外的路径」、「Potentially destructive command」→「疑似破坏性命令」）。**新增 reason 必须同步该表**，否则用户看到裸英文。
 - **挂载位置**：有当前气泡则 `appendPermissionCard` 嵌进时间线；无气泡（回合外到达）则挂滚动区主布局兜底。子代理的权限询问经 `SubAgent::permissionRequired` 直连转发为宿主同一信号，故审批体验与主循环完全一致（同时至多一方待决，串行队列天然保证）。
