@@ -267,6 +267,20 @@ constexpr qsizetype kOutputCharLimit = 50000;
 // 展示层截断仍由 kOutputCharLimit 负责，本上限只界定"读进内存的字节量"。
 constexpr qint64 kReadFileMaxBytes = 200000;
 
+// read_file 分页判据（参照 opencode read-filesystem.ts 的 MAX_READ_LINES / EXCERPT_CHARS，
+// lite 有意偏差见台账）：
+//  · kReadFileMaxLines——单页行数上限，limit 缺省值与封顶值（opencode 同款 Math.min 钳位）。
+//    没有它，2000 行的短行文件会先撞 50000 字符展示线、被腰斩得不知从哪续；行数线让
+//    「续读 offset=N」有确定落点。
+//  · kReadLineExcerptChars——超长单行只留头部摘录的字符数（opencode EXCERPT_CHARS=2000）。
+//    一行 minified JS 就能吃满整页预算，摘录让「一行毁一页」变成「一行占一行」。
+//  · kReadFileScanMaxBytes——offset 定位的扫描预算封顶。opencode 流式无上限（它有线程模型），
+//    lite 零线程同步读，无界扫描 = 主线程冻结，正是 kReadFileMaxBytes 当初防的事；
+//    超预算折叠为可见说明（引导 grep），不静默截尾。
+constexpr int kReadFileMaxLines = 2000;
+constexpr int kReadLineExcerptChars = 2000;
+constexpr qint64 kReadFileScanMaxBytes = 8000000;
+
 // edit_file 体量上限（字节）：与 read_file 的 kReadFileMaxBytes 同属「挂起审计防御加固」族。
 // 零线程纪律下 edit_file 必须整文件读入，且要做多次整串拷贝（UTF-8 往返等价预检、
 // 行尾两级匹配的归一化与还原），数百 MB 文件会冻结主线程秒级——read_file 已因此加了限量读，

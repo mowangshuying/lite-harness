@@ -79,10 +79,21 @@ QJsonArray createToolsDefinition()
                           { {QStringLiteral("command"), QStringLiteral("string")},
                             {QStringLiteral("run_in_background"), QStringLiteral("boolean")} },
                           {QStringLiteral("command")}));
-    tools.append(makeTool(ToolNames::READ_FILE, QStringLiteral("Read file contents"),
-                          { {QStringLiteral("path"), QStringLiteral("string")},
-                            {QStringLiteral("limit"), QStringLiteral("integer")} },
-                          {QStringLiteral("path")}));
+    // read_file 分页（参照 opencode read-filesystem.ts 的 offset/limit/next 协议）：desc 是模型
+    // 对分页写法的唯一感知来源（纪律同 schedule_cron「描述不写就等于没开放」），破 lcc 逐字
+    // 平价属 lite 有意偏差（先例：bash desc），判据单源 ReadPaging.h，成因见台账。
+    tools.append(makeTool(
+        ToolNames::READ_FILE,
+        QStringLiteral("Read file contents as text. Pages are capped at %1 lines and %2 bytes; "
+                       "use offset (1-based, negative counts back from the end) to page through "
+                       "large files, and a truncated result names the offset to continue from. "
+                       "Binary files are refused.")
+            .arg(AgentConst::kReadFileMaxLines)
+            .arg(AgentConst::kReadFileMaxBytes),
+        { {QStringLiteral("path"), QStringLiteral("string")},
+          {QStringLiteral("offset"), QStringLiteral("integer")},
+          {QStringLiteral("limit"), QStringLiteral("integer")} },
+        {QStringLiteral("path")}));
     tools.append(makeTool(ToolNames::WRITE_FILE, QStringLiteral("Write content to a file"),
                           { {QStringLiteral("path"), QStringLiteral("string")},
                             {QStringLiteral("content"), QStringLiteral("string")} },

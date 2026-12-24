@@ -92,6 +92,7 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - **NavItem.h** — 导航键 + NavItem。**ToolNames.h** — 31 工具名 + `MCP_PREFIX`。**ToolTagKind.h** — 工具→样式标签。
 - **BashDenyList.h** — bash 硬拒表单源（`AgentLoopDetail::bashDenyList`，15 条 = lcc 7 条逐字 parity + lite 8 条 PowerShell 追加），header-only 仅 QtCore，经 `AgentLoopInternal.h` 引入、权限门/主循环 bash/子代理/队友四方共用；表内容由 `tst_bashrunner` ⑪ 组直测（条目/顺序/无空串无重复/追加项各命中/`--encoding`·`Format-Table`·`cipher /c` 误伤面）。删改条目前先看表内注释的追加判据。
 - **LineEnding.h** — **匹配域归一到 LF、写回域按文件主导行尾还原**。**`edit_file` 三道防线**：空 `old_string` 拒绝；体量上限 `kEditFileMaxBytes`(5MB) 且不部分写；**多处命中拒绝**（有意偏离 lcc 的静默替换第一处）。
+- **ReadPaging.h** — read_file 分页判据单源（零 IO，`runReadFileIn` 只交字节，读哪几行/怎么标注全在纯头；抽头先例同 `GrepSearch.h`）。**每条截断措辞必须带可操作的 `offset=N` next 指针**——只报「还有 N 行」等于把数行的活推回模型；失败族（扫描预算超支 / 二进制拒读）走 `Error:` 前缀（`isToolFailure` 判据）。二进制拒读复用 `GrepSearch::isBinarySample`，**禁另立嗅探**。页额度三常量（行数 / 超长行摘录 / 扫描预算）进 `AgentConstants.h`，扫描预算是零线程纪律的延伸——无界扫描 = 主线程冻结，超预算必须折叠为可见说明而非静默截尾。
 - **AgentRecovery.h** — `continuationPrompt()`/`asyncApprovalDenied()` 是承重措辞（禁翻区），改文案须同步 `tst_agentrecovery`、`isToolFailure` 的 `startsWith("Permission denied")` 与 TeammateRuntime 镜像。
 - **StreamRate.h** — **三条不可混口径**：分母 t1→t2 **不含 TTFT**；无增量起点即窗口作废；聚合 = Σtokens ÷ ΣgenerationMs，**不是**速率算术平均。空账整行隐藏。
 - **GoalRules.h** — 七决策 + `isClearAlias` 六词 + 契约串族（禁翻区）。**`parseEvaluatorJson` 六门**：剥 code fence 在最前，**顶层标量探针**拆门2/门3。`transcriptText`：最新一条独占超限就地插 `\n...[middle omitted]...\n`（头 3/4 + 尾 1/4）；其余旧条目超限**不进**而非截断。

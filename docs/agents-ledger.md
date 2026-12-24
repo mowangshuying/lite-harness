@@ -2418,3 +2418,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **CI 下界**：`LITE_TEST_MIN_PASS` 3949 不动（4556×0.9≈4100，余量约 13%，门禁效力不减）。
 - **发布动作**：`chore(release)` 提交（`b0fbbca`）→ push main（`45a4361..b0fbbca`）→ main CI `51535041278` `conclusion=success`（07:42:28Z）→ 附注 tag `s18.8.2`（`--cleanup=verbatim`）→ 读回校验（`ANNOT_CHARS=2277` vs `LOCAL_CHARS=2257` 差 20 为读回文件 CRLF vs 源 LF、与 s18.8.1 轮同形；`### 产物` 与 `### 相对 s18.8.1 的变更` 在正文、`FIRST_LINE_IS_H1=False`）→ push tag。
 - **发布动作实测回执**：tag 触发发布 run `51535136725` `conclusion=success`（07:44:03Z）；Release 实测 `name=lite-harness s18.8.2`、`draft=false`、`prerelease=false`、`published_at=2026-12-24T07:43:39Z`。**CI 资产与本地包两个产物、分开登记**：CI 资产 `lite-harness-s18.8.2-win64.zip` **56,225,863 字节**、`state=uploaded`、`digest=sha256:34174c6a034d19c0a1067b375e221668c0ecdf0a1b87343a92e36d52d8612d10`；本地包 **57,364,939 字节**——两者尺寸不同属两台机器各自编译的既有口径，非异常。
+
+
+## read_file 分页批（参照 opencode，2026-12-24）
+
+- **授权**：用户本轮要求「参照 opencode 优化 lite-harness 的 read_file」。
+- **改动面**：新增纯头 `src/ReadPaging.h`（窗口算术 / 超长行摘录 / 截断措辞，零 IO、仅 QtCore）；`AgentConstants.h` 加三常量 `kReadFileMaxLines`=2000、`kReadLineExcerptChars`=2000、`kReadFileScanMaxBytes`=8000000；`runReadFileIn` 重写——NUL 二进制拒读复用 `GrepSearch::isBinarySample`（grep 侧同源，禁另立嗅探）、小文件整读走 `resolveWindow`、大文件 `countLinesCapped`/`seekLineStart` 在扫描预算内按行定位后只读窗口字节、超长行交摘录、措辞族后置追加保可见；`ToolSchema.h` 主表 read_file 加 `offset` 并扩写 desc（破 lcc 逐字平价=有意偏差，先例 bash desc；desc 是模型对分页写法的唯一感知来源，纪律同 schedule_cron）；`AgentTeamTools.h` 队友表加 `offset` 属性而 desc 保持 lcc 逐字平价（分页语义由截断措辞自带的 next 指针传达）；新套件 `tests/tst_readpaging.cpp` 42 条（clampLimit 6 / resolveWindow 13 / 超长行 5 / 措辞 7 / 接线读源 11），`tests/main.cpp` 三处登记（声明 + runSuite + 下界 42）。
+- **参照 opencode 的三处有意偏差**（`ReadPaging.h` 头注同步登记）：① 保留 `kReadFileMaxBytes` 读入上限并新增扫描预算封顶——opencode 有流式分块与线程模型，lite 零线程同步读下无界扫描即主线程冻结，正是 `kReadFileMaxBytes` 当初防的事；② 无媒体分支（图片走附件通道 `ImageAttach.h`，read_file 不塞 base64）；③ next 指针写进中文措辞而非结构化字段（工具输出是字符串，B1 折叠纪律）。
+- **验证**：全目标 Release 构建 `BUILD_EXIT=0`，本批改动的四个文件（`AgentLoopFileTools.cpp` / `ReadPaging.h` / `ToolSchema.h` / `AgentTeamTools.h`）零 warning；带夹具实跑 `pass=4598 fail=0 skip=1`（`SUITE readpaging pass=42 fail=0`），无夹具实跑 `pass=3581 fail=0 skip=36`；`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`。CI 下界 `LITE_TEST_MIN_PASS` 3949 不动（4598×0.9≈4138 > 3949，门禁效力不减，口径同前几批）。
+- **文档同步**：AGENTS.md 架构节纯头清单加 `ReadPaging.h` 判据行；doc.md 结构篇 §2 L6 清单加行、§3 `AgentLoopFileTools.cpp` 行数 393→792（`[IO.File]::ReadAllLines` 与 LF 字节计数交叉验证：792/792）、§8 单源纪律一览加行。
+- **本批未发布**（用户未要求 bump 版本与打 tag）。

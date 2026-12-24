@@ -66,9 +66,13 @@ inline QJsonArray teammateToolsDefinition()
                           {QStringLiteral("command")}));
         // Gate③ NIT-2：desc 逐字对齐 lcc :113/:122（无句号；bash "Run a shell
         // command." lcc :103 原文带句号，lite 保持带句号=正确 parity）
+        // props 有意偏离 lcc：加 offset（分页判据单源 ReadPaging.h，队友与宿主共用
+        // runReadFileIn，能力必须同步开放；desc 平价不动，分页语义由截断措辞自带 next 指针传达）
         tools.append(tool(QStringLiteral("read_file"), QStringLiteral("Read file contents"),
                           {qMakePair(QString(QStringLiteral("path")),
                                      QString(QStringLiteral("string"))),
+                           qMakePair(QString(QStringLiteral("offset")),
+                                     QString(QStringLiteral("integer"))),
                            qMakePair(QString(QStringLiteral("limit")),
                                      QString(QStringLiteral("integer")))},
                           {QStringLiteral("path")}));

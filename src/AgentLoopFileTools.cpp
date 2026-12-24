@@ -10,6 +10,7 @@
 #include "GrepSearch.h" // 内容检索判据单源（纯头、可进 ctest 直测）+ glob 模式转正则单源
 #include "EditCheckpoint.h" // 编辑快照判据单源（纯头、可进 ctest 直测）
 #include "LitePaths.h" // .checkpoint 落点单源（目录名与 AgentConst::kCheckpointDirName 交叉断言）
+#include "ReadPaging.h" // read_file 分页判据单源（纯头、可进 ctest 直测）
 
 #include <QDir>
 #include <QFile>
@@ -121,6 +122,65 @@ bool saveSnapshot(const QString &checkpointDir, const QString &absPath,
     return true;
 }
 
+// 全文数行（只数换行不存内容，成本 = 读一遍字节）：超预算返 -1。
+// 口径同 GrepSearch::splitLines：末尾换行不产生空行。
+qint64 countLinesCapped(QFile &file, qint64 budget)
+{
+    file.seek(0);
+    qint64 scanned = 0;
+    qint64 newlines = 0;
+    bool lastIsNewline = false;
+    while (!file.atEnd()) {
+        const QByteArray chunk = file.read(AgentConst::kEndingProbeBytes);
+        if (chunk.isEmpty())
+            break;
+        scanned += chunk.size();
+        if (scanned > budget)
+            return -1;
+        for (const char c : chunk)
+            if (c == '\n')
+                ++newlines;
+        lastIsNewline = chunk.endsWith('\n');
+    }
+    if (scanned == 0)
+        return 0; // 空文件
+    return newlines + (lastIsNewline ? 0 : 1);
+}
+
+// 定位第 line 行（1-based）的首字节：跳过 line-1 个换行。超预算返 -1；
+// 目标行不存在时返文件尾（调用方据 *linesSeen / *lastIsNewline 判越界并回交尾部一页，
+// 总行数 = linesSeen + (lastIsNewline ? 0 : 1)，口径同 splitLines 的「末尾换行不产生空行」）。
+qint64 seekLineStart(QFile &file, qint64 line, qint64 budget, qint64 *linesSeen, bool *lastIsNewline)
+{
+    file.seek(0);
+    *linesSeen = 0;
+    *lastIsNewline = false;
+    if (line <= 1)
+        return 0;
+    const qint64 want = line - 1;
+    qint64 scanned = 0;
+    while (!file.atEnd()) {
+        const QByteArray chunk = file.read(AgentConst::kEndingProbeBytes);
+        if (chunk.isEmpty())
+            break;
+        scanned += chunk.size();
+        if (scanned > budget)
+            return -1;
+        *lastIsNewline = chunk.endsWith('\n');
+        int from = 0;
+        for (;;) {
+            const int idx = chunk.indexOf('\n', from);
+            if (idx < 0)
+                break;
+            ++(*linesSeen);
+            if (*linesSeen == want)
+                return file.pos() - (chunk.size() - idx - 1);
+            from = idx + 1;
+        }
+    }
+    return file.pos(); // EOF：目标行不存在
+}
+
 } // namespace
 
 QString AgentLoop::safePathIn(const QStringList &roots, const QString &p, QString *error)
@@ -183,38 +243,100 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
     if (!file.open(QIODevice::ReadOnly))
         return QStringLiteral("Error:%1").arg(file.errorString());
 
-    // 读前字节预检（挂起审计防御加固）：原实现同步 readAll，LLM 指到数百 MB 文件时
-    // 主线程冻结秒级且截断发生在读入之后。零线程纪律下改限量读：超限只读开头
-    // kReadFileMaxBytes 字节，返回尾部附中文截断说明；行区间 limit 逻辑保持原行为
-    // （对已读入的头部内容照常生效）。
-    const bool sizeTruncated = QFileInfo(abs).size() > AgentConst::kReadFileMaxBytes;
-    const QByteArray raw = sizeTruncated ? file.read(AgentConst::kReadFileMaxBytes)
-                                         : file.readAll();
+    // 二进制拒读（opencode BinaryFileError 同款）：NUL 嗅探判据复用 GrepSearch::isBinarySample
+    // 单源（grep 侧同款，tst_grep ② 组钉）。只嗅样本不嗅全文：成本恒定。改造前二进制文件
+    // 会被当文本整读，模型收到一串 U+FFFD 乱码。
+    const QByteArray probe = file.read(AgentConst::kEndingProbeBytes);
+    file.seek(0);
+    if (GrepSearch::isBinarySample(probe))
+        return ReadPaging::binaryNote(path);
 
-    // UTF-8 按行读取；QTextStream 行为对齐 Python splitlines（末尾换行不产生空行）
-    QString text = QString::fromUtf8(raw); // 非 const：QTextStream 需要 QString*
+    // 分页协议（参照 opencode read-filesystem.ts 的 offset/limit/next，偏差见 ReadPaging.h 头注）：
+    // limit 缺省与封顶都是 kReadFileMaxLines；offset 1-based、负数从尾部倒数、正越界回交尾部。
+    const int limit = ReadPaging::clampLimit(args.value(QStringLiteral("limit")).toInt());
+    const qint64 offset = qint64(args.value(QStringLiteral("offset")).toDouble());
+    const qint64 size = QFileInfo(abs).size();
+
     QStringList lines;
-    QTextStream ts(&text);
-    for (QString line = ts.readLine(); !line.isNull(); line = ts.readLine())
-        lines.append(line);
+    qint64 firstLine = 1;
+    QString note; // 截断措辞后置追加：先拼进正文会被 50000 字符展示线吃掉，警告必须可见
 
-    const int limit = args.value(QStringLiteral("limit")).toInt();
-    if (limit > 0 && limit < lines.size())
+    if (size <= AgentConst::kReadFileMaxBytes)
     {
-        const int more = lines.size() - limit;
-        lines = lines.mid(0, limit);
-        lines.append(QStringLiteral("... (%1 more lines)").arg(more));
+        // 小文件整读（挂起审计防御加固的既有路径）：行切分交单源 GrepSearch::splitLines
+        // （口径同旧 QTextStream 逐行读：末尾换行不产生空行），行尾归一交 LineEnding::toLf。
+        const QByteArray raw = file.readAll();
+        const QStringList all = GrepSearch::splitLines(LineEnding::toLf(QString::fromUtf8(raw)));
+        const ReadPaging::Window w = ReadPaging::resolveWindow(offset, limit, int(all.size()));
+        firstLine = w.firstLine;
+        lines = all.mid(w.firstLine - 1, w.lineCount);
+        if (w.pastEnd)
+            note += ReadPaging::pastEndNote(offset, int(all.size()));
+        const int shownEnd = w.firstLine + w.lineCount - 1;
+        if (shownEnd < all.size())
+            note += ReadPaging::moreLinesNote(int(all.size()) - shownEnd, qint64(shownEnd) + 1);
     }
+    else
+    {
+        // 大文件分页：先按扫描预算定位窗口起点行首，再从该字节限量读 kReadFileMaxBytes——
+        // 改造前深 offset 只能读开头（offset 参数对大文件等于不存在），现在任意行可达。
+        qint64 target = offset > 0 ? offset : 1;
+        qint64 totalLines = -1;
+        if (offset < 0)
+        {
+            totalLines = countLinesCapped(file, AgentConst::kReadFileScanMaxBytes);
+            if (totalLines < 0)
+                return ReadPaging::scanBudgetNote(AgentConst::kReadFileScanMaxBytes, offset);
+            target = qMax<qint64>(1, totalLines + offset + 1);
+        }
+        qint64 seen = 0;
+        bool lastNl = false;
+        qint64 startByte = seekLineStart(file, target, AgentConst::kReadFileScanMaxBytes, &seen, &lastNl);
+        if (startByte < 0)
+            return ReadPaging::scanBudgetNote(AgentConst::kReadFileScanMaxBytes, offset);
+        bool pastEnd = false;
+        if (startByte >= size)
+        {
+            // 正 offset 越过文件末尾：扫描已数到总行数，回交尾部一页（opencode past-end 同款）
+            totalLines = seen + (lastNl ? 0 : 1);
+            target = qMax<qint64>(1, totalLines - limit + 1);
+            startByte = seekLineStart(file, target, AgentConst::kReadFileScanMaxBytes, &seen, &lastNl);
+            if (startByte < 0)
+                return ReadPaging::scanBudgetNote(AgentConst::kReadFileScanMaxBytes, offset);
+            pastEnd = true;
+        }
+        file.seek(startByte);
+        const QByteArray raw = file.read(AgentConst::kReadFileMaxBytes);
+        const bool reachedEof = file.atEnd();
+        QStringList all = GrepSearch::splitLines(LineEnding::toLf(QString::fromUtf8(raw)));
+        // 窗口末尾的半行不是完整行（opencode 同款取舍）：整窗就这一行时交摘录而不是空页
+        bool partialTail = false;
+        if (!reachedEof && !all.isEmpty() && !raw.endsWith('\n'))
+        {
+            const QString partial = all.takeLast();
+            if (all.isEmpty())
+                all.append(partial);
+            else
+                partialTail = true;
+        }
+        firstLine = target;
+        const int kept = int(qMin<qint64>(all.size(), limit));
+        lines = all.mid(0, kept);
+        if (pastEnd)
+            note += ReadPaging::pastEndNote(offset, totalLines);
+        if (kept < all.size())
+            note += ReadPaging::limitNote(target + kept);
+        else if (!reachedEof || partialTail)
+            note += ReadPaging::byteCapNote(AgentConst::kReadFileMaxBytes, target + kept);
+    }
+
+    // 超长行摘录（opencode EXCERPT_CHARS 语义）：一行 minified JS 不该吃掉整页
+    for (int i = 0; i < lines.size(); ++i)
+        lines[i] = ReadPaging::clipOversizedLine(lines.at(i), int(firstLine) + i,
+                                                 AgentConst::kReadLineExcerptChars);
 
     // 截断与空输出兜底与 bash 同口径（lcc [:50000] + 空则默认文案），单源于 BashRunner
-    QString result = BashRunner::truncateOutput(lines.join(QLatin1Char('\n')));
-    if (sizeTruncated)
-    {
-        // 字节级限量读说明后置追加：若先拼进正文可能被 50000 字符截断吃掉，警告必须可见
-        result += QStringLiteral("\n[警告：文件超过 %1 字节，仅读取开头部分]")
-                      .arg(AgentConst::kReadFileMaxBytes);
-    }
-    return result;
+    return BashRunner::truncateOutput(lines.join(QLatin1Char('\n'))) + note;
 }
 
 QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &args,
