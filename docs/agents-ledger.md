@@ -2416,5 +2416,5 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **exe 内版本串按 UTF-16 核对**（Latin1 映射字节搜索，前缀陷阱用命中数相等判定）：`s18.8.2` UTF-16LE 命中 **1**、`s18.8` 命中 **1**（=前缀命中数，无独立旧串）、`18.8.2` **1** / `18.8` **1**（同理）；上版 `s18.8.1`/`18.8.1`（UTF-16LE）与 ASCII 形态全 **0**，零残留。
 - **P0**（改动面=版本 bump + permission/prompt/web，后者已随各批 ctest 断言覆盖）：启动项两轮 dev 实例 `ALIVE_AFTER_12S=True`（PID 13736/19756）；版本项沿用 s18.8 轮用户裁决的方案 A 口径（exe 内 UTF-16 `s18.8.2` 命中 1 + 三形态旧串零残留 + 版本渲染路径同构 + 断言全绿），GUI 冒烟未做（上轮误伤用户实例事故后裁决）。
 - **CI 下界**：`LITE_TEST_MIN_PASS` 3949 不动（4556×0.9≈4100，余量约 13%，门禁效力不减）。
-- **发布动作**：`chore(release)` 提交 → push main → main CI → 附注 tag `s18.8.2`（`--cleanup=verbatim`）→ 读回校验 → push tag。
-- **发布动作实测回执**：（push 后补写）
+- **发布动作**：`chore(release)` 提交（`b0fbbca`）→ push main（`45a4361..b0fbbca`）→ main CI `51535041278` `conclusion=success`（07:42:28Z）→ 附注 tag `s18.8.2`（`--cleanup=verbatim`）→ 读回校验（`ANNOT_CHARS=2277` vs `LOCAL_CHARS=2257` 差 20 为读回文件 CRLF vs 源 LF、与 s18.8.1 轮同形；`### 产物` 与 `### 相对 s18.8.1 的变更` 在正文、`FIRST_LINE_IS_H1=False`）→ push tag。
+- **发布动作实测回执**：tag 触发发布 run `51535136725` `conclusion=success`（07:44:03Z）；Release 实测 `name=lite-harness s18.8.2`、`draft=false`、`prerelease=false`、`published_at=2026-12-24T07:43:39Z`。**CI 资产与本地包两个产物、分开登记**：CI 资产 `lite-harness-s18.8.2-win64.zip` **56,225,863 字节**、`state=uploaded`、`digest=sha256:34174c6a034d19c0a1067b375e221668c0ecdf0a1b87343a92e36d52d8612d10`；本地包 **57,364,939 字节**——两者尺寸不同属两台机器各自编译的既有口径，非异常。
