@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s18.8.1）：CMake project VERSION 只收数字点分，故存数字段 18.8.1，
+# 版本号与阶段 tag 对齐（当前 s18.8.2）：CMake project VERSION 只收数字点分，故存数字段 18.8.2，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -74,7 +74,8 @@ cmake_minimum_required(VERSION 3.20)
 # 本次发布含侧栏模型名初始显示对齐修复批（宿主改喂下拉兜底后 currentModel()）、模型兜底
 # 判据单源升格批（SidebarModelSource.h 纯头 + syncSidebarModel() 六处收口、恢复会话路径
 # 补侧栏同步缺口、tst_sidebarmodel 17 条守卫、CI 下界 3729→3949），按同一先例一并折叠入库。
-project(lite-harness VERSION 18.8.1)
+# s18.8.2 是阶段 s18 内第十七个发布版（**三段形修订位**，延续 s18.8.1 先例；parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据（tst_updaterules 三段断言沿用））；本次发布含真黑名单表抽纯头直测批（BashDenyList.h 纯头 + tst_bashrunner ⑪ 组 13 条）、权限卡「本会话允许」第三键批（AgentLoop::m_sessionAskAllowed + resolvePermission 新重载 + SubAgent::setAskAllowed 注入 + PermissionCard 新键 + 三主题 qss 双选择器 + i18n 3 条成对）、系统提示词对照 opencode 增补工具与沟通声明批、web_fetch 按声明字符集转码批（WebEncoding.h + tst_webencoding 73 条）、web_fetch HTML 正文先剥样板批（WebMarkdown::selectContent + tst_webmarkdown +28）、web_fetch format 参数原样交付 HTML 批（WebRules OutputFormat + tst_webrules +7）与 web_search 主机 429/5xx 切备机恰一批（webSearchFallback 三键 + tst_websearchrules +36），按同一先例一并折叠入库。
+project(lite-harness VERSION 18.8.2)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -178,7 +179,7 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
 set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s18.8.1）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s18.8.2）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
