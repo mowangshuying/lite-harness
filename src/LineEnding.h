@@ -116,8 +116,11 @@ inline QString replaceLimited(const QString &text, const QString &oldString, con
 {
     const Style style = dominant(text);
 
-    // 续扫起点必须跳过刚换上的 replacement（不是 old 的长度）：new 里含 old 时
-    // （`foo` → `foo_bar`），按 old 长度续扫会命中自己刚写进去的那段，即死循环。
+    // 扫描与替换解耦：命中位置**全在原文上找**，结果串按段拼接。此前「在 edited 上边改
+    // 边找」有两个同根的坑——被搜串不该是被改串：① 删除/收缩替换后串变短，续扫起点
+    // （at + replacement 长度）会越过紧跟的下一个命中，`"aa"` 删 `"a"` 只删一处；② 防
+    // new 含 old 的自匹配死循环又依赖跳过 replacement 长度。原文扫描 + 拼接两坑齐平：
+    // 命中位置在改前全数确定，结果里不含被搜串。
     const QString oldRendered = apply(oldString, style);
     const int rawIndex = text.indexOf(oldRendered);
     if (rawIndex >= 0)
@@ -127,12 +130,16 @@ inline QString replaceLimited(const QString &text, const QString &oldString, con
         if (matchCount)
             *matchCount = countOccurrences(text, oldRendered, rawIndex);
         const QString replacement = apply(newString, style);
-        QString edited = text;
+        QString edited;
+        int from = 0;
         int at = rawIndex;
         for (int done = 0; at >= 0 && done < maxCount; ++done) {
-            edited.replace(at, oldRendered.size(), replacement);
-            at = edited.indexOf(oldRendered, at + qMax(1, replacement.size()));
+            edited += text.mid(from, at - from);
+            edited += replacement;
+            from = at + oldRendered.size();
+            at = text.indexOf(oldRendered, from);
         }
+        edited += text.mid(from);
         return edited;
     }
 
@@ -152,12 +159,19 @@ inline QString replaceLimited(const QString &text, const QString &oldString, con
     if (matchCount)
         *matchCount = countOccurrences(normalized, oldLf, index);
     const QString replacement = toLf(newString);
+    // 与第一级同款解耦：命中位置全在 normalized 上找，结果串按段拼接（同根缺陷同修：
+    // 「边改边找」在删除/收缩替换时会漏替）
+    QString edited;
+    int from = 0;
     int at = index;
     for (int done = 0; at >= 0 && done < maxCount; ++done) {
-        normalized.replace(at, oldLf.size(), replacement);
-        at = normalized.indexOf(oldLf, at + qMax(1, replacement.size()));
+        edited += normalized.mid(from, at - from);
+        edited += replacement;
+        from = at + oldLf.size();
+        at = normalized.indexOf(oldLf, from);
     }
-    return apply(normalized, style);
+    edited += normalized.mid(from);
+    return apply(edited, style);
 }
 
 inline QString replaceOnce(const QString &text, const QString &oldString, const QString &newString,

@@ -2443,3 +2443,30 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **下界**：新增 `{"editmishint", 55}`（零夹具恒跑，接线组靠编译期 `LITE_REPO_ROOT` 恒在）；`lineending` 31→45（`replaceAll` 9 条 + BOM 5 条）。CI 下界 `LITE_TEST_MIN_PASS` 3949 不动（4667×0.9≈4200 > 3949，门禁效力不减，口径同前几批）。
 - **文档同步**：AGENTS.md 架构节 `LineEnding.h` 条目由「三道防线」改写为五道 + BOM 单源，并新增 `EditMissHint.h` 判据行；doc.md 结构篇 §2 L6 清单加 `EditMissHint.h` 行 + 改写 `LineEnding.h` 行、§3 `AgentLoopFileTools.cpp` 行数 792→836（`[IO.File]::ReadAllLines` 与 LF 字节计数交叉验证 836/836）、§8 单源纪律一览加两行（失配定位 / BOM 保真，后者明记 `WebEncoding.h` 的 BOM 判定**刻意不并源**）。
 - **本批未发布**（用户未要求 bump 版本与打 tag）。
+
+
+## 缺陷审查批（edit_file 对齐批复核，2026-12-25）
+
+- **授权**：用户要求「检查下最近的改动是否有缺陷」。审查范围 `80b30d3^..ba37397` 两个 commit（read_file 分页批 + edit_file 对齐批）共 11 个文件。
+- **过程**：`review-changes` 工作流启动即失败（`agent(...) invalid output: expected object`，内部 agent 步骤输出格式问题，agents=0/tokens=0，runId `wf_review-changes_923ab9d7d98318f3`）——按「工作流失败不换名重试」纪律回退人工审查：重读三个纯头（`ReadPaging.h`/`EditMissHint.h`/`LineEnding.h`）与 `runReadFileIn`/`runEditFileIn`/`runWriteFileIn` 接线，逐条推演六个缺陷假设。
+- **排除的假设（审查结论，防止下轮重查）**：① past-end 在超扫描预算文件上谎报总行数——**不成立**：`pastEnd` 分支只在 `seekLineStart` 实际扫到 EOF（`startByte >= size`）时触发，此时 `totalLines` 是真实总数；超预算文件一律走 `scanBudgetNote`。预算边缘文件（EOF 恰在预算外）的 offset 越界会报 `Error: 请先用 grep 定位`，是措辞准确的合理降级。② `clampLimit` 对 limit=0——**不成立**：`requested <= 0 → kReadFileMaxLines`（opencode `||` 同款）。③ read_file 分页「窗口末尾半行被丢弃丢内容」——**不成立**：半行下次 `seekLineStart` 按行首定位会重新读到（作为下一页首行）。④ hint 行号与 read_file offset 口径不一致——**不成立**：两侧同为全文 1-based 行号、同为 `toLf` 后 `splitLines` 切分。
+- **缺陷①（真缺陷，已修）**：`LineEnding::replaceLimited`「在 edited 上边改边找」的续扫起点（`at + qMax(1, replacement.size())`）在**删除/收缩替换**时会越过紧跟的下一个命中——`"aa"` 删 `"a"` 只删一处得 `"a"`（期望 `""`）；`"aXaa"` 删 `"a"` 得 `"Xa"`（期望 `"X"`）。两级分支同根同修：改为**原文扫描 + 结果拼接**（命中位置在改前全数确定，`edited += text.mid(from, at-from) + replacement`，游标 `from = at + oldRendered.size()` 在原文上推进）——同时天然免疫 new 含 old 的自匹配死循环，原 `qMax(1,…)` 跳长度补丁随之删除。`replaceOnce`（maxCount=1）无续扫不受影响。测试缺口成因：`testReplaceAll` 的 newString 全部非空且不收缩，漏了删除场景——补 5 条（`"aa"` 删除命中数与空串 / `"aXaa"` 三处删 / `"aaa"` 收缩不重叠口径 / CRLF 删除不混裸 LF）。
+- **缺陷②（真缺陷，已修）**：`EditMissHint::voteStartLine` 平票时结果不确定——`>` 严格大于保留「QHash 遍历先到者」，而 QHash 遍历序随进程哈希种子逐次漂移，同一输入不同会话的 hint 可能指向不同行（都是过半数合法候选，但行为不可复现）。修：平票取较小行号（确定性 + 贴近「从文件头往下读」的上下文习惯）。补 1 条平票确定性断言（`"solo\nmid\nsolo"` 找 `"solo"`，两候选各 1 票 → 恒取行 0）。
+- **验证**：测试目标构建进程清空、零 error，`lite-harness-tests.exe` 05:15:33 本轮时间戳；带夹具实跑 `pass=4673 fail=0 skip=1`（`SUITE lineending pass=50 fail=0`、`SUITE editmishint pass=56 fail=0`），无夹具实跑 `pass=3656 fail=0 skip=36`；`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`。
+- **下界**：`lineending` 45→50、`editmishint` 55→56（均零夹具恒跑，实跑值即下界）。CI 下界 `LITE_TEST_MIN_PASS` 3949 不动（4673×0.9≈4206 > 3949，门禁效力不减）。
+- **既有缺陷报告（非本两批引入，登记待裁决）**：编码域三处行为不一致——`edit_file` 有 UTF-8 往返守卫（GBK 文件拒绝编辑），但 `read_file` 对非 UTF-8 文件**无守卫**（交一串 U+FFFD 乱码给模型）、`write_file` 覆盖非 UTF-8 文件会**静默转码**为 UTF-8（content 是 QString，落盘 `toUtf8()`；与 BOM 保真同域的编码保真缺口）。修复涉及 read 侧守卫判据与 write 侧「转码可见性」策略（拒绝 vs 转码 + 提示），属独立批次，等用户裁决后再动。
+- **本批未发布、未提交**（用户只要求检查；缺陷修复已验证全绿，提交等授权）。
+
+
+## 编码域一致性批（EncodingGuard，2026-12-25）
+
+- **授权**：用户「修复下」——承接缺陷审查批报告的既有缺口：编码域三处行为不一致（edit_file 有 UTF-8 往返守卫拒 GBK，read_file 无守卫交 U+FFFD 乱码，write_file 覆盖非 UTF-8 文件静默转码）。
+- **方案裁决（三面分工）**：**edit_file 拒绝**（写回是破坏性操作，宁拒不毁）；**read_file 警告不拒绝**（只读无破坏，拒绝会让「99% 合法 + 1 处坏字节」的日志文件完全不可读；但模型必须知道看到的是受损文本，不得引用乱码、不得对它发起编辑）；**write_file 拒绝覆盖**（覆盖非 UTF-8 文件 = 把整个文件静默转码为 UTF-8，用户磁盘上的文件编码被改属越界修改——同「覆盖写顺手删 BOM」同款哲学；出路 = bash 转码或删除重建）。
+- **改动面**：新增纯头 `src/EncodingGuard.h`（83 行，零 IO）——`isWholeFileUtf8`（edit 校验 / read 小文件整读）与 `isWindowUtf8`（read 大文件分页窗口 / write 头部探测样本）两口径；接线三面：read 小文件路径与窗口路径各加判定 + 尾部警告（`garbledNote` 函数内单次构造，同 TU 两路共用一份串不双写）、edit 守卫换单源（内联 `text.toUtf8() != body` 删除，**禁再内联往返比较**——双写源会静默失配）、write 重排（编码判定挪到快照与 mkpath **之前**：拒绝路径不落快照——白占 `kCheckpointMaxPerFile` 额度同 edit 纪律、不建目录——零副作用）；新套件 `tests/tst_encodingguard.cpp`（190 行 30 条）+ `tests/main.cpp` 三处登记（下界 30）。
+- **关键判据**：① **BOM 先剥再往返**——`fromUtf8` 会吃掉前导 BOM，不剥则带 BOM 的合法文件被误判非 UTF-8（edit 曾踩的坑，判据在单源统一处理）；② **窗口截断尾剥离** `stripTruncatedTail`——分页窗口与 64KB 探测样本都可能截在多字节字符中间，尾部半个序列解码出伪 U+FFFD，不剥会把「合法文件 + 窗口边界截断」误判非 UTF-8（read 每页挂警告、write 拒写，误判即功能性事故）；③ **两口径刻意不同**——整文件以裸前导结尾就是非法（前导必有续字节、整读永不截断），窗口尾部可能是截断、剥；④ **剥离层不越权修复**——尾部 4 连续续字节 / 非法前导 0xF8+ 原样交往返判。判定成本口径：Qt6 解码遵循 WHATWG-4，中部一个坏字节也产 U+FFFD 被往返抓到。
+- **write 判定口径取舍（登记）**：用 64KB 头部采样判定而非全文——全文判定需整读大文件，违反零线程纪律（无界扫描 = 主线程冻结）；头部非法已足以拦住绝大多数真实场景（GBK 文件从头就有多字节）。**措辞如实注明「按头部 N 字节采样判定」**：头部合法不证明全文合法，不谎称全文验证。
+- **测试意图写错一处（实现无缺陷，登记）**：`stripTruncatedTail("ab\xE4\xB8")` 的断言写成 `isEmpty()`——实现正确的剥法是 `left(lead)` 保留完整前缀 `"ab"`、只剥截断序列；把「输入只有截断序列」（剥成空串）的推演错套到了「ASCII 前缀 + 截断」用例上。
+- **验证**：configure 重估 GLOB 纳入新套件；测试目标构建进程清空、零 error，`lite-harness-tests.exe` 05:30:24 本轮时间戳；带夹具实跑 `pass=4703 fail=0 skip=1`（`SUITE encodingguard pass=30 fail=0`，下界 30 恰合实跑），无夹具实跑 `pass=3686 fail=0 skip=36`；`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed, 0 tests failed out of 1`、`CTEST_EXIT=0`。
+- **下界**：新增 `{"encodingguard", 30}`（零夹具恒跑，接线组靠编译期 `LITE_REPO_ROOT` 恒在）。CI 下界 `LITE_TEST_MIN_PASS` 3949 不动（4703×0.9≈4233 > 3949，门禁效力不减）。
+- **文档同步**：AGENTS.md 架构节纯头清单加 `EncodingGuard.h` 判据行；doc.md 结构篇 §2 L6 清单加行（EditMissHint.h 行同步补平票取较小行号判据）、§3 `AgentLoopFileTools.cpp` 行数 836→863（`[IO.File]::ReadAllLines` 与 LF 字节计数交叉验证 863/863）、§8 单源纪律一览加编码域行。
+- **本批未发布、未提交**（提交等用户授权）。

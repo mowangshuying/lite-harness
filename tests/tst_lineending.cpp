@@ -165,6 +165,26 @@ void testReplaceAll()
                                  QStringLiteral("p_1"), &matched, &count);
     TestHarness::check(out == QStringLiteral("p_1 q"), "replaceAll: new 含 old 不自匹配（死循环防线）");
 
+    // 删除场景（漏替防线）：替换后串变短，「边改边找」的续扫起点会越过紧跟的下一个
+    // 命中——扫描与替换必须解耦（命中位置全在原文上找，结果串按段拼接）
+    out = LineEnding::replaceAll(QStringLiteral("aa"), QStringLiteral("a"),
+                                 QStringLiteral(""), &matched, &count);
+    TestHarness::check(matched && count == 2, "replaceAll: 删除场景命中数照实报 2");
+    TestHarness::check(out.isEmpty(), "replaceAll: \"aa\" 删 \"a\" 两处 -> 空串（漏替防线）");
+    out = LineEnding::replaceAll(QStringLiteral("aXaa"), QStringLiteral("a"),
+                                 QStringLiteral(""), &matched, &count);
+    TestHarness::check(count == 3 && out == QStringLiteral("X"), "replaceAll: 三处删除只留 X");
+    // 收缩替换（replacement 比 old 短）：不重叠计数口径下不漏替
+    out = LineEnding::replaceAll(QStringLiteral("aaa"), QStringLiteral("aa"),
+                                 QStringLiteral("a"), &matched, &count);
+    TestHarness::check(count == 1 && out == QStringLiteral("aa"),
+                       "replaceAll: 重叠命中按不重叠口径只换首处");
+    // CRLF 文件删除：写回不混裸 LF
+    out = LineEnding::replaceAll(QStringLiteral("x\r\ny\r\nx\r\n"), QStringLiteral("x"),
+                                 QStringLiteral(""), &matched, &count);
+    TestHarness::check(count == 2 && out == QStringLiteral("\r\ny\r\n\r\n"),
+                       "replaceAll: CRLF 删除不混裸 LF");
+
     // CRLF 文件全替：两级匹配与行尾还原对全替同样成立（写回不得混入裸 LF）
     out = LineEnding::replaceAll(QStringLiteral("a\r\nx\r\nb\r\nx\r\n"), QStringLiteral("x"),
                                  QStringLiteral("y"), &matched, &count);

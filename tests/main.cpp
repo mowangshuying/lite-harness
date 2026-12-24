@@ -90,6 +90,7 @@ int tst_grep();            // 内容检索判据纯头（GrepSearch.h）：glob 
 int tst_editcheckpoint();  // 编辑快照判据纯头（EditCheckpoint.h）：路径→键大小写不敏感同键 / seq 零填充保字典序==写入序 / 台账行渲染解析往返 / 坏行降级 / latestSnapshot 取末条且不被别家与脏行干扰 / pruneLedger 按文件额度裁最旧正文，零夹具恒跑
 int tst_readpaging();      // read_file 分页判据纯头（ReadPaging.h，参照 opencode offset/limit/next）：limit 归一 / 窗口算术（正 offset、负 offset 尾部倒数、past-end 回交尾、空文件）/ 超长行摘录边界 / 截断措辞带可操作 next 指针 / Error 折叠前缀 / 接线读源钉 IO 侧真调判据且旧 QTextStream 切行已让位，零夹具恒跑
 int tst_editmishint();     // edit_file 失配定位判据纯头（EditMissHint.h，参照 opencode missHint）：同形字符与空白归一（只进比较域）/ 行投票定位（过半数门槛、纯符号行不投票）/ 「new_string 已应用」提示与短串假提示防线 / 最接近行带 offset=N next 指针且不越匹配区 / 接线读源钉失配真调判据 + 归一化绝不进写回域 + BOM 单源，零夹具恒跑
+int tst_encodingguard();  // 文本编码合法性判据纯头（EncodingGuard.h）：窗口截断尾剥离（防「合法文件+窗口边界截断」误判）/ BOM 先剥再往返（fromUtf8 吃 BOM）/ 窗口与整文件两口径（整文件裸前导即非法、窗口尾部可剥）/ 接线读源钉三面分工（edit 拒绝 / read 警告不含 Error: / write 拒绝覆盖且先于快照），零夹具恒跑
 int tst_mcpprotocol();     // MCP stdio 传输层判据纯头（McpProtocol.h）：请求帧四键+结尾换行 / 通知帧不带 id / initialize 参数 / 按 '\n' 分帧且尾段留缓冲 / 空行不是消息 / frameId 只认 double（字符串 id 不是配对键，悬挂请求永不收口）/ 错误帧承重前缀 / tools/list 丢无名工具 / tools/call 取文与 isError 前缀 / 非 text 项不拼接，零夹具恒跑，不发任何进程或网络请求          // todo 三态归一判据（TodoState.h 渲染收口批，setTodos/rebuildRows 两处逐字一致映射抽头）：in_progress→active（●）/ completed→done（✓）/ 其余→pending（○）记号码点与行状态字符串逐字钉死 + 未知空串前向兼容，零夹具恒跑
 int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 IO）：provider 名单解析 / 配置门 fail-closed（brave/tavily 要 key、searxng 要 endpoint 且不代猜 scheme）/ max_results 钳制 / 三 provider 请求装配（GET/POST、URL 编码承重、header 与 body 形态）/ 内容类型闸（验证码页拒收）/ 两族 JSON 解析与形状卫兵（错误载荷不得读成零命中）/ 回执诚实标注 / 终局失败折叠优先级序，零夹具恒跑，不发任何真实网络请求
 int tst_slashcompletion(); // s18.10 输入框 `/` 补全纯判据（SlashCompletion.h）+ 目录扫描口（CommandCatalog.cpp）：上下文判定/前缀过滤/应用补全/选中环绕/候选表合并/描述单源/接线隔离，零夹具恒跑 + 目录扫描夹具组
@@ -247,7 +248,7 @@ struct SuiteFloor {
     int floor;
 };
 static const SuiteFloor kSuiteFloors[] = {
-    {"lineending", 45},         {"messagebus", 0},          {"taskstore_lease", 0},
+    {"lineending", 50},         {"messagebus", 0},          {"taskstore_lease", 0},
     {"worktree", 0},            {"agentteams", 0},          {"mcpmanager", 45},
     {"agentrecovery", 33},      {"backgroundtasks", 43},    {"workflowmanager", 117},
     {"workflowruntime", 3},     {"compacttokens", 54},      {"settingscache", 35},
@@ -284,7 +285,8 @@ static const SuiteFloor kSuiteFloors[] = {
     {"grep", 31},
     {"editcheckpoint", 21},
     {"readpaging", 42},
-    {"editmishint", 55},
+    {"editmishint", 56},
+    {"encodingguard", 30},
     {"mcpprotocol", 37},
     {"websearchrules", 133},
     {"webmarkdown", 120},
@@ -418,6 +420,9 @@ int main()
  // edit_file 失配定位批：EditMissHint.h 纯头（runEditFileIn include AgentLoop.h 进不了测试
  // 目标，判据抽头同 ReadPaging.h 先例），判据全为纯函数，零夹具恒跑
  failed += runSuite("editmishint", tst_editmishint);
+ // 编码合法性判据批：EncodingGuard.h 纯头（三面接线长在 AgentLoopFileTools.cpp，include
+ // AgentLoop.h 进不了测试目标，判据抽头同 ReadPaging.h 先例），判据全为纯函数，零夹具恒跑
+ failed += runSuite("encodingguard", tst_encodingguard);
  // MCP stdio 传输层判据批：McpProtocol.h 纯头（连接态长在 McpManager.cpp，QProcess 信号 +
  // QTimer + 回调，形态上进不了纯函数直测），判据全为纯函数，零夹具恒跑、不起任何进程
  failed += runSuite("mcpprotocol", tst_mcpprotocol);

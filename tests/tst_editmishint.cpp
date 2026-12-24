@@ -158,6 +158,12 @@ void testVoteStartLine()
     check(EditMissHint::voteStartLine(file, lines(QStringLiteral("\n\n")), &votes) == -1,
           "vote: 无可投票行 -> -1");
 
+    // 平票确定性：两候选等票时取较小行号——QHash 遍历序随进程哈希种子逐次漂移，
+    // 严格大于会让同一输入不同会话指向不同行
+    const QStringList twice = lines(QStringLiteral("solo\nmid\nsolo"));
+    check(EditMissHint::voteStartLine(twice, lines(QStringLiteral("solo")), &votes) == 0,
+          "vote: 平票取较小行号（确定性）");
+
     // 起点越界（投出负数或超出文件）不得当成合法行号
     const QStringList tail = lines(QStringLiteral("alpha\nbeta"));
     check(EditMissHint::voteStartLine(tail, lines(QStringLiteral("beta\nalpha")), &votes) == -1

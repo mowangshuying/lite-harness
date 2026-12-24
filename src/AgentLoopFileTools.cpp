@@ -12,6 +12,7 @@
 #include "LitePaths.h" // .checkpoint 落点单源（目录名与 AgentConst::kCheckpointDirName 交叉断言）
 #include "ReadPaging.h" // read_file 分页判据单源（纯头、可进 ctest 直测）
 #include "EditMissHint.h" // edit_file 失配定位判据单源（纯头、可进 ctest 直测）
+#include "EncodingGuard.h" // 文本编码合法性判据单源（纯头、可进 ctest 直测）
 
 #include <QDir>
 #include <QFile>
@@ -261,12 +262,21 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
     QStringList lines;
     qint64 firstLine = 1;
     QString note; // 截断措辞后置追加：先拼进正文会被 50000 字符展示线吃掉，警告必须可见
+    // 非 UTF-8 警告（判据单源 EncodingGuard.h）：**只警告不拒绝**——read 是只读操作无
+    // 破坏性，拒绝会让「99% 合法 + 1 处坏字节」的日志文件完全不可读；但模型必须知道
+    // 看到的是受损文本（U+FFFD），不得引用乱码、不得对它发起编辑。同一函数两路
+    // （小文件整读 / 大文件窗口）共用一份串，避免同 TU 字面量双写。
+    const QString garbledNote = QStringLiteral(
+        "\n[警告：该文件不是合法 UTF-8，乱码处显示为 U+FFFD；edit_file/write_file 会拒绝"
+        "编辑，请先用 bash 转码]");
 
     if (size <= AgentConst::kReadFileMaxBytes)
     {
         // 小文件整读（挂起审计防御加固的既有路径）：行切分交单源 GrepSearch::splitLines
         // （口径同旧 QTextStream 逐行读：末尾换行不产生空行），行尾归一交 LineEnding::toLf。
         const QByteArray raw = file.readAll();
+        if (!EncodingGuard::isWholeFileUtf8(raw))
+            note += garbledNote;
         const QStringList all = GrepSearch::splitLines(LineEnding::toLf(QString::fromUtf8(raw)));
         const ReadPaging::Window w = ReadPaging::resolveWindow(offset, limit, int(all.size()));
         firstLine = w.firstLine;
@@ -308,6 +318,8 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
         }
         file.seek(startByte);
         const QByteArray raw = file.read(AgentConst::kReadFileMaxBytes);
+        if (!EncodingGuard::isWindowUtf8(raw))
+            note += garbledNote; // 窗口内含非法字节：剥截断尾后仍往返不等才是真非法
         const bool reachedEof = file.atEnd();
         QStringList all = GrepSearch::splitLines(LineEnding::toLf(QString::fromUtf8(raw)));
         // 窗口末尾的半行不是完整行（opencode 同款取舍）：整窗就这一行时交摘录而不是空页
@@ -350,6 +362,43 @@ QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &a
     if (abs.isEmpty())
         return err;
 
+    // 行尾保真 + BOM 保真 + 编码防线（判据单源 EncodingGuard.h）——**先于快照与 mkpath**：
+    // 编码拒绝不该留快照（白占 kCheckpointMaxPerFile 额度，同 edit「校验全通过后才落
+    // 快照」纪律）也不该建目录（拒绝路径零副作用）。只读开头 kEndingProbeBytes 字节做
+    // 样本，不为探测把大文件整体读进内存；已知边界：开头窗口内一个换行都没有（超长
+    // 单行文件）时判为 LF，属可接受偏差。
+    bool hadBom = false;
+    QString rendered = content;
+    if (QFile::exists(abs))
+    {
+        QFile probe(abs);
+        if (probe.open(QIODevice::ReadOnly))
+        {
+            const QByteArray headBytes = probe.read(AgentConst::kEndingProbeBytes);
+            probe.close();
+            // BOM 判定必须在**解码之前**按原始字节做（QString::fromUtf8 会吃掉前导 BOM，
+            // 解码后就看不见了）。BOM 保真是补齐与 edit_file 的一致性：那边精心摘出补回，
+            // 这边曾会把带 BOM 文件的标记丢掉——同一工具族不得两种编码行为。
+            hadBom = LineEnding::hasBom(headBytes);
+            // 编码防线：覆盖非 UTF-8 文件 = 把整个文件静默转码为 UTF-8，用户磁盘上的文件
+            // 编码被改属越界修改（同「覆盖写顺手删 BOM」同款哲学），拒绝并给出路。判定
+            // 口径如实说明是头部采样：头部合法不证明全文合法，但全文判定需整读大文件
+            // 违反零线程纪律；头部非法已足以拦住绝大多数真实场景（GBK 文件从头就有
+            // 多字节）。isWindowUtf8 内部剥 BOM 与截断尾——64KB 边界可能截在多字节
+            // 字符中间，不剥会把合法文件误判非 UTF-8。
+            if (!EncodingGuard::isWindowUtf8(headBytes))
+                return QStringLiteral("Error: %1 不是合法 UTF-8（按头部 %2 字节采样判定），"
+                                      "覆盖会把整个文件转码为 UTF-8，已拒绝——"
+                                      "请先用 bash 转码或删除后重建")
+                    .arg(path)
+                    .arg(AgentConst::kEndingProbeBytes);
+            // 行尾保真：覆盖已存在文件时沿用其主导行尾（模型给的 content 天然是 LF，直写
+            // 会把整个 CRLF 文件翻转成 LF，产出全文件 diff 噪声）；新建文件按 content
+            // 原样落盘，不臆造行尾。
+            rendered = LineEnding::apply(content, LineEnding::dominant(QString::fromUtf8(headBytes)));
+        }
+    }
+
     // 写前快照（保险，不是写入前置条件）。新建文件无原文可快照；超限文件快照会残缺——
     // 两者都跳过，且跳过原因必须可见（模型据此知道「这次改动不可回退」）。
     QString snapNote;
@@ -373,28 +422,6 @@ QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &a
     // 自动创建父目录（对齐 mkdir(parents=True)）
     if (!QDir().mkpath(QFileInfo(abs).dir().absolutePath()))
         return QStringLiteral("Error:cannot create directory:%1").arg(QFileInfo(abs).dir().absolutePath());
-
-    // 行尾保真：覆盖已存在文件时沿用其主导行尾（模型给的 content 天然是 LF，直写会把整个
-    // CRLF 文件翻转成 LF，产出全文件 diff 噪声）；新建文件按 content 原样落盘，不臆造行尾。
-    // 只读开头 kEndingProbeBytes 字节做统计样本，不为探测行尾把大文件整体读进内存；
-    // 已知边界：开头窗口内一个换行都没有（超长单行文件）时判为 LF，属可接受偏差。
-    // BOM 保真（补齐与 edit_file 的一致性）：edit_file 精心摘出补回，write_file 曾会把
-    // 带 BOM 文件的标记丢掉——同一工具族两种编码行为，模型无从预期。BOM 判定必须在
-    // **解码之前**按原始字节做（QString::fromUtf8 会吃掉前导 BOM，解码后就看不见了）。
-    // 复用同一次头部样本读，不额外读盘：BOM 看原始字节，行尾统计看解码文本。
-    bool hadBom = false;
-    QString rendered = content;
-    if (QFile::exists(abs))
-    {
-        QFile probe(abs);
-        if (probe.open(QIODevice::ReadOnly))
-        {
-            const QByteArray headBytes = probe.read(AgentConst::kEndingProbeBytes);
-            probe.close();
-            hadBom = LineEnding::hasBom(headBytes);
-            rendered = LineEnding::apply(content, LineEnding::dominant(QString::fromUtf8(headBytes)));
-        }
-    }
 
     // 原子写防止中途失败毁目标文件（旧 QFile Truncate 在磁盘满/崩溃时留下半截内容），
     // 对齐同文件 persistHistory 的 QSaveFile 纪律；失败时 cancelWriting 丢弃临时文件不伤目标
@@ -462,10 +489,10 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     const QByteArray body = hadBom ? raw.mid(LineEnding::bom().size()) : raw;
     const QString text = QString::fromUtf8(body);
 
-    // 编码防线：fromUtf8 把非法字节解码成 U+FFFD，写回即永久损坏原文件且全程无告警
-    // （中文 Windows 上的 GBK 源文件属现实场景）。往返字节不等价 → 判定非 UTF-8，拒绝编辑
-    // 并回可判定错误（B1 约定），不静默毁文件。
-    if (text.toUtf8() != body)
+    // 编码防线（判据单源 EncodingGuard.h）：fromUtf8 把非法字节解码成 U+FFFD，写回即
+    // 永久损坏原文件且全程无告警（中文 Windows 上的 GBK 源文件属现实场景）。往返字节
+    // 不等价 → 判定非 UTF-8，拒绝编辑并回可判定错误（B1 约定），不静默毁文件。
+    if (!EncodingGuard::isWholeFileUtf8(body))
     {
         file.close();
         return QStringLiteral("Error: %1 不是合法 UTF-8，拒绝编辑（写回会把非法字节永久替换为 U+FFFD）")

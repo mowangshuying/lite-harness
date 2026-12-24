@@ -124,7 +124,9 @@ inline int voteStartLine(const QStringList &fileLines, const QStringList &oldLin
     int bestLine = -1;
     int bestVotes = 0;
     for (auto it = votes.cbegin(); it != votes.cend(); ++it) {
-        if (it.value() > bestVotes) {
+        // 平票取更小行号：QHash 遍历序随进程哈希种子逐次漂移，`>` 严格大于会让平票结果
+        // 同一输入不同会话指向不同行；取小行号既确定，也更贴近「从文件头往下读」的上下文习惯。
+        if (it.value() > bestVotes || (it.value() == bestVotes && it.key() < bestLine)) {
             bestVotes = it.value();
             bestLine = it.key();
         }
