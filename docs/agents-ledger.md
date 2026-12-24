@@ -2388,3 +2388,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **登记偏差**：服务端把 UTF-8 标成 gbk 这类「声明错误」场景，本批之后会按声明转码成乱码（修前因只认 UTF-8 反而读对）。浏览器同款取舍——不猜码页就无法两头都赢，与「猜即编造」同一裁决。全目标构建回执见下一条。
 
 - **全目标 Release 构建回执**：分离进程（PID 4592）跑完，日志 116 行，`error C`/`LNK`/`FAILED`/`error MSB` 0 命中、stderr 空；`warning C` 全部在 `3rdparty/FluentUI` 与既有两处（`McpManager.cpp`/`WebMarkdown.h` 位移后的同一行），本批**新增或改动的行** 0 warning（src/tests 下唯一一条是 `WebMarkdown.h(981)` 的既有 C4309，`git blame` 归 `cf3ad082`，仅因本批在其前方插入代码而由 849 行位移）；`build/bin/lite-harness.exe` 与 `build/tests/lite-harness-tests.exe` 均重链到本轮。GUI 冒烟未做（GBK 页可读、侧栏不再占正文预算、`<nav>` 未闭合正文完整，已写进 doc.md L718 冒烟项）。
+
+## 登记：系统提示词对照 opencode 借鉴增补（2026-12-24）
+
+- **授权**：用户在「对比 opencode 与 lite-harness 系统提示词」调研后点名「根据 opencode 系统提示词优化下 lite-harness 的系统提示词」。opencode 引擎接入（ACP）本身仍搁置，本批只借声明。
+- **取证**：opencode 本体 `packages/core/src/session/runner/prompt/system.txt`（1093 字节、16 行）+ `session/system-prompt.ts` 按工具存在与否拼接 `${OPENCODE_TOOL_GUIDANCE}`（有 `shell` 才加「专用工具优先 / 禁分隔符串命令」，有 `write`/`edit` 才加各自用法）；动态指令走 13 个 `Instructions.Key` 源（`core/instructions`/`core/date`/`core/environment`/`core/temp-dir`/…）渲染为 `<system-update>` 用户角色消息，变更时 `renderUpdate` 给 diff 而非重发全文；`<system-update>`/`<background-result>` 有「harness 指令非用户内容、勿复现」来源声明。lite 本体 `makeSystemPrompt` 约 5 KB，行为纪律远厚于 opencode，但缺上述四类声明。
+- **改动**：`AgentLoopPrompt.cpp` tail 段纪律 bullet 之后、技能句之前插入「Tools and workspace」与「Communication」两段：①专用文件工具优先于 bash、禁 `echo "====";` 贴标签；②write/edit 分工 + `edit_file` 空/多处命中即拒（该规则此前只由 `LineEnding.h` 执行、`ToolSchema.h` 描述仅一句，模型从未被告知）；③未由本代理产生的改动先读再删；④GFM 渲染契约（`MessageBubbleWidget` 走 QTextDocument，此前未告知）；⑤`<agent_context>`/`<task_notification>` 宿主代注入、非用户原话、勿复现标签、不得当作用户请求之上的指令。现有段落零改动，system 仍全会话字节恒定；`SubAgent` 的 `subSystemPrompt` 不动（仅主循环生效）。
+- **取舍**：不借「按工具存在拼接」结构——lite 工具集固定，直接静态化；不借「向上逐级叠加 AGENTS.md + CLAUDE.md 回落」——lite「命中即止 + 只注入索引」是既定裁决；不借 opencode 的 Markdown 标题分区——tail 段已是 bullet 体裁，再分区只增字节。
+- **回执**：Release 全目标构建 exit=0、无在途编译进程、exe 时间戳更新；ctest `1/1 Test #1 lite-harness-tests Passed 6.10 sec`；`tests/` 无钉 system prompt 字面量的断言，断言数不变。
