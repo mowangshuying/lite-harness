@@ -1052,6 +1052,48 @@ void testRequestIdentity()
 
 } // namespace
 
+// ---- 组：输出格式参数（format=html 原样交付批）----
+// 判据方向：默认恒 markdown、只有字面 "html" 命中、其它一切（拼错/空/非字符串）落默认而非报错——
+// 安全面在默认侧，为一个拼写错误拒掉整次抓取只会把能用的请求变成错误。
+namespace {
+
+void testFormatFromArg()
+{
+    using WebRules::OutputFormat;
+    check(WebRules::formatFromArg(QJsonValue()) == OutputFormat::Markdown,
+          "webrules: format 缺省为 markdown");
+    check(WebRules::formatFromArg(QJsonValue(QStringLiteral("html"))) == OutputFormat::Html,
+          "webrules: format=html 命中");
+    check(WebRules::formatFromArg(QJsonValue(QStringLiteral("  HTML "))) == OutputFormat::Html,
+          "webrules: format trim + 大小写不敏感");
+    check(WebRules::formatFromArg(QJsonValue(QStringLiteral("markdown"))) == OutputFormat::Markdown,
+          "webrules: format=markdown 即默认");
+    check(WebRules::formatFromArg(QJsonValue(QStringLiteral("text"))) == OutputFormat::Markdown,
+          "webrules: format 拼错（text）落默认，不拒");
+    check(WebRules::formatFromArg(QJsonValue(QString())) == OutputFormat::Markdown,
+          "webrules: format 空串落默认");
+    check(WebRules::formatFromArg(QJsonValue(1)) == OutputFormat::Markdown,
+          "webrules: format 非字符串落默认");
+
+    // 回执 Format 行的值 = 参数拼写，模型读回的就是它发出的那个词。
+    check(WebRules::formatLabel(OutputFormat::Html) == QStringLiteral("html"),
+          "webrules: formatLabel html 逐字");
+    check(WebRules::formatLabel(OutputFormat::Markdown) == QStringLiteral("markdown"),
+          "webrules: formatLabel markdown 逐字");
+
+    // 交付面：Format 行只在 format 非空时出现，且落在 Kind 行之后（successReceipt 现有顺序）。
+    const QString receipt = WebRules::successReceipt(
+        QStringLiteral("https://example.com/"), 200, QStringLiteral("text/html"),
+        QStringLiteral("T"), WebRules::ContentKind::Html, QStringLiteral("<p>x</p>"), 1000,
+        WebRules::formatLabel(OutputFormat::Html));
+    check(receipt.contains(QStringLiteral("\nFormat: html\n")),
+          "webrules: html 格式的回执带 Format: html 行");
+    check(receipt.indexOf(QStringLiteral("Kind: html")) < receipt.indexOf(QStringLiteral("Format: html")),
+          "webrules: Format 行在 Kind 行之后");
+}
+
+} // namespace
+
 int tst_webrules()
 {
     const int before = TestHarness::failCount();
@@ -1073,6 +1115,7 @@ int tst_webrules()
     testFailureTexts();
     testReceipt();
     testRequestIdentity();
+    testFormatFromArg();
 
     return TestHarness::failCount() - before;
 }

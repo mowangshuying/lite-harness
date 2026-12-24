@@ -597,6 +597,39 @@ inline int maxCharsFromArg(const QJsonValue &arg)
     return AgentConst::kWebMaxCharsDefault;
 }
 
+// ---------------------------------------------------------------------------
+// Output format
+// ---------------------------------------------------------------------------
+
+// What the model asked to receive for an HTML page. Markdown is the default because it
+// keeps the structure the model acts on (headings, link targets, fences). HTML is the
+// explicit opt-in for the pages whose useful part markdown discards: data-* attributes,
+// inline <script> JSON, og:* meta tags. Non-HTML bodies ignore the flag - they are already
+// handed over verbatim, so the two values mean the same thing for them.
+enum class OutputFormat
+{
+    Markdown,
+    Html
+};
+
+// The "Format:" receipt line's value. Also what the model reads back, so the spelling is
+// the argument spelling.
+inline QString formatLabel(OutputFormat format)
+{
+    return format == OutputFormat::Html ? QStringLiteral("html") : QStringLiteral("markdown");
+}
+
+// The model's format argument. Anything but the literal "html" (case-insensitive, trimmed)
+// is markdown: an unrecognised value is a typo, and refusing the fetch over it would turn a
+// working request into an error for no safety gain - the default IS the safe output.
+inline OutputFormat formatFromArg(const QJsonValue &arg)
+{
+    if (arg.isString()
+        && arg.toString().trimmed().compare(QLatin1String("html"), Qt::CaseInsensitive) == 0)
+        return OutputFormat::Html;
+    return OutputFormat::Markdown;
+}
+
 // Cut to maxChars without splitting a surrogate pair: an orphaned high surrogate is not a
 // character, and Qt turns it into U+FFFD - a corrupt final word in whatever the model is
 // about to quote back.

@@ -126,6 +126,18 @@ inline QString notConfiguredText(const QString &clause)
                             "plus webSearchApiKey or webSearchEndpoint in config.json, then retry");
 }
 
+// The fallback's version of notConfiguredText: names the fallback's own three keys and
+// names the way out that does not involve setting anything (clear the provider key). Reusing
+// the primary's text here would send the user to fix keys that are already fine.
+inline QString fallbackNotConfiguredText(const QString &clause)
+{
+    return QStringLiteral("Error: web_search fallback is not configured: ") + clause
+           + QStringLiteral(". Set webSearchFallbackProvider (openwebsearch, brave, tavily or "
+                            "searxng) plus webSearchFallbackApiKey or webSearchFallbackEndpoint "
+                            "in config.json, or clear webSearchFallbackProvider to disable the "
+                            "fallback, then retry");
+}
+
 inline QString queryProblemText()
 {
     return QStringLiteral("Error: web_search needs a non-empty query");
@@ -223,25 +235,36 @@ inline QString badResponseText(const QString &clause)
 // scheme-less addresses instead of guessing http or https on the user's behalf.
 // openwebsearch needs nothing at all - it is the default backend and its endpoint falls back
 // to the local daemon's base - but a scheme-less endpoint set by hand is still refused.
+// `fallback` changes only WHICH KEYS the clauses name (the fallback gate reuses this
+// judgment word for word but points the user at the Fallback key set); the primary form
+// keeps its byte-identical output.
 inline QString configurationProblem(const QString &providerStored, const QString &endpoint,
-                                    const QString &apiKey)
+                                    const QString &apiKey, bool fallback = false)
 {
+    const QString providerKey = fallback ? QStringLiteral("webSearchFallbackProvider")
+                                         : QStringLiteral("webSearchProvider");
+    const QString endpointKey =
+        fallback ? QStringLiteral("webSearchFallbackEndpoint") : QStringLiteral("webSearchEndpoint");
+    const QString apiKeyKey =
+        fallback ? QStringLiteral("webSearchFallbackApiKey") : QStringLiteral("webSearchApiKey");
+
     // Empty is no longer an error: it resolves to the default backend. A non-empty unknown
     // value still fails closed - swallowing "brave2" behind the default would hide a typo.
     const Provider provider = resolveProvider(providerStored);
     if (provider == Provider::Unknown)
         return QStringLiteral(
-            "webSearchProvider \"%1\" is not one of openwebsearch/brave/tavily/searxng")
-            .arg(providerStored.trimmed());
+                   "%1 \"%2\" is not one of openwebsearch/brave/tavily/searxng")
+            .arg(providerKey, providerStored.trimmed());
 
     if (provider == Provider::SearXng) {
         const QString trimmed = endpoint.trimmed();
         if (trimmed.isEmpty())
-            return QStringLiteral("webSearchEndpoint is empty (required for searxng: the base "
-                                  "URL of your instance)");
+            return QStringLiteral("%1 is empty (required for searxng: the base "
+                                  "URL of your instance)")
+                .arg(endpointKey);
         const QString lower = trimmed.toLower();
         if (!lower.startsWith(QLatin1String("http://")) && !lower.startsWith(QLatin1String("https://")))
-            return QStringLiteral("webSearchEndpoint must start with http:// or https://");
+            return QStringLiteral("%1 must start with http:// or https://").arg(endpointKey);
         return QString();
     }
 
@@ -250,13 +273,12 @@ inline QString configurationProblem(const QString &providerStored, const QString
         const QString lower = trimmed.toLower();
         if (!trimmed.isEmpty() && !lower.startsWith(QLatin1String("http://"))
             && !lower.startsWith(QLatin1String("https://")))
-            return QStringLiteral("webSearchEndpoint must start with http:// or https://");
+            return QStringLiteral("%1 must start with http:// or https://").arg(endpointKey);
         return QString();
     }
 
     if (apiKey.trimmed().isEmpty())
-        return QStringLiteral("webSearchApiKey is empty (required for %1)")
-            .arg(providerName(provider));
+        return QStringLiteral("%1 is empty (required for %2)").arg(apiKeyKey, providerName(provider));
     return QString();
 }
 
@@ -621,6 +643,49 @@ inline QString formatReceipt(const QString &query, Provider provider,
 // ---------------------------------------------------------------------------
 // Terminal failure folding (transport layer verdict -> model-readable line)
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Fallback provider (primary answered 429/5xx -> switch once, never twice)
+// ---------------------------------------------------------------------------
+
+// Whether the resolved fallback earns a request spec at all. Unknown stays out (the gate
+// has already refused it by the time this is consulted - this is the second lock, not the
+// first) and a fallback equal to the primary is dropped rather than "retried": the same
+// quota would answer the same 429 again, and the receipt would claim a fallback ran.
+inline bool fallbackUsable(Provider primary, Provider fallback)
+{
+    return fallback != Provider::Unknown && fallback != primary;
+}
+
+// The statuses that move a search to the fallback. Rate limiting (429) and the server-side
+// family (5xx) say "this backend, right now", which a different backend plausibly answers.
+// Everything else says something a switch cannot fix: 401/403 are the user's key or the
+// instance's format=json setting, other 4xx is the request itself, and no HTTP response
+// (status 0) is this machine's network - the fallback would hit the same dead socket.
+inline bool shouldFallback(int status)
+{
+    return status == 429 || (status >= 500 && status <= 599);
+}
+
+// The terminal line when the primary was skipped and the fallback then failed too. Both
+// facts go in one line because each alone misleads: the primary's status alone reads as
+// "nothing else was tried", the fallback's error alone hides why a fallback answered at all.
+// "Error: " is re-attached rather than prepended so the result still opens with the one
+// prefix isToolFailureText keys off - a failed search must never render as a success.
+inline QString withFallbackNote(const QString &fallbackFailure, Provider primary,
+                                int primaryStatus, Provider fallback)
+{
+    QString detail = fallbackFailure.trimmed();
+    const QString prefix = QStringLiteral("Error: ");
+    if (detail.startsWith(prefix))
+        detail = detail.mid(prefix.size()).trimmed();
+    return prefix
+           + QStringLiteral("%1 answered HTTP %2, fallback %3 then failed: %4")
+                 .arg(providerName(primary))
+                 .arg(primaryStatus)
+                 .arg(providerName(fallback))
+                 .arg(detail);
+}
 
 // Priority order mirrors WebFetchDecide::terminalFailure verbatim (overflow > timeout >
 // no HTTP response > non-2xx > 200-but-transport-error; the why lives on that header).

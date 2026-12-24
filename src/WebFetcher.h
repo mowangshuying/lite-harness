@@ -9,6 +9,8 @@
 
 #include <functional>
 
+#include "WebRules.h" // OutputFormat (the receipt's format line is decided here, not by the engine)
+
 QT_BEGIN_NAMESPACE
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -55,10 +57,11 @@ class Request : public QObject
     Q_OBJECT
 
 public:
-    // `maxChars` is the already-clamped extraction budget (see WebRules::maxCharsFromArg).
+    // `maxChars` is the already-clamped extraction budget (see WebRules::maxCharsFromArg);
+    // `format` is the already-resolved output shape (see WebRules::formatFromArg).
     // Returns the live object so the caller can cancel(); it deletes itself once delivered.
-    static Request *fetch(const QString &url, int maxChars, QObject *parent,
-                          std::function<void(const Result &)> done);
+    static Request *fetch(const QString &url, int maxChars, WebRules::OutputFormat format,
+                          QObject *parent, std::function<void(const Result &)> done);
 
     // Abandon silently: the terminal callback will not fire.
     void cancel();
@@ -66,7 +69,7 @@ public:
 private:
     explicit Request(QObject *parent);
 
-    void start(const QString &url, int maxChars);
+    void start(const QString &url, int maxChars, WebRules::OutputFormat format);
     void sendHop(const QUrl &target);
 
     // Accumulates bytes as they arrive and trips the cap mid-download. Waiting for finished()
@@ -99,6 +102,7 @@ private:
     QUrl m_origin;            // the URL the caller asked for (quoted in every error line)
     QString m_originText;
     int m_maxChars = 0;
+    WebRules::OutputFormat m_format = WebRules::OutputFormat::Markdown;
     int m_hops = 0;           // redirects already followed
     bool m_overflow = false;  // byte cap tripped mid-download
     bool m_timedOut = false;

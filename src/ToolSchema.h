@@ -542,7 +542,7 @@ QJsonArray createToolsDefinition()
         tools.append(wfPrototype.toolInfo());
     }
 
-    // web_fetch (lite-owned capability, no lcc stage counterpart): flat two-property
+    // web_fetch (lite-owned capability, no lcc stage counterpart): flat three-property
     // shape, so makeTool is enough - no nested array, no enum, no pattern. Deliberately
     // carries no `default` key anywhere (tst_toolschema red line) and the description is a
     // C-class string sent to the model: QStringLiteral, never tr(). Lead-only registration,
@@ -552,14 +552,18 @@ QJsonArray createToolsDefinition()
         QStringLiteral("Fetch a web page over http or https and return its readable text. "
                        "HTML is converted to markdown, so headings, links, lists and code "
                        "blocks survive the extraction, and relative links are resolved "
-                       "against the page that was actually fetched. The url argument may "
+                       "against the page that was actually fetched. Pass format=\"html\" to "
+                       "get the page source as received instead, when what you need is "
+                       "something markdown drops (attributes, inline scripts, meta tags); "
+                       "it reaches max_chars sooner. The url argument may "
                        "omit the scheme; https is then assumed. Local, "
                        "private-network and metadata addresses are refused. Binary payloads "
                        "(images, PDF) are reported, not downloaded or converted. Optional "
                        "max_chars limits how many extracted characters are returned; the reply "
                        "states the full length when it truncates."),
         { qMakePair(QStringLiteral("url"), QStringLiteral("string")),
-          qMakePair(QStringLiteral("max_chars"), QStringLiteral("integer")) },
+          qMakePair(QStringLiteral("max_chars"), QStringLiteral("integer")),
+          qMakePair(QStringLiteral("format"), QStringLiteral("string")) },
         { QStringLiteral("url") }));
 
     // web_search (lite-owned capability, no lcc stage counterpart): flat two-property
@@ -578,6 +582,10 @@ QJsonArray createToolsDefinition()
                        "Other providers need one-time configuration in config.json: "
                        "webSearchProvider = brave | tavily | searxng, plus webSearchApiKey "
                        "for brave/tavily or webSearchEndpoint for a searxng instance. "
+                       "Optionally set webSearchFallbackProvider (same names, plus "
+                       "webSearchFallbackApiKey / webSearchFallbackEndpoint) as a backup: "
+                       "when the primary answers 429 or a 5xx the search is retried on it once "
+                       "within the same time budget. "
                        "Follow up interesting results with web_fetch to read the full page. "
                        "Optional max_results caps the number of results (default 5, max 10)."),
         { qMakePair(QStringLiteral("query"), QStringLiteral("string")),

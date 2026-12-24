@@ -55,13 +55,15 @@ void AgentLoop::startWebFetch(const QJsonObject &toolCall, const QJsonObject &ar
 
     const QString url = args.value(QStringLiteral("url")).toString();
     const int maxChars = WebRules::maxCharsFromArg(args.value(QStringLiteral("max_chars")));
+    const WebRules::OutputFormat format =
+        WebRules::formatFromArg(args.value(QStringLiteral("format")));
 
     // Recorded before the request starts, so a stop during name resolution or
     // the redirect chain still finds a tool_use id to pair with "(stopped)".
     m_pendingWebCall = toolCall;
 
     WebFetch::Request *request = WebFetch::Request::fetch(
-        url, maxChars, this,
+        url, maxChars, format, this,
         [this, toolCall, summary](const WebFetch::Result &result)
         {
             // Clear the slot before collecting: onToolFinished may end this turn
@@ -157,12 +159,40 @@ void AgentLoop::startWebSearch(const QJsonObject &toolCall, const QJsonObject &a
     // transfer still finds a tool_use id to pair with "(stopped)".
     m_pendingWebSearchCall = toolCall;
 
-    const WebSearchRules::RequestSpec spec = WebSearchRules::buildRequest(
+    const WebSearchRules::RequestSpec primarySpec = WebSearchRules::buildRequest(
         provider, AgentConst::webSearchEndpointValue(), AgentConst::webSearchApiKeyValue(),
         query, maxResults);
 
+    // Primary + optional fallback, in order. The fallback's own gate runs BEFORE anything
+    // leaves: a half-configured fallback (brave without key, searxng without endpoint, a
+    // typo) is refused exactly like a half-configured primary rather than silently dropped
+    // - a backup that quietly does not exist is discovered at the moment it was needed. An
+    // empty fallback key means "no fallback" and, unlike the primary, does NOT resolve to
+    // the default daemon (configurationProblem's empty-means-default applies only to the
+    // primary, hence the isEmpty guard here rather than inside it).
+    QVector<WebSearchRules::RequestSpec> specs;
+    specs.append(primarySpec);
+
+    const QString fallbackStored = AgentConst::webSearchFallbackProviderValue();
+    if (!fallbackStored.isEmpty()) {
+        const QString fallbackClause = WebSearchRules::configurationProblem(
+            fallbackStored, AgentConst::webSearchFallbackEndpointValue(),
+            AgentConst::webSearchFallbackApiKeyValue(), true);
+        if (!fallbackClause.isEmpty()) {
+            onToolFinished(toolCall, ToolNames::WEB_SEARCH, summary,
+                           WebSearchRules::fallbackNotConfiguredText(fallbackClause));
+            return;
+        }
+        const WebSearchRules::Provider fallback = WebSearchRules::resolveProvider(fallbackStored);
+        if (WebSearchRules::fallbackUsable(provider, fallback)) {
+            specs.append(WebSearchRules::buildRequest(
+                fallback, AgentConst::webSearchFallbackEndpointValue(),
+                AgentConst::webSearchFallbackApiKeyValue(), query, maxResults));
+        }
+    }
+
     WebSearch::Request *request = WebSearch::Request::send(
-        spec, this,
+        specs, this,
         [this, toolCall, summary, provider, query, maxResults](const WebSearch::Result &result)
         {
             // Clear the slot before collecting: onToolFinished may end this turn

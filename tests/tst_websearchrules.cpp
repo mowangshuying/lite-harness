@@ -785,6 +785,99 @@ void testConstantsAndKeys()
           "websearch: tavily 默认端点 https");
 }
 
+// ---- 组 12：备机判据（fallback 批）----
+// 承重方向：① 只有 429/5xx 切换——401/403 是用户的 key 或实例设置、4xx 是请求本身、0 是本机网络，
+// 切备机一样撞墙；② 切换后的终局文案必须同时说出「主机答了什么」与「备机为何失败」，且仍以
+// Error: 开头（否则 isToolFailureText 会把一次失败搜索画成成功）；③ 备机配置门点名的是
+// Fallback 三键，主机形态的字节输出不变（回归）。
+void testFallbackRules()
+{
+    // fallbackUsable：Unknown 不入链（门已拦，这是第二把锁）；与主机同名不入链（同一份配额会再答一次 429）。
+    check(!WebSearchRules::fallbackUsable(Provider::Brave, Provider::Unknown),
+          "websearch: fallback Unknown 不可用");
+    check(!WebSearchRules::fallbackUsable(Provider::Brave, Provider::Brave),
+          "websearch: fallback 与主机同名不可用");
+    check(WebSearchRules::fallbackUsable(Provider::Brave, Provider::Tavily),
+          "websearch: 异名 fallback 可用");
+    check(WebSearchRules::fallbackUsable(Provider::OpenWebSearch, Provider::Brave),
+          "websearch: 默认后端作主机时 fallback 可用");
+
+    // shouldFallback：429 与 5xx 族为真。
+    check(WebSearchRules::shouldFallback(429), "websearch: 429 切备机");
+    check(WebSearchRules::shouldFallback(500), "websearch: 500 切备机");
+    check(WebSearchRules::shouldFallback(502), "websearch: 502 切备机");
+    check(WebSearchRules::shouldFallback(503), "websearch: 503 切备机");
+    check(WebSearchRules::shouldFallback(599), "websearch: 599 切备机（5xx 上界）");
+    // 否定面：鉴权/权限/请求错/无响应/重定向/成功 都不切。
+    check(!WebSearchRules::shouldFallback(401), "websearch: 401 不切（换后端修不了 key）");
+    check(!WebSearchRules::shouldFallback(403), "websearch: 403 不切");
+    check(!WebSearchRules::shouldFallback(404), "websearch: 404 不切");
+    check(!WebSearchRules::shouldFallback(400), "websearch: 400 不切");
+    check(!WebSearchRules::shouldFallback(600), "websearch: 600 不切（5xx 上界外）");
+    check(!WebSearchRules::shouldFallback(0), "websearch: 无 HTTP 响应不切（本机网络，备机同一 socket）");
+    check(!WebSearchRules::shouldFallback(302), "websearch: 3xx 不切");
+    check(!WebSearchRules::shouldFallback(200), "websearch: 200 不切");
+
+    // withFallbackNote：两件事一行说清，且 Error: 前缀恰一个（不得叠成 Error: Error:）。
+    const QString note = WebSearchRules::withFallbackNote(
+        WebSearchRules::httpStatusText(500, -1), Provider::Brave, 429, Provider::Tavily);
+    check(startsWithError(note), "websearch: 备机终局文案以 Error: 开头");
+    check(note.count(QStringLiteral("Error: ")) == 1,
+          "websearch: 备机终局文案不叠 Error: 前缀");
+    check(note.contains(QStringLiteral("brave answered HTTP 429")),
+          "websearch: 备机终局文案点名主机与主机状态");
+    check(note.contains(QStringLiteral("fallback tavily then failed")),
+          "websearch: 备机终局文案点名备机");
+    check(note.contains(QStringLiteral("500")), "websearch: 备机终局文案保留备机自己的状态");
+    // 入参不带前缀的串也能组装（纯函数不假设调用方形态）。
+    const QString bare = WebSearchRules::withFallbackNote(
+        QStringLiteral("web_search request timed out"), Provider::OpenWebSearch, 503,
+        Provider::Brave);
+    check(bare.startsWith(QStringLiteral("Error: openwebsearch answered HTTP 503, fallback brave then failed: web_search request timed out")),
+          "websearch: 无前缀入参的备机终局文案逐字");
+
+    // fallbackNotConfiguredText：点名备机三键，并点名「清空即关闭」这条出路。
+    const QString notConfigured =
+        WebSearchRules::fallbackNotConfiguredText(QStringLiteral("X is empty"));
+    check(startsWithError(notConfigured), "websearch: 备机配置门文案以 Error: 开头");
+    check(notConfigured.startsWith(QStringLiteral("Error: web_search fallback is not configured: X")),
+          "websearch: 备机配置门文案前缀 + 原从句");
+    check(notConfigured.contains(QStringLiteral("webSearchFallbackProvider")),
+          "websearch: 备机配置门文案点名 webSearchFallbackProvider");
+    check(notConfigured.contains(QStringLiteral("clear webSearchFallbackProvider")),
+          "websearch: 备机配置门文案点名清空即关闭");
+
+    // configurationProblem(fallback=true)：从句点名 Fallback 键；默认形态字节不变（回归）。
+    const QString keyClause =
+        WebSearchRules::configurationProblem(QStringLiteral("brave"), QString(), QString(), true);
+    check(keyClause.contains(QStringLiteral("webSearchFallbackApiKey")),
+          "websearch: 备机缺 key 点名 webSearchFallbackApiKey");
+    check(!keyClause.contains(QStringLiteral("webSearchApiKey")),
+          "websearch: 备机缺 key 不点主机键");
+    check(WebSearchRules::configurationProblem(QStringLiteral("searxng"), QString(), QString(), true)
+              .contains(QStringLiteral("webSearchFallbackEndpoint")),
+          "websearch: 备机 searxng 缺 endpoint 点名 webSearchFallbackEndpoint");
+    const QString typoClause =
+        WebSearchRules::configurationProblem(QStringLiteral("brave2"), QString(), QString(), true);
+    check(typoClause.contains(QStringLiteral("webSearchFallbackProvider \"brave2\"")),
+          "websearch: 备机拼错点名 webSearchFallbackProvider 与原值");
+    check(typoClause.contains(QStringLiteral("not one of")),
+          "websearch: 备机拼错从句保持 not one of 形态");
+    check(WebSearchRules::configurationProblem(QStringLiteral("openwebsearch"), QString(), QString(), true).isEmpty(),
+          "websearch: 备机 openwebsearch 免凭据放行");
+    check(WebSearchRules::configurationProblem(QStringLiteral("brave"), QString(), QString())
+              == QStringLiteral("webSearchApiKey is empty (required for brave)"),
+          "websearch: 主机配置门默认形态逐字不变（回归）");
+
+    // 备机三键名逐字（config.json 契约）。
+    check(AgentConst::kWebSearchFallbackProviderKey == QStringLiteral("webSearchFallbackProvider"),
+          "websearch: fallback provider 键名逐字");
+    check(AgentConst::kWebSearchFallbackEndpointKey == QStringLiteral("webSearchFallbackEndpoint"),
+          "websearch: fallback endpoint 键名逐字");
+    check(AgentConst::kWebSearchFallbackApiKeyKey == QStringLiteral("webSearchFallbackApiKey"),
+          "websearch: fallback apiKey 键名逐字");
+}
+
 } // namespace
 
 int tst_websearchrules()
@@ -811,6 +904,7 @@ int tst_websearchrules()
     testTerminalFailure();
     testRetryAfter();
     testConstantsAndKeys();
+    testFallbackRules();
 
     return TestHarness::failCount() - before;
 }

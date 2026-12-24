@@ -16,12 +16,12 @@
 
 namespace WebFetch {
 
-Request *Request::fetch(const QString &url, int maxChars, QObject *parent,
-                        std::function<void(const Result &)> done)
+Request *Request::fetch(const QString &url, int maxChars, WebRules::OutputFormat format,
+                        QObject *parent, std::function<void(const Result &)> done)
 {
     Request *request = new Request(parent);
     request->m_callback = std::move(done);
-    request->start(url, maxChars);
+    request->start(url, maxChars, format);
     return request;
 }
 
@@ -30,9 +30,10 @@ Request::Request(QObject *parent)
 {
 }
 
-void Request::start(const QString &url, int maxChars)
+void Request::start(const QString &url, int maxChars, WebRules::OutputFormat format)
 {
     m_maxChars = maxChars;
+    m_format = format;
 
     // Validated before a socket is opened. Both clauses come from WebRules so the string
     // the model reads is the same one the unit tests pin.
@@ -278,11 +279,22 @@ void Request::finishReply()
     QString extracted;
     QString format;
     if (isHtml) {
-        extracted = WebMarkdown::convert(decoded, hop);
-        if (extracted.trimmed().isEmpty())
-            extracted = WebRules::htmlToText(decoded);
-        else
-            format = QStringLiteral("markdown");
+        if (m_format == WebRules::OutputFormat::Html) {
+            // The document as received after decoding, and nothing else: no tag is dropped,
+            // no link rewritten. This is the opt-in for what markdown throws away (data-*
+            // attributes, inline <script> JSON, og:* meta tags). Only CR goes, same as the
+            // plain-text branch - a line break survives as LF, so nothing is lost - and the
+            // byte/char gates below still apply: a page that is mostly <script> simply reaches
+            // the budget sooner, which is the model's choice to have made.
+            extracted = WebRules::stripCarriageReturns(decoded);
+            format = WebRules::formatLabel(WebRules::OutputFormat::Html);
+        } else {
+            extracted = WebMarkdown::convert(decoded, hop);
+            if (extracted.trimmed().isEmpty())
+                extracted = WebRules::htmlToText(decoded);
+            else
+                format = WebRules::formatLabel(WebRules::OutputFormat::Markdown);
+        }
     } else {
         // Plain text keeps its own line structure; the only thing dropped is CR, which carries
         // no information once the body is a QString.

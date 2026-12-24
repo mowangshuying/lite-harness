@@ -379,6 +379,30 @@ inline QString webSearchApiKeyValue()
     return textValue(kWebSearchApiKeyKey).trimmed();
 }
 
+// 备机三键（web_search fallback）：主机答 429/5xx 时切换**恰一次**。键名与主机三键平行、
+// 各带 Fallback 中段，判据复用 WebSearchRules::configurationProblem（备机配了却不完整同样
+// fail-closed——一个被静默忽略的备机比一个报错的备机更难在需要它的时候被发现）。
+// 备机为空 = 无备机，与主机「空 = 默认后端」**刻意不同**：空备机若也落默认 daemon，
+// 每台机器都会在主机限流后多打一次本机、用户从未要求过的请求。
+inline const QString kWebSearchFallbackProviderKey = QStringLiteral("webSearchFallbackProvider");
+inline const QString kWebSearchFallbackEndpointKey = QStringLiteral("webSearchFallbackEndpoint");
+inline const QString kWebSearchFallbackApiKeyKey = QStringLiteral("webSearchFallbackApiKey");
+
+inline QString webSearchFallbackProviderValue()
+{
+    return textValue(kWebSearchFallbackProviderKey).trimmed().toLower();
+}
+
+inline QString webSearchFallbackEndpointValue()
+{
+    return textValue(kWebSearchFallbackEndpointKey).trimmed();
+}
+
+inline QString webSearchFallbackApiKeyValue()
+{
+    return textValue(kWebSearchFallbackApiKeyKey).trimmed();
+}
+
 // brave/tavily 官方端点默认值（endpoint 键留空即用官方地址，允许覆盖指向代理/自建网关）；
 // searxng 刻意无默认——实例地址只有用户知道，猜一个等于对内网乱指。
 // openwebsearch 是**默认后端**，它的默认基址是本机 daemon：3210 取自上游 `localDaemon.js` 的
