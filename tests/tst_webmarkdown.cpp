@@ -406,6 +406,101 @@ void testSoftCap()
 
 } // namespace
 
+// ---- 组：正文选择 selectContent（转换前预处理；转换器本身零改动）----
+// 承重方向只有一个：**配不上闭合就不丢**。噪音可恢复，正文丢了不可恢复——所以每个「丢」
+// 与「选」的用例都配一个未闭合的否定用例；再钉 header 刻意保留、main 优先于 article、
+// 多 article 拼接、嵌套不重复、空壳 main 回落整页、无命中时逐字节恒等。
+namespace {
+
+QString sel(const QString &html)
+{
+    return WebMarkdown::selectContent(html);
+}
+
+void testSelectContent()
+{
+    const QString navDoc = QStringLiteral(
+        "<html><body><nav><a href=\"/\">Home</a> Menu Item</nav><main><p>Body</p></main></body></html>");
+    check(sel(navDoc) == QStringLiteral("<p>Body</p>"),
+          "webmarkdown: nav dropped and main narrowed to its content");
+    check(!md(sel(navDoc)).contains(QStringLiteral("Menu Item")),
+          "webmarkdown: convert() of the selected content no longer carries the menu");
+    check(md(sel(navDoc)).contains(QStringLiteral("Body")), "webmarkdown: the body survives selection");
+    // The converter itself is unchanged: selection is a pre-step, so a caller that skips it
+    // gets the menu back. (WebFetcher always calls both; this pins where the line is.)
+    check(md(navDoc).contains(QStringLiteral("Menu Item")),
+          "webmarkdown: convert() alone does not strip chrome - selectContent does");
+
+    // header is deliberately kept: an article's h1 usually lives in it.
+    const QString headerDoc = QStringLiteral("<header><h1>Title</h1></header><p>B</p>");
+    check(sel(headerDoc) == headerDoc, "webmarkdown: header is not chrome");
+    // aside and footer dropped wherever they are, including inside main.
+    check(sel(QStringLiteral("<aside>side</aside><p>B</p>")) == QStringLiteral("<p>B</p>"),
+          "webmarkdown: aside dropped");
+    check(sel(QStringLiteral("<main><p>A</p><footer>copy</footer></main>")) == QStringLiteral("<p>A</p>"),
+          "webmarkdown: footer inside main dropped");
+    check(sel(QStringLiteral("<footer>a</footer><p>B</p><footer>c</footer>")) == QStringLiteral("<p>B</p>"),
+          "webmarkdown: several chrome subtrees all dropped");
+    // Nested same-name subtrees: outer range swallows inner, nothing leaks, nothing double-cut.
+    check(sel(QStringLiteral("<footer><footer>x</footer>y</footer><p>B</p>")) == QStringLiteral("<p>B</p>"),
+          "webmarkdown: nested chrome merges into one drop range");
+    // article when there is no main; several articles concatenate.
+    check(sel(QStringLiteral("<div class=\"wrap\"><article><p>A</p></article></div>")) == QStringLiteral("<p>A</p>"),
+          "webmarkdown: article selected when no main exists");
+    check(sel(QStringLiteral("<article>a</article><article>b</article>")) == QStringLiteral("a\nb"),
+          "webmarkdown: multiple articles concatenate with a newline");
+    check(sel(QStringLiteral("<main><article>x</article></main>")) == QStringLiteral("<article>x</article>"),
+          "webmarkdown: main wins and an article inside it is not re-cut");
+    check(sel(QStringLiteral("<main><p>a</p></main><p>b</p>")) == QStringLiteral("<p>a</p>"),
+          "webmarkdown: text outside main is not selected when main exists");
+    // Name matching is on the whole tag name.
+    const QString navLike = QStringLiteral("<navigation>x</navigation><p>B</p>");
+    check(sel(navLike) == navLike, "webmarkdown: <navigation> is not <nav>");
+
+    // ---- the rule that outranks the rest: no closer, nothing dropped ----
+    const QString unclosedNav = QStringLiteral("<nav><a>Menu</a><p>Body</p>");
+    check(sel(unclosedNav) == unclosedNav, "webmarkdown: an unclosed nav is kept, body after it intact");
+    const QString unclosedMain = QStringLiteral("<main><p>A</p>");
+    check(sel(unclosedMain) == unclosedMain, "webmarkdown: an unclosed main is not selected");
+    const QString unclosedAside = QStringLiteral("<aside>x<p>B</p>");
+    check(sel(unclosedAside) == unclosedAside, "webmarkdown: an unclosed aside is kept");
+    const QString unclosedNested = QStringLiteral("<footer><footer>x</footer><p>B</p>");
+    check(sel(unclosedNested) == QStringLiteral("<footer><p>B</p>"),
+          "webmarkdown: an inner closer does not close the outer chrome - the outer stays, "
+          "the balanced inner one is dropped, the body after is intact");
+    // A closed nav before an unclosed one: the first is dropped, the second kept.
+    check(sel(QStringLiteral("<nav>a</nav><nav>b<p>B</p>")) == QStringLiteral("<nav>b<p>B</p>"),
+          "webmarkdown: one balanced chrome drops while a later unbalanced one is kept");
+
+    // A blank selection falls back to the stripped document (an empty <main> shell).
+    check(sel(QStringLiteral("<main></main><p>B</p>")) == QStringLiteral("<main></main><p>B</p>"),
+          "webmarkdown: an empty main falls back to the whole document");
+    check(sel(QStringLiteral("<main> </main><p>B</p>")) == QStringLiteral("<main> </main><p>B</p>"),
+          "webmarkdown: a whitespace-only main falls back too");
+    // Identity when there is nothing to do.
+    const QString plain = QStringLiteral("<div><p>Hi</p></div>");
+    check(sel(plain) == plain, "webmarkdown: no chrome and no main is byte-identical");
+    check(sel(QString()).isEmpty(), "webmarkdown: empty input stays empty");
+
+    // End to end: a realistic document with a long menu - the markdown carries the body and
+    // the body's link, not the menu's.
+    const QString page = QStringLiteral(
+        "<html><head><title>T</title></head><body><header><h1>Guide</h1>"
+        "<nav><a href=\"/a\">A</a><a href=\"/b\">B</a><a href=\"/c\">C</a></nav></header>"
+        "<main><h2>Install</h2><p>Run <a href=\"/docs/install\">this</a>.</p>"
+        "<aside>Related: other pages</aside></main><footer>© nobody</footer></body></html>");
+    const QString out = md(sel(page));
+    check(!out.contains(QStringLiteral("# Guide")),
+          "webmarkdown: with a <main> present, the header outside it is not selected (the page title still comes from <title>)");
+    check(out.contains(QStringLiteral("Install")), "webmarkdown: the body heading survives selection");
+    check(out.contains(QStringLiteral("/docs/install")), "webmarkdown: the body link target survives");
+    check(out.contains(QStringLiteral("Install")) && !out.contains(QStringLiteral("Related")),
+          "webmarkdown: aside prose is gone");
+    check(!out.contains(QStringLiteral("©")), "webmarkdown: footer prose is gone");
+}
+
+} // namespace
+
 int tst_webmarkdown()
 {
     const int before = TestHarness::failCount();
@@ -425,6 +520,7 @@ int tst_webmarkdown()
     testSuppression();
     testRobustness();
     testSoftCap();
+    testSelectContent();
 
     return TestHarness::failCount() - before;
 }

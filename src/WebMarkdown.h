@@ -37,10 +37,13 @@
 #include "WebRules.h" // decodeEntities / collapseSpaces / clampToBudget: one entity table, one budget domain
 
 #include <QChar>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
 #include <QVector>
+
+#include <algorithm>
 
 #include <initializer_list>
 
@@ -202,6 +205,135 @@ inline bool isOmitted(const QString &name)
     return nameIn(name, { "script", "style", "noscript", "iframe", "object", "embed", "meta",
                           "link", "template", "svg", "head", "title", "textarea", "select",
                           "canvas", "video", "audio", "math" });
+}
+
+// ---------------------------------------------------------------------------
+// Content selection (runs BEFORE the converter; the converter itself is unchanged)
+// ---------------------------------------------------------------------------
+//
+// A documentation page spends its first few thousand characters on a sidebar and a menu,
+// and the caller's character budget is cut after conversion - so the budget goes to the
+// chrome and the body is what falls off. selectContent picks the part worth converting:
+//   1. <nav>, <aside> and <footer> subtrees are dropped wherever they appear. These three
+//      are never prose on any page that has them; <header> is deliberately KEPT because
+//      an article's <h1> usually lives in it.
+//   2. If <main> exists, only its subtrees are converted; else if <article> exists, only
+//      theirs; else the whole (chrome-stripped) document.
+//
+// The one rule that outranks both: a subtree is only dropped or selected when its closing
+// tag is actually found, nesting counted. An opener with no closer is left exactly as it
+// is - "keep the noise" is recoverable, "lost the rest of the page" is not. That is also why
+// nav/aside/footer do NOT simply join isOmitted(): that path suppresses by stack frame, and
+// an unclosed frame there suppresses everything after it to EOF.
+//
+// A selection that comes back blank (an empty <main> shell on an SPA) falls back to the
+// stripped document for the same reason: never hand the caller less than it had.
+
+inline QString dropNames() { return QStringLiteral("nav aside footer"); }
+
+// Subtree of the named element whose opener starts at `openAt`. contentStart = just past
+// the open tag, closeAt = index of the "</name". False when no closer balances the opener.
+inline bool subtreeRange(const QString &html, int openAt, const QString &name,
+                         int *contentStart, int *closeAt)
+{
+    Tag tag;
+    if (!scanTag(html, openAt, &tag))
+        return false;
+    if (tag.selfClosing) {
+        *contentStart = tag.end;
+        *closeAt = tag.end;
+        return true;
+    }
+    int depth = 1;
+    int pos = tag.end;
+    while (true) {
+        const int nextClose = WebRules::findCloseTag(html, pos, name);
+        if (nextClose < 0)
+            return false;
+        const int nextOpen = WebRules::findOpenTag(html, pos, name);
+        if (nextOpen >= 0 && nextOpen < nextClose) {
+            ++depth;
+            pos = WebRules::indexPastTagEnd(html, nextOpen);
+            continue;
+        }
+        --depth;
+        if (depth == 0) {
+            *contentStart = tag.end;
+            *closeAt = nextClose;
+            return true;
+        }
+        pos = WebRules::indexPastTagEnd(html, nextClose);
+    }
+}
+
+// Every balanced subtree of `names` removed; an unbalanced opener is kept as-is.
+inline QString dropSubtrees(const QString &html, const QStringList &names)
+{
+    QVector<QPair<int, int>> drops;
+    for (const QString &name : names) {
+        int at = 0;
+        while ((at = WebRules::findOpenTag(html, at, name)) >= 0) {
+            int contentStart = 0;
+            int closeAt = 0;
+            if (subtreeRange(html, at, name, &contentStart, &closeAt)) {
+                drops.append(qMakePair(at, WebRules::indexPastTagEnd(html, closeAt)));
+                at = drops.last().second;
+            } else {
+                at = WebRules::indexPastTagEnd(html, at);   // no closer: keep it, move on
+            }
+        }
+    }
+    if (drops.isEmpty())
+        return html;
+    std::sort(drops.begin(), drops.end());
+    QString out;
+    out.reserve(html.size());
+    int keepFrom = 0;
+    for (const auto &range : drops) {
+        if (range.first > keepFrom)
+            out += html.mid(keepFrom, range.first - keepFrom);
+        if (range.second > keepFrom)
+            keepFrom = range.second;        // nested/overlapping ranges merge here
+    }
+    out += html.mid(keepFrom);
+    return out;
+}
+
+// Inner content of every top-level balanced subtree of `name`, joined by a newline.
+// `found` is false when there is none (the caller then tries the next candidate).
+inline QString subtreesOf(const QString &html, const QString &name, bool *found)
+{
+    QString out;
+    *found = false;
+    int at = 0;
+    while ((at = WebRules::findOpenTag(html, at, name)) >= 0) {
+        int contentStart = 0;
+        int closeAt = 0;
+        if (!subtreeRange(html, at, name, &contentStart, &closeAt)) {
+            at = WebRules::indexPastTagEnd(html, at);
+            continue;
+        }
+        if (*found)
+            out += QLatin1Char('\n');
+        *found = true;
+        out += html.mid(contentStart, closeAt - contentStart);
+        at = WebRules::indexPastTagEnd(html, closeAt);
+    }
+    return out;
+}
+
+// The one entry point WebFetcher calls. Returns the HTML to hand to convert() /
+// WebRules::htmlToText(). Identity when there is nothing to drop or select.
+inline QString selectContent(const QString &html)
+{
+    const QString stripped = dropSubtrees(html, dropNames().split(QLatin1Char(' ')));
+    bool found = false;
+    QString selected = subtreesOf(stripped, QStringLiteral("main"), &found);
+    if (!found)
+        selected = subtreesOf(stripped, QStringLiteral("article"), &found);
+    if (found && !selected.trimmed().isEmpty())
+        return selected;
+    return stripped;
 }
 
 // Never have children in HTML, so they must not occupy a stack frame: an unclosed <br> would

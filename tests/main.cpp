@@ -81,6 +81,7 @@ int tst_imageattach();         // s18.6 图片附件载荷纯头（ImageAttach.h
 int tst_agentteamtools();      // 队友侧 10 工具 schema 判据（AgentTeamTools.h 抽头批，AgentLoopTeam.cpp 首个可测切口）：数量与名字集合逐字（submit_plan/send_message 不在 ToolNames 用字面量）/ D5 Lead 独占件与 mcp__ 零出现 / OpenAI 信封与 parameters.object / list_tasks 省略 required 键（lcc 同型）/ bash 无 run_in_background / desc 句号 parity 逐字 / static 缓存稳定性，零夹具恒跑
 int tst_webfetchdecide();      // WebFetcher 编排层纯决策判据（WebFetchDecide.h 抽头批，WebFetcher 链 Qt6::Network 进不了测试目标）：重定向判定 3xx 且带 Location（300/399 边界含）/ body 溢出按实际累积字节判且恰在上限不触发 / 终局失败折叠优先级序（溢出 > 超时 > 无响应 > 非 2xx > 200 但 transport 错）逐场景钉死，文案单源仍在 WebRules，零夹具恒跑
 int tst_webmarkdown();       // web_fetch HTML→Markdown 纯头（WebMarkdown.h，零 IO）：scanTag 属性解析（引号内 '>' 不切标签）/ escapeText 行首 '#'/'N.' 与 '>' 单转义 / resolveHref 相对→绝对与 javascript: 丢弃 / 标题段落列表代码引用表格强调各成形态 / 空强调擦除标记（防悬挂 '**' 连锁错配）/ pre 内 markup 只出文本 / hidden 与 aria-hidden 抑制不外溢 / ragged 与 colspan 表格降级不编造网格 / 未闭合与游离闭合标签降级 / 400 层嵌套不崩 / 软上限截断保头部，零夹具恒跑
+int tst_webencoding();       // web_fetch 声明字符集解码纯头（WebEncoding.h，零 IO；真实调用 kernel32 MultiByteToWideChar，确定性无副作用）：BOM 四态 / UTF-16 手工字节序 / Content-Type 与 <meta charset> 提取（引号·大小写·首声明胜出·嗅探窗外不算）/ 别名→代码页表与 iso-8859-N·cp125N 泛化 / 真实转码向量（GBK·Big5·Shift-JIS·EUC-KR·Latin-1·cp1252）/ 严格先行与「八分之一受损即拒」回落 / BOM > HTTP > meta > UTF-8 优先级链，零夹具恒跑
 int tst_memoryrecall();       // 召回链纯逻辑判据（MemoryRecall.h 抽头批，MemoryManager include QOpenAi.h 进不了测试目标）：recentUserText 倒序取非空 user 正序拼接与 4000 截断 / dialogueText 12 条窗口与 unknown 兜底 / keywordMemorySelection 分词规则（英文 3+、CJK 2+，lcc 逐字）与计分降序文件名升序 tie-break 及零分排除 / buildRecallPrompt catalog 空白折叠与模板逐字 / parseRecallSelection 整数门槛越界去重封顶，零夹具恒跑
 int tst_themelink();           // 主题链接色单源纯头（ThemeLinkColor.h）：三主题映射 / 未知回落 / #RRGGBB 字面格式，零夹具恒跑
 int tst_customcommands();      // 用户自定义斜杠命令纯头（CustomCommands.h）：文件名→命令名/保留名拒收/frontmatter description/$ARGUMENTS 与 $1..$9 展开/无占位符参数追加/help 自定义段插尾注之前/LitePaths commands 目录单源/接线隔离（读源码），零夹具恒跑
@@ -283,6 +284,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"mcpprotocol", 37},
     {"websearchrules", 133},
     {"webmarkdown", 120},
+    {"webencoding", 73},
     {"themelink", 5},
     {"customcommands", 67},
     {"slashcompletion", 76},
@@ -416,6 +418,10 @@ int main()
  // 守「模型读到的正文形态」这一层——opencode webfetch 默认 markdown 的同款能力，
  // 零夹具恒跑、不发任何真实网络请求
  failed += runSuite("webmarkdown", tst_webmarkdown);
+ // web_fetch 声明字符集解码批：WebEncoding.h 纯头（判据全为纯函数 + 确定性 kernel32
+ // 转码调用，无 IO 无时钟），守「GBK/Big5/Shift-JIS 页不再整页 U+FFFD、而声明被字节
+ // 推翻时回落 UTF-8 不比修前更差」这两半——零夹具恒跑、不发任何真实网络请求
+ failed += runSuite("webencoding", tst_webencoding);
  // 主题链接色单源批：ThemeLinkColor.h 纯头（消费点 MessageBubbleWidget 文档后处理，
  // QTextDocument 链 QtGui 进不了本目标），三主题映射 + 未知回落 + 字面格式，零夹具恒跑
  failed += runSuite("themelink", tst_themelink);

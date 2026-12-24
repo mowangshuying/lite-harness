@@ -267,7 +267,10 @@ void Request::finishReply()
         return;
     }
 
-    const QString decoded = WebRules::decodeBody(m_body);
+    // By declared charset (BOM > Content-Type > <meta charset> > UTF-8), so a GBK / Big5 /
+    // Shift-JIS page arrives as text instead of replacement characters. The content type is
+    // the one this hop's response declared; the decision surface is WebEncoding.h.
+    const QString decoded = WebRules::decodeBody(m_body, contentType);
     const bool isHtml = (kind == WebRules::ContentKind::Html);
     const QString title = isHtml ? WebRules::pageTitle(decoded) : QString();
     // HTML goes through the markdown pipeline: link targets, code-fence boundaries and list
@@ -276,22 +279,26 @@ void Request::finishReply()
     // An empty result falls back to WebRules::htmlToText - a converter that missed the page is
     // recoverable, a page delivered as nothing is not. `hop` (not the origin) is the base, so
     // relative hrefs resolve against the document that actually contains them.
+    // Before either runs, selectContent drops the nav/aside/footer chrome and narrows to
+    // <main>/<article> when present: the character budget is cut after conversion, so chrome
+    // spent first is body lost later. The title still comes from the whole page.
     QString extracted;
     QString format;
     if (isHtml) {
         if (m_format == WebRules::OutputFormat::Html) {
             // The document as received after decoding, and nothing else: no tag is dropped,
-            // no link rewritten. This is the opt-in for what markdown throws away (data-*
-            // attributes, inline <script> JSON, og:* meta tags). Only CR goes, same as the
-            // plain-text branch - a line break survives as LF, so nothing is lost - and the
-            // byte/char gates below still apply: a page that is mostly <script> simply reaches
-            // the budget sooner, which is the model's choice to have made.
+            // no link rewritten, no chrome stripped. This is the opt-in for what markdown
+            // throws away (data-* attributes, inline <script> JSON, og:* meta tags). Only CR
+            // goes, same as the plain-text branch - a line break survives as LF, so nothing is
+            // lost - and the byte/char gates below still apply: a page that is mostly <script>
+            // simply reaches the budget sooner, which is the model's choice to have made.
             extracted = WebRules::stripCarriageReturns(decoded);
             format = WebRules::formatLabel(WebRules::OutputFormat::Html);
         } else {
-            extracted = WebMarkdown::convert(decoded, hop);
+            const QString content = WebMarkdown::selectContent(decoded);
+            extracted = WebMarkdown::convert(content, hop);
             if (extracted.trimmed().isEmpty())
-                extracted = WebRules::htmlToText(decoded);
+                extracted = WebRules::htmlToText(content);
             else
                 format = WebRules::formatLabel(WebRules::OutputFormat::Markdown);
         }

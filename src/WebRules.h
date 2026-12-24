@@ -24,6 +24,7 @@
 
 #include "AgentConstants.h"
 #include "ImageAttach.h"
+#include "WebEncoding.h" // decode(bytes, contentType): declared-charset decoding, BOM first
 
 namespace WebRules {
 
@@ -726,10 +727,20 @@ inline ContentKind dispatchKind(const QString &contentType, const QByteArray &he
         return ContentKind::Image;
     if (head.startsWith(QByteArrayLiteral("%PDF")))
         return ContentKind::Pdf;
-    if (head.contains('\0'))
-        return ContentKind::OtherBinary;
 
-    const QString text = QString::fromUtf8(head).toLower();
+    // A UTF-16 body with no declared type announces itself by its mark alone, and under the
+    // NUL check below it would read as binary. Decode the head as text and let the same
+    // text sniff decide. Only an even number of code units counts (odd = not UTF-16).
+    QString text;
+    const WebEncoding::Bom bom = WebEncoding::bomOf(head);
+    if ((bom == WebEncoding::Bom::Utf16Le || bom == WebEncoding::Bom::Utf16Be)
+        && head.size() >= 4 && head.size() % 2 == 0) {
+        text = WebEncoding::decodeUtf16(head.mid(2), bom == WebEncoding::Bom::Utf16Be).toLower();
+    } else {
+        if (head.contains('\0'))
+            return ContentKind::OtherBinary;
+        text = QString::fromUtf8(head).toLower();
+    }
     if (text.isEmpty())
         return ContentKind::Unknown;
 
@@ -756,13 +767,21 @@ inline ContentKind dispatchKind(const QString &contentType, const QByteArray &he
     return ContentKind::PlainText;
 }
 
-// Body bytes to a string. Registered limitation: UTF-8 (hence ASCII) only. Qt 6 moved the
-// legacy-codec table out of QtCore into Qt5Compat, which no target here links, so a GBK page
-// decodes as replacement characters instead of being transcoded. Guessing a legacy code page
-// would be worse: it fabricates plausible text the page never said.
+// Body bytes to a string when the caller has no content type to go on: UTF-8 (hence ASCII).
+// Kept as the byte-identical form the receipt tests pin; the engine uses the two-argument
+// overload below, which honours a declared charset instead of assuming one.
 inline QString decodeBody(const QByteArray &bytes)
 {
     return QString::fromUtf8(bytes);
+}
+
+// Body bytes to a string by DECLARED charset - BOM, then the HTTP Content-Type, then
+// <meta charset>, then UTF-8. The decision surface is WebEncoding.h; this wrapper exists so
+// the engine keeps one "decode" name for the body (WebRules is what WebFetcher already
+// includes for every other body decision).
+inline QString decodeBody(const QByteArray &bytes, const QString &contentType)
+{
+    return WebEncoding::decode(bytes, contentType);
 }
 
 // CR removal for the passthrough branch (plain text, json, ...). HTML goes through

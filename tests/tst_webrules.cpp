@@ -1094,6 +1094,51 @@ void testFormatFromArg()
 
 } // namespace
 
+// ---- 组：UTF-16 嗅探 + 声明转码接线（WebEncoding 批，WebRules 侧只钉接入面）----
+// WebEncoding.h 自身的判据（BOM / 声明提取 / 代码页表 / 真实转码向量 / 优先级链）在
+// tst_webencoding；这里只钉两件事：① 无声明类型的 UTF-16 体不再被判成二进制；
+// ② 两参 decodeBody 委托到声明转码，而单参旧形态逐字节不变（旧用例继续钉它）。
+namespace {
+
+QByteArray toUtf16Le(const QString &text)
+{
+    QByteArray out;
+    for (const QChar ch : text) {
+        out += static_cast<char>(ch.unicode() & 0xFF);
+        out += static_cast<char>(ch.unicode() >> 8);
+    }
+    return out;
+}
+
+void testUtf16SniffAndDeclaredDecode()
+{
+    check(WebRules::dispatchKind(QString(), QByteArray("\xFF\xFE") + toUtf16Le(QStringLiteral("<html><body>x</body></html>")))
+              == ContentKind::Html,
+          "webrules: UTF-16LE HTML with no declared type sniffs as html, not binary");
+    check(WebRules::dispatchKind(QString(), QByteArray("\xFE\xFF") + toUtf16Le(QStringLiteral("hello")))
+              == ContentKind::PlainText,
+          "webrules: UTF-16BE text with no declared type sniffs as text");
+    // An odd-length head cannot be UTF-16 code units, so it takes the byte path - where the
+    // ASCII code units of "ab" arrive as NULs and read as binary. That is the honest verdict
+    // for a truncated UTF-16 body nobody declared; it is not "text".
+    check(WebRules::dispatchKind(QString(), QByteArray("\xFF\xFE") + toUtf16Le(QStringLiteral("ab")) + QByteArray("\x41", 1))
+              == ContentKind::OtherBinary,
+          "webrules: an odd-length UTF-16 head falls to the byte path and reads as binary");
+    check(WebRules::dispatchKind(QString(), QByteArray("\x00\x01\x00\x02", 4)) == ContentKind::OtherBinary,
+          "webrules: NUL-bearing non-UTF-16 bytes are still binary");
+
+    // Two-argument decodeBody honours a declaration; one-argument form is unchanged.
+    check(WebRules::decodeBody(QByteArray("\xD6\xD0\xCE\xC4", 4), QStringLiteral("text/html; charset=gbk"))
+              == QStringLiteral("中文"),
+          "webrules: decodeBody(bytes, contentType) transcodes GBK");
+    check(WebRules::decodeBody(QByteArray("\xD6\xD0\xCE\xC4", 4)) != QStringLiteral("中文"),
+          "webrules: decodeBody(bytes) still assumes UTF-8 (byte-identical legacy form)");
+    check(WebRules::decodeBody(QByteArray("中文", 6), QStringLiteral("text/html")) == QStringLiteral("中文"),
+          "webrules: two-argument decodeBody on UTF-8 with no charset");
+}
+
+} // namespace
+
 int tst_webrules()
 {
     const int before = TestHarness::failCount();
@@ -1116,6 +1161,7 @@ int tst_webrules()
     testReceipt();
     testRequestIdentity();
     testFormatFromArg();
+    testUtf16SniffAndDeclaredDecode();
 
     return TestHarness::failCount() - before;
 }
