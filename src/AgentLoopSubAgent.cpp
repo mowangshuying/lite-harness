@@ -23,6 +23,16 @@ void AgentLoop::startSubAgentTask(const QJsonObject &toolCall, const QJsonObject
 
     SubAgent *sub = new SubAgent(this, this, m_workDir, m_model,
                                  args.value(QStringLiteral("prompt")).toString());
+    // 「本会话不再询问」与主循环共用同一张表（键拼法单源 askAllowedKey）：Lead 放行过的同类
+    // 请求到子代理不再弹卡；子代理侧 remember 裁决也回写同一张表。lambda 捕获 this：sub 是本对象子件，
+    // 先于宿主析构，谓词回调不会悬空。
+    sub->setAskAllowed(
+        [this](const QString &toolName, const QString &reason) {
+            return m_sessionAskAllowed.contains(AgentLoopDetail::askAllowedKey(toolName, reason));
+        },
+        [this](const QString &toolName, const QString &reason) {
+            m_sessionAskAllowed.insert(AgentLoopDetail::askAllowedKey(toolName, reason));
+        });
     // 子代理权限询问透明转发：复用宿主同一个 3 参 permissionRequired 信号，UI 零改动
     connect(sub, &SubAgent::permissionRequired, this, &AgentLoop::permissionRequired);
     // 子代理内部活动转发：进度信号直连宿主同名信号（UI task 卡 live 进度行；

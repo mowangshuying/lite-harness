@@ -49,6 +49,12 @@ public:
     bool isAwaitingPermission() const { return m_awaitingPermission; }
     // 用户裁决：deny 回填 "Permission denied" 并续跑队列；allow 走跳过询问规则的执行路径
     void resolvePermission(bool allow);
+    // 「本会话不再询问」：宿主注入谓词（ASK 门位查表命中即视同放行，与主循环同一张表）与
+    // 登记回调（remember 裁决时回写宿主表，键拼法单源 AgentLoopDetail::askAllowedKey）
+    void setAskAllowed(std::function<bool(const QString &toolName, const QString &reason)> isAllowed,
+                       std::function<void(const QString &toolName, const QString &reason)> remember);
+    // 带 remember 的裁决：allow && remember 时经登记回调回写宿主表
+    void resolvePermission(bool allow, bool remember);
     // 取消：断流、kill 子进程、清队列、抑制回调（幂等，可重复调用）
     void cancel();
 
@@ -97,6 +103,9 @@ private:
     QPointer<QOpenAi::ChatStream> m_currentStream = nullptr; // 当前 ChatStream（弱引用，类型化后取消处免 static_cast 向下转型）
     QList<QProcess *> m_activeProcesses;    // 正在运行的 QProcess，cancel()/析构时 kill
     QJsonObject m_pendingPermissionCall;    // 等待权限裁决的工具调用（自身队列暂停上下文）
+    QString m_pendingPermissionReason;       // 询问 reason（不含 ASK: 前缀；remember 裁决回写宿主表用）
+    std::function<bool(const QString &, const QString &)> m_askAllowed;  // 宿主会话级放行表谓词（ASK 门位查）
+    std::function<void(const QString &, const QString &)> m_askRemember; // remember 裁决时回写宿主表
     bool m_awaitingPermission = false;      // 权限询问中
     int m_turns = 0;                        // 已发起的请求次数（lcc range(50) 计数语义）
     int m_maxTurns = 0;                     // 轮次预算入口快照（与主循环 maxToolIterations 同源，start() 写入）

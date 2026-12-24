@@ -14,43 +14,7 @@
 // --- 跨编译单元共享的内部工具（声明见 AgentLoopInternal.h，定义归属见该头注释）---
 namespace AgentLoopDetail
 {
-// bash 危险命令硬禁止列表（lcc fddb23e G4 单源化）：合并原执行层黑名单与权限门
-// DENY_LIST 两张同源异化表为唯一事实源，条目与顺序
-// 逐字 = lcc permission.py:8 DENY_LIST。命中即拒绝，不询问；供权限门 checkDenyList、
-// 主循环 executeBashAsync 与子代理（经 AgentLoopDetail::bashDenyList）三方共用。
-// 既有匹配语义偏差保留登记：主仓为大小写不敏感 contains，lcc 为区分大小写 in——仅数据单源
-const QStringList &bashDenyList()
-{
-    static const QStringList list = {
-        // --- lcc 原表：条目与顺序逐字保留，维持移植 parity（lcc permission.py:8）---
-        QStringLiteral("rm -rf /"),
-        QStringLiteral("sudo"),
-        QStringLiteral("shutdown"),
-        QStringLiteral("reboot"),
-        QStringLiteral("mkfs"),
-        QStringLiteral("dd if="),
-        QStringLiteral("> /dev/"),
-        // --- lite 专属追加（有意偏离 lcc，理由即本注释）---
-        // 宿主是 powershell.exe -Command（见 BashRunner 启动段），上面七条全是 Unix 词，
-        // 在 Windows 上近乎装饰：`> /dev/` 永不命中，`rm -rf  /`（双空格）与 `rm -rf ~`
-        // 绕过精确子串，而真正致命的 Format-Volume/diskpart/-EncodedCommand 一条都没有。
-        // 追加判据 = 「PowerShell 下真能造成不可逆破坏」且「大小写不敏感子串匹配误伤率极低」。
-        // 删除类动词（rm/del/Remove-Item）刻意不进硬拒表——合法清理太常见，仍由 ASK 层的
-        // containsDestructiveCommand 升级询问兜住。
-        // 本表由 AgentLoopDetail::bashDenyList 单源，前台/后台/子代理/队友四处共用；
-        // 后台分支虽跳过 executeBashAsync 内的同步短路，但 PreToolUse 钩子的 checkDenyList
-        // 始终执行（见 AgentLoopHooks.cpp「拒绝先于用户意志」），故追加项对后台同样生效。
-        QStringLiteral("rm -rf"),          // 覆盖 rm -rf / 的空白与目标变体（~、双空格、C:\ 路径）
-        QStringLiteral("format-volume"),   // 格式化卷
-        QStringLiteral("diskpart"),        // 分区操作
-        QStringLiteral("vssadmin"),        // 删卷影副本（勒索软件标准步骤）
-        QStringLiteral("cipher /w"),       // 空闲空间擦除
-        QStringLiteral("reg delete"),      // 删注册表键
-        QStringLiteral("-EncodedCommand"), // 混淆载荷入口（短写 -enc 易误伤 --encoding，不收）
-        QStringLiteral("Invoke-Expression"),
-    };
-    return list;
-}
+// bashDenyList 已抽至纯头 BashDenyList.h（供测试目标直测表内容；经 AgentLoopInternal.h 引入）。
 
 // PreToolUse 钩子的“需询问”返回协议前缀（C++ 移植约定，有意偏差）：
 // lcc 的 permission 钩子内部同步 input() 询问后直接返回拦截文本或 None；
@@ -128,29 +92,42 @@ QString AgentLoop::checkPermissionRules(const QStringList &roots, const QString 
 
 void AgentLoop::resolvePermission(bool allow)
 {
+    resolvePermission(allow, /*remember = */ false);
+}
+
+void AgentLoop::resolvePermission(bool allow, bool remember)
+{
     // UI 收到 permissionRequired 后回传裁决（宿主询问与子代理转发的询问共用本入口，
-    // 串行队列保证同一时刻至多一方等待）。lcc s06：路由到当前挂起方；无待决询问时忽略
+    // 串行队列保证同一时刻至多一方等待）。lcc s06：路由到当前挂起方；无待决询问时忽略。
+    // remember（「本会话允许」）：只在放行时把 (toolName, reason) 记入会话级表，此后同类 ASK
+    // 在 executeTool 门位直接放行；搭配拒绝无意义、忽略。
     if (m_awaitingPermission)
     {
         const QJsonObject toolCall = m_pendingPermissionCall;
+        const QString reason = m_pendingPermissionReason;
         m_pendingPermissionCall = QJsonObject();
+        m_pendingPermissionReason.clear();
         m_awaitingPermission = false;
 
         // stop() 已清理状态的话此处兜底：不再续跑工具链
         if (!m_running)
             return;
 
+        const QJsonObject function = toolCall.value(QStringLiteral("function")).toObject();
+        const QString toolName = function.value(QStringLiteral("name")).toString();
+
         if (!allow)
         {
             // 拒绝：照常回填 "Permission denied" 并发 toolOutputReady（UI 可展示被拒），随后继续队列。
             // 不触发 PostToolUse——lcc 中用户拒绝即 continue，handler 未运行（s04 语义）
-            const QJsonObject function = toolCall.value(QStringLiteral("function")).toObject();
-            const QString toolName = function.value(QStringLiteral("name")).toString();
             const QJsonObject args = QJsonDocument::fromJson(
                 function.value(QStringLiteral("arguments")).toString().toUtf8()).object();
             onToolFinished(toolCall, toolName, AgentLoopDetail::toolSummary(toolName, args), QStringLiteral("Permission denied"));
             return;
         }
+
+        if (remember && !reason.isEmpty())
+            m_sessionAskAllowed.insert(AgentLoopDetail::askAllowedKey(toolName, reason));
 
         // 允许：该 toolCall 重新走完整执行链（permission 钩子在 permissionGranted=true 时内部短路，
         // 不再二次询问；日志等其他 PreToolUse 钩子照常执行，对齐 lcc 批准后继续走链的行为。
@@ -160,7 +137,7 @@ void AgentLoop::resolvePermission(bool allow)
         return;
     }
 
-    // 宿主未在询问：若子代理正在等待裁决，把决定转发给它
+    // 宿主未在询问：若子代理正在等待裁决，把决定转发给它（remember 同步传给它回写同一张表）
     if (m_activeSub && m_activeSub->isAwaitingPermission())
-        m_activeSub->resolvePermission(allow);
+        m_activeSub->resolvePermission(allow, remember);
 }

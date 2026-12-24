@@ -571,20 +571,23 @@ void ChatSessionPage::wireAgent()
                 if (m_permissionCard && !m_permissionCard->isResolved())
                     m_permissionCard->deleteLater();
                 auto *card = new PermissionCard(this);
+                // 两种裁决共用同一收口：先灭灯再放行队列（resolvePermission 同步续跑若立刻再发
+                // permissionRequired，新灯的置亮不被本行覆盖），再按 (allow, remember) 转呼后端。
+                const auto settleCard = [this](bool allow, bool remember) {
+                    m_sidebar->setPermissionPending(false);
+                    m_agentLoop->resolvePermission(allow, remember);
+                    // 键盘可达（P1-7）：裁决后本卡按钮禁用、焦点悬空无落点。
+                    // 回合多半仍在继续（输入框禁用，focusInput 会主动跳过），
+                    // 故焦点交给停止钮——此刻唯一可交互控件，Enter 即中止。
+                    // 若 resolvePermission 同步把回合直接推到终局，runningChanged(false)
+                    // 那条链随后会 focusInput 把焦点收回输入框，两者不冲突（后者覆盖）。
+                    if (m_agentLoop->isRunning() && m_inputEdit)
+                        m_inputEdit->focusSendButton();
+                };
                 connect(card, &PermissionCard::userResolved, this,
-                        [this](bool allow) {
-                            // 先灭灯再放行队列：resolvePermission 同步续跑若立刻再发
-                            // permissionRequired，新灯的置亮不被本行覆盖
-                            m_sidebar->setPermissionPending(false);
-                            m_agentLoop->resolvePermission(allow);
-                            // 键盘可达（P1-7）：裁决后本卡两钮禁用、焦点悬空无落点。
-                            // 回合多半仍在继续（输入框禁用，focusInput 会主动跳过），
-                            // 故焦点交给停止钮——此刻唯一可交互控件，Enter 即中止。
-                            // 若 resolvePermission 同步把回合直接推到终局，runningChanged(false)
-                            // 那条链随后会 focusInput 把焦点收回输入框，两者不冲突（后者覆盖）。
-                            if (m_agentLoop->isRunning() && m_inputEdit)
-                                m_inputEdit->focusSendButton();
-                        });
+                        [settleCard](bool allow) { settleCard(allow, /*remember = */ false); });
+                connect(card, &PermissionCard::userRememberResolved, this,
+                        [settleCard]() { settleCard(true, /*remember = */ true); });
                 card->setPermissionRequest(toolName, summary, reason);
                 m_permissionCard = card;
                 if (m_currentBubble)

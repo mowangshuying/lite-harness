@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QHash>
 #include <QPair>
+#include <QSet>
 #include <QStringList>
 #include <QElapsedTimer>
 
@@ -144,6 +145,10 @@ public:
     // 权限门：收到 permissionRequired 后工具队列暂停，UI 取得用户裁决后调用本方法续跑
     // （allow=true 继续执行该工具调用；false 回填 "Permission denied"；无待决询问时忽略）
     void resolvePermission(bool allow);
+    // 「本会话不再询问」：remember=true 且 allow=true 时把本次 (toolName, reason) 记入会话级放行表，
+    // 此后同类 ASK 在 executeTool 门位直接放行、不再弹卡。只影响 ASK 询问门：硬拒表与宿主策略
+    // deny 走无前缀拦截串、不经 ASK，天然不受影响；表随本对象（会话）销毁，stop() 不清。
+    void resolvePermission(bool allow, bool remember);
 
     // s13 队友名册（侧栏观测面 b 的数据口）：ledger 纯读——teammateNames() 升序名单配
     // statusName() 数据域 token（working/waiting_approval/idle/stopping），缺账默认 Working
@@ -685,7 +690,9 @@ private:
     QHash<QString, ToolHandler> m_toolHandlers;
     QList<QProcess *> m_activeProcesses; // 正在运行的 QProcess，stop()/析构时 kill
     QJsonObject m_pendingPermissionCall; // 等待权限裁决的工具调用（队列暂停上下文）
+    QString m_pendingPermissionReason;   // 其询问 reason（不含 ASK: 前缀；resolvePermission(allow, remember) 记表用）
     bool m_awaitingPermission = false;   // 权限询问中（permissionRequired 已发、resolvePermission 未到）
+    QSet<QString> m_sessionAskAllowed;   // 「本会话不再询问」放行表：askAllowedKey(toolName, reason)；纯内存、随会话销毁、stop() 不清
     // task 子代理（lcc s06）：串行队列保证同一时刻至多一个；随本对象父子销毁，QPointer 防回调竞态
     QPointer<SubAgent> m_activeSub;      // 正在运行的子代理（无则为 null）
     QJsonObject m_pendingTaskCall;       // 其对应的 tool call（cancelSubAgent 收口 "(cancelled)" 用）

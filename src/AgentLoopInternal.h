@@ -7,7 +7,10 @@
 // 归属：AgentLoop.cpp 原匿名命名空间里被多个职责单元共用的那几个纯函数，
 // 按「谁最贴近其语义谁定义」落到对应 .cpp，本头只负责声明。
 //   - toolSummary / callToolName / callToolArgs  定义于 AgentLoopTools.cpp（工具分发侧）
-//   - askPrefix / bashDenyList                   定义于 AgentLoopPermission.cpp（权限门侧）
+//   - askPrefix                                 定义于 AgentLoopPermission.cpp（权限门侧）
+//   - bashDenyList                              定义于纯头 BashDenyList.h（供测试目标直测表内容）
+
+#include "BashDenyList.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -27,9 +30,15 @@ QString toolSummary(const QString &toolName, const QJsonObject &args);
 // 不带该前缀的非空返回值一律视为硬拦截文本（回填为 tool_result）。
 const QString &askPrefix();
 
-// bash 危险命令硬禁止列表（lcc fddb23e G4 单源）：权限门 checkDenyList、主循环
-// executeBashAsync 与子代理（经 AgentLoopDetail::bashDenyList）三方共用。
-const QStringList &bashDenyList();
+// 「本会话不再询问」放行表的键：toolName + '\n' + reason。主循环与子代理共用同一拼法，
+// 否则 Lead 放行过的同类请求到子代理仍会弹卡。reason 是钩子层英文短句（不含 ASK: 前缀）。
+inline QString askAllowedKey(const QString &toolName, const QString &reason)
+{
+    return toolName + QLatin1Char('\n') + reason;
+}
+
+// bash 危险命令硬禁止列表：见 BashDenyList.h（权限门 checkDenyList、主循环
+// executeBashAsync 与子代理经 AgentLoopDetail::bashDenyList 四方共用）。
 
 // tool_call 的读取口径（arguments 为流式拼装出的 JSON 字符串）。主循环、钩子链、子代理与
 // 历史回放共用本组函数，避免各处手写 function.name / function.arguments 取值与 JSON 解析。

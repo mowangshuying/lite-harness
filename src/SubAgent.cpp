@@ -4,6 +4,7 @@
 #include "QOpenAi.h"
 #include "ToolNames.h" // 工具名集中常量（lcc a6d29b9 tool_names.py 移植）
 #include "AgentLoopInternal.h"
+#include <utility> // std::move（setAskAllowed 的两个 std::function 形参）
 #include "AgentConstants.h" // 模型清单/max_tokens 单源（bash 超时与截断已随执行链收敛到 BashRunner）
 #include "ModelPrefs.h" // s18.5 每模型窗口覆盖（contextTokenBudgetFor 经 AgentConst）
 #include "BashRunner.h"     // bash 执行链（建进程/超时/截断/黑名单文案）与主循环单源共用
@@ -272,17 +273,26 @@ void SubAgent::executeTool(const QJsonObject &toolCall, bool permissionGranted)
     // 1) "ASK:" 前缀 → 需询问：暂停子队列（宿主仍在等 task 回调，整条链冻结），
     //    经自身 permissionRequired → 宿主转发为 UI 既有 3 参信号
     // 2) 其余非空 → 硬拒绝：直接回填为 tool_result（不触发 PostToolUse，对齐 lcc）
-    const QString gate = m_host->triggerPreToolUseHooks(toolCall, permissionGranted);
-    if (!gate.isEmpty())
+    // 3) ASK 且 (toolName, reason) 已在宿主会话级放行表 → 视同放行（与主循环 executeTool 同一门位）
+    QString gate = m_host->triggerPreToolUseHooks(toolCall, permissionGranted);
+    if (gate.startsWith(AgentLoopDetail::askPrefix()))
     {
-        if (gate.startsWith(AgentLoopDetail::askPrefix()))
+        const QString reason = gate.mid(AgentLoopDetail::askPrefix().size());
+        if (m_askAllowed && m_askAllowed(toolName, reason))
+        {
+            gate.clear();
+        }
+        else
         {
             m_awaitingPermission = true;
             m_pendingPermissionCall = toolCall;
-            emit permissionRequired(toolName, summary,
-                                    gate.mid(AgentLoopDetail::askPrefix().size()));
+            m_pendingPermissionReason = reason;
+            emit permissionRequired(toolName, summary, reason);
             return; // 队列暂停：不回填、不请求，等宿主把裁决路由进 resolvePermission()
         }
+    }
+    if (!gate.isEmpty())
+    {
         onToolFinished(toolCall, gate);
         return;
     }
@@ -338,14 +348,28 @@ void SubAgent::onToolFinished(const QJsonObject &toolCall, const QString &output
     runNextTool();
 }
 
+void SubAgent::setAskAllowed(std::function<bool(const QString &toolName, const QString &reason)> isAllowed,
+                             std::function<void(const QString &toolName, const QString &reason)> remember)
+{
+    m_askAllowed = std::move(isAllowed);
+    m_askRemember = std::move(remember);
+}
+
 void SubAgent::resolvePermission(bool allow)
+{
+    resolvePermission(allow, /*remember = */ false);
+}
+
+void SubAgent::resolvePermission(bool allow, bool remember)
 {
     // 宿主 resolvePermission 在无自身待决时路由至此；无待决时忽略
     if (!m_awaitingPermission || m_cancelled)
         return;
 
     const QJsonObject toolCall = m_pendingPermissionCall;
+    const QString reason = m_pendingPermissionReason;
     m_pendingPermissionCall = QJsonObject();
+    m_pendingPermissionReason.clear();
     m_awaitingPermission = false;
     if (m_settled)
         return;
@@ -356,6 +380,14 @@ void SubAgent::resolvePermission(bool allow)
         // 不触发 PostToolUse（handler 未运行，对齐 lcc 拒绝即 continue）
         onToolFinished(toolCall, QStringLiteral("Permission denied"));
         return;
+    }
+
+    // 「本会话不再询问」：allow && remember 时经宿主注入的回调回写宿主表（键拼法单源 askAllowedKey）
+    if (remember && m_askRemember)
+    {
+        const QString toolName = AgentLoopDetail::callToolName(toolCall);
+        if (!toolName.isEmpty() && !reason.isEmpty())
+            m_askRemember(toolName, reason);
     }
 
     // 允许：重走执行链（permissionGranted=true 使权限钩子仅跳过询问规则，

@@ -37,6 +37,9 @@ signals:
     // 用户点击「允许/拒绝」时发射一次（点击即置 m_resolved，杜绝双击竞态）；
     // 由会话页转呼 AgentLoop::resolvePermission(allow)
     void userResolved(bool allow);
+    // 用户点击「本会话允许」时发射一次：等价于允许 + 把 (toolName, reason) 记入会话级放行表，
+    // 由会话页转呼 AgentLoop::resolvePermission(true, /*remember=*/true)
+    void userRememberResolved();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -49,7 +52,8 @@ private:
     static QString toolPendingText(const QString &toolName);
 
     void handleDecision(bool allow);       // 按钮点击统一入口（含防重入）
-    void applyTrace(bool allow);           // body -> 单行留痕
+    void handleRemember();                 // 「本会话允许」：锁定 + 留痕带后缀 + 发 userRememberResolved
+    void applyTrace(bool allow, bool remembered = false); // body -> 单行留痕
     // 键盘裁决快捷键（P1-7）：Esc/N 拒绝、Y 允许。context 取 WidgetWithChildrenContext
     // ——只在焦点落在本卡（含两个钮）时生效，绝不劫持全局按键（否则用户在输入框
     // 打字母 y、在别处按 Esc 关弹窗都会被误吞成一次权限裁决）。
@@ -70,6 +74,7 @@ private:
     QLabel *m_reasonLabel = nullptr;       // 转译后的风险原因（琥珀色）
     QPushButton *m_denyButton = nullptr;   // 拒绝（默认焦点）
     QPushButton *m_allowButton = nullptr;  // 允许（琥珀描边，弱于拒绝一档）
+    QPushButton *m_rememberButton = nullptr; // 本会话允许（与允许同款描边；无快捷键，防 Y 误触成放行整会话）
     // —— 裁决留痕 ——
     QWidget *m_traceWidget = nullptr;
     QLabel *m_traceIcon = nullptr;         // ✓ / ✕

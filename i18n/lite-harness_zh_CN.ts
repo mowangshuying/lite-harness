@@ -73,7 +73,7 @@
 <context>
     <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="+199"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="+167"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</source>
         <translation>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>回到底部</translation>
     </message>
     <message>
-        <location line="+108"/>
+        <location line="+109"/>
         <source>*Error:* Agent 仍在运行中，请等待完成后再发送</source>
         <translation>*Error:* Agent 仍在运行中，请等待完成后再发送</translation>
     </message>
@@ -204,7 +204,7 @@
 ```</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+276"/>
         <source>正在重试</source>
         <translation>正在重试</translation>
     </message>
@@ -225,13 +225,13 @@
     </message>
     <message>
         <location line="+120"/>
-        <location line="+77"/>
+        <location line="+80"/>
         <location line="+19"/>
         <source>处理中…</source>
         <translation>处理中…</translation>
     </message>
     <message>
-        <location line="-69"/>
+        <location line="-72"/>
         <source>历史加载失败</source>
         <translation>历史加载失败</translation>
     </message>
@@ -241,7 +241,7 @@
         <translation>会话历史无法读取，已按空会话打开。原文件可能损坏或被占用。</translation>
     </message>
     <message>
-        <location line="+575"/>
+        <location line="+587"/>
         <source>新会话</source>
         <translation>新会话</translation>
     </message>
@@ -1008,6 +1008,11 @@
     </message>
     <message>
         <location line="+4"/>
+        <source>本会话允许</source>
+        <translation>本会话允许</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>快捷键：N 或 Esc</source>
         <translation>快捷键：N 或 Esc</translation>
     </message>
@@ -1017,7 +1022,12 @@
         <translation>快捷键：Y</translation>
     </message>
     <message>
-        <location line="+123"/>
+        <location line="+1"/>
+        <source>允许本次，且本会话内同类请求（同一工具、同一原因）不再询问</source>
+        <translation>允许本次，且本会话内同类请求（同一工具、同一原因）不再询问</translation>
+    </message>
+    <message>
+        <location line="+141"/>
         <source>已允许</source>
         <translation>已允许</translation>
     </message>
@@ -1025,6 +1035,11 @@
         <location line="+0"/>
         <source>已拒绝</source>
         <translation>已拒绝</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source> · 本会话不再询问</source>
+        <translation> · 本会话不再询问</translation>
     </message>
 </context>
 <context>

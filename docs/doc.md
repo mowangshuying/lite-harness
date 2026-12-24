@@ -616,7 +616,7 @@ GBK 解码，**中文字符的尾字节会把紧随的 `0x0A` 当双字节的第
      引擎判据（`tst_goalmanager`）。
    下一批最小切口（零改动或极小搬移即可入表；原列的 `CronSchedulerManager::validateCron`/`cronMatches`
    已兑现为 `tst_cronmanager`、`AgentPathGuard` 三个 inline 已兑现为 `tst_pathguard`、
-   `SessionStore` 的静态方法已兑现为 `tst_sessionstore`）：`BashRunner::dangerWarning`（安全关键却 0 直测）/
+   `SessionStore` 的静态方法已兑现为 `tst_sessionstore`、`BashRunner::dangerWarning` 已兑现为 `tst_bashrunner`——该条此前仍列在切口里属过期登记，本批改正；真黑名单表同期抽为纯头 `BashDenyList.h`，表内容由同套件直测）：
    `AgentConst::estimateTokens` / `AgentLoopDetail::toolSummary`
     /`parseToolCall`/`isToolFailure`（困在带 moc 的 TU，需仿 `LineEnding.h` 抽纯头；s15 注：失败文案族本身
     已有直测——`tst_agentrecovery` 契约串逐字、`tst_backgroundtasks` collect 模板与 "Error:" 前缀文案，函数本体仍 0 直测）/ frontmatter 解析。

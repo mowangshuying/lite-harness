@@ -73,7 +73,7 @@
 <context>
     <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="+199"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="+167"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片</source>
         <translation>Type a message. Enter sends, Shift+Enter adds a newline. You can paste or drop images.</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>Back to bottom</translation>
     </message>
     <message>
-        <location line="+108"/>
+        <location line="+109"/>
         <source>*Error:* Agent 仍在运行中，请等待完成后再发送</source>
         <translation>*Error:* Agent is still running. Please wait for it to finish before sending</translation>
     </message>
@@ -204,7 +204,7 @@ Output:
 ```</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+276"/>
         <source>正在重试</source>
         <translation>Retrying</translation>
     </message>
@@ -225,13 +225,13 @@ Output:
     </message>
     <message>
         <location line="+120"/>
-        <location line="+77"/>
+        <location line="+80"/>
         <location line="+19"/>
         <source>处理中…</source>
         <translation>Working…</translation>
     </message>
     <message>
-        <location line="-69"/>
+        <location line="-72"/>
         <source>历史加载失败</source>
         <translation>Failed to Load History</translation>
     </message>
@@ -241,7 +241,7 @@ Output:
         <translation>Session history could not be read, so the session opened empty. The file may be corrupted or held by another program.</translation>
     </message>
     <message>
-        <location line="+575"/>
+        <location line="+587"/>
         <source>新会话</source>
         <translation>New Session</translation>
     </message>
@@ -1008,6 +1008,11 @@ No consumption recorded</translation>
     </message>
     <message>
         <location line="+4"/>
+        <source>本会话允许</source>
+        <translation>Allow for session</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>快捷键：N 或 Esc</source>
         <translation>Shortcut: N or Esc</translation>
     </message>
@@ -1017,7 +1022,12 @@ No consumption recorded</translation>
         <translation>Shortcut: Y</translation>
     </message>
     <message>
-        <location line="+123"/>
+        <location line="+1"/>
+        <source>允许本次，且本会话内同类请求（同一工具、同一原因）不再询问</source>
+        <translation>Allow this once, and stop asking for similar requests (same tool, same reason) in this session</translation>
+    </message>
+    <message>
+        <location line="+141"/>
         <source>已允许</source>
         <translation>Allowed</translation>
     </message>
@@ -1025,6 +1035,11 @@ No consumption recorded</translation>
         <location line="+0"/>
         <source>已拒绝</source>
         <translation>Denied</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source> · 本会话不再询问</source>
+        <translation> · not asked again this session</translation>
     </message>
 </context>
 <context>
@@ -2315,7 +2330,7 @@ No consumption recorded</translation>
     <message>
         <location line="+9"/>
         <source>留空走各家默认端点</source>
-        <translation>Leave blank to use each backend's default endpoint</translation>
+        <translation>Leave blank to use each backend&apos;s default endpoint</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -2325,7 +2340,7 @@ No consumption recorded</translation>
     <message>
         <location line="+8"/>
         <source>留空即用各家默认端点（默认后端 open-websearch 走本机 127.0.0.1:3210，Brave / Tavily 走官方地址）；只有 SearXNG 必须填实例基址。填写时须以 http:// 或 https:// 开头。</source>
-        <translation>Leave blank to use each backend's default endpoint (the default open-websearch backend uses the local 127.0.0.1:3210, while Brave / Tavily use their official addresses); only SearXNG requires an instance base URL. Any value must start with http:// or https://.</translation>
+        <translation>Leave blank to use each backend&apos;s default endpoint (the default open-websearch backend uses the local 127.0.0.1:3210, while Brave / Tavily use their official addresses); only SearXNG requires an instance base URL. Any value must start with http:// or https://.</translation>
     </message>
     <message>
         <location line="-1"/>

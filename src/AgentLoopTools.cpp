@@ -198,16 +198,27 @@ void AgentLoop::executeTool(const QJsonObject &toolCall,
     // 2) 非空且无 ASK 前缀 → 硬拒绝（deny 列表命中）：不询问直接拒绝，原因写进 tool_result
     // 3) 空 → 放行，进入执行路径
     // permissionGranted=true 为批准后的续跑路径：permission 钩子内部短路，其余钩子（日志）照常执行
-    const QString gate = triggerPreToolUseHooks(toolCall, permissionGranted);
-    if (!gate.isEmpty())
+    // 4) ASK 且 (toolName, reason) 已在会话级放行表 → 视同未命中询问规则，继续执行（本会话不再询问）。
+    //    放行时被 ASK 短路掉的后置钩子不再补跑（至多少一行日志，登记为偏差）；deny 不带 ASK 前缀，不受影响。
+    QString gate = triggerPreToolUseHooks(toolCall, permissionGranted);
+    if (gate.startsWith(AgentLoopDetail::askPrefix()))
     {
-        if (gate.startsWith(AgentLoopDetail::askPrefix()))
+        const QString reason = gate.mid(AgentLoopDetail::askPrefix().size());
+        if (m_sessionAskAllowed.contains(AgentLoopDetail::askAllowedKey(toolName, reason)))
+        {
+            gate.clear();
+        }
+        else
         {
             m_awaitingPermission = true;
             m_pendingPermissionCall = toolCall;
-            emit permissionRequired(toolName, summary, gate.mid(AgentLoopDetail::askPrefix().size()));
+            m_pendingPermissionReason = reason; // resolvePermission(allow, remember) 记表用
+            emit permissionRequired(toolName, summary, reason);
             return; // 队列暂停：不回填、不请求，等用户裁决
         }
+    }
+    if (!gate.isEmpty())
+    {
         onToolFinished(toolCall, toolName, summary, gate);
         return;
     }

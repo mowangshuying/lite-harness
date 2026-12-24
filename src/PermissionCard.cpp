@@ -104,11 +104,16 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
     m_denyButton->setObjectName(QStringLiteral("pcDenyButton"));
     m_allowButton = new QPushButton(tr("允许"), m_body);
     m_allowButton->setObjectName(QStringLiteral("pcAllowButton"));
+    // 「本会话允许」= 允许本次 + 把 (toolName, reason) 记入会话级放行表（AgentLoop::resolvePermission(true, true)）。
+    // 刻意不挂快捷键：Y 只放行本次；盲按成整会话放行是比多点一次贵得多的错误。
+    m_rememberButton = new QPushButton(tr("本会话允许"), m_body);
+    m_rememberButton->setObjectName(QStringLiteral("pcRememberButton"));
     // 快捷键提示（P1-7）：键位必须可见，否则「Esc/N 拒绝、Y 允许」只有读过代码的人知道。
     // 挂在 tooltip 而非按钮文案上——文案宽度参与省略号计算，加括号会挤掉参数摘要。
     m_denyButton->setToolTip(tr("快捷键：N 或 Esc"));
     m_allowButton->setToolTip(tr("快捷键：Y"));
-    for (auto *button : {m_denyButton, m_allowButton})
+    m_rememberButton->setToolTip(tr("允许本次，且本会话内同类请求（同一工具、同一原因）不再询问"));
+    for (auto *button : {m_denyButton, m_allowButton, m_rememberButton})
     {
         button->setFixedHeight(UiScale::scaled(28));
         button->setMinimumWidth(UiScale::scaled(64));
@@ -118,6 +123,7 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
     row3->addStretch(1);
     row3->addWidget(m_denyButton, 0, Qt::AlignVCenter);
     row3->addWidget(m_allowButton, 0, Qt::AlignVCenter);
+    row3->addWidget(m_rememberButton, 0, Qt::AlignVCenter);
 
     bodyLayout->addLayout(row1);
     bodyLayout->addLayout(row2);
@@ -145,6 +151,7 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
 
     connect(m_denyButton, &QPushButton::clicked, this, [this]() { handleDecision(false); });
     connect(m_allowButton, &QPushButton::clicked, this, [this]() { handleDecision(true); });
+    connect(m_rememberButton, &QPushButton::clicked, this, &PermissionCard::handleRemember);
 
     // 键盘裁决（P1-7）：Esc / N 拒绝、Y 允许，与「拒绝钮持默认焦点、回车即拒」的
     // 既有安全默认同向——键盘路径同样以拒绝为缺省，不允许出现「盲按回车=放行」。
@@ -206,8 +213,24 @@ void PermissionCard::handleDecision(bool allow)
     setDecisionShortcutsEnabled(false); // 键盘路径与点击路径同样一次性锁定
     m_denyButton->setEnabled(false);
     m_allowButton->setEnabled(false);
+    m_rememberButton->setEnabled(false);
     applyTrace(allow);
     emit userResolved(allow);
+}
+
+void PermissionCard::handleRemember()
+{
+    // 「本会话允许」：与 handleDecision(true) 同一套一次性锁定，差别只在留痕后缀与信号——
+    // 后端据此把 (toolName, reason) 记入会话级放行表。无快捷键路径会到达这里。
+    if (m_resolved)
+        return;
+    m_resolved = true;
+    setDecisionShortcutsEnabled(false);
+    m_denyButton->setEnabled(false);
+    m_allowButton->setEnabled(false);
+    m_rememberButton->setEnabled(false);
+    applyTrace(true, /*remembered = */ true);
+    emit userRememberResolved();
 }
 
 void PermissionCard::resolveDenySilently()
@@ -219,7 +242,7 @@ void PermissionCard::resolveDenySilently()
     applyTrace(false); // 外部收口（用户 stop 等）：与后端自动拒绝一致，不发信号
 }
 
-void PermissionCard::applyTrace(bool allow)
+void PermissionCard::applyTrace(bool allow, bool remembered)
 {
     m_body->setVisible(false);
     m_traceWidget->setVisible(true);
@@ -231,9 +254,12 @@ void PermissionCard::applyTrace(bool allow)
     m_traceIcon->style()->polish(m_traceIcon);
 
     const QString prefix = allow ? tr("已允许") : tr("已拒绝");
+    // 「本会话允许」的留痕必须说出它比单次允许多做了什么——用户滚回时间线时要能认出
+    // 是哪一次点击让后面的同类请求不再弹卡
+    const QString suffix = (allow && remembered) ? tr(" · 本会话不再询问") : QString();
     const QString line = prefix
                          + QStringLiteral(" · ") + toolPendingText(m_toolName)
-                         + QStringLiteral(" · ") + singleLineText(m_summary);
+                         + QStringLiteral(" · ") + singleLineText(m_summary) + suffix;
     m_traceLabel->setText(line);
     m_traceLabel->setToolTip(line);
     refreshTexts();

@@ -101,7 +101,7 @@ PermissionCard {
 }
 
 /* 允许按钮：琥珀描边、弱于拒绝一档，避免危险操作获得高对比默认确认 */
-#pcAllowButton {
+#pcAllowButton, #pcRememberButton {
     background-color: transparent;
     border: 1px solid rgba(255, 196, 10, 120);
     border-radius: 4px;
@@ -109,15 +109,15 @@ PermissionCard {
     color: rgb(255, 214, 122);
     font-size: 13px;
 }
-#pcAllowButton:hover {
+#pcAllowButton:hover, #pcRememberButton:hover {
     background-color: rgba(255, 196, 10, 18);
 }
-#pcAllowButton:pressed {
+#pcAllowButton:pressed, #pcRememberButton:pressed {
     background-color: rgba(255, 196, 10, 28);
 }
 /* 键盘可达（P1-7）：允许钮此前无 :focus 规则——Tab 走到它时没有任何视觉反馈。
    描边取本钮自身文字色，与 #pcDenyButton:focus 同一套做法（1px 不换宽，只换色）。 */
-#pcAllowButton:focus {
+#pcAllowButton:focus, #pcRememberButton:focus {
     border: 1px solid rgb(255, 214, 122);
 }
 
