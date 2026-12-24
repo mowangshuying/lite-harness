@@ -13,6 +13,8 @@
 
 #include <QString>
 
+#include <climits> // INT_MAX：replaceAll 的「不限次」哨兵
+
 namespace LineEnding {
 
 enum class Style
@@ -20,6 +22,22 @@ enum class Style
     Lf,   // 换行以裸 '\n' 为主（含无换行/空文本：写回不引入任何转换）
     Crlf  // 换行以 "\r\n" 为主
 };
+
+// ---- UTF-8 BOM：字节级保真与行尾保真同域，故同放本头（单源，禁在消费点重抄字面量）----
+// 为什么归这里：`edit_file` 早已精心摘出补回 BOM，`write_file` 却会把带 BOM 文件的标记
+// 丢掉——同一工具族两种编码行为，模型无从预期。中文 Windows / MSVC 工程里 BOM 是有意义的
+// 编码标注，覆盖写顺手删掉属越界修改。抽到本头后两侧共用，判据只有一份。
+// 注意：`QString::fromUtf8` 会**吃掉**前导 BOM，故 BOM 判定必须在解码**之前**按原始字节做。
+inline const QByteArray &bom()
+{
+    static const QByteArray kUtf8Bom = QByteArray("\xef\xbb\xbf", 3);
+    return kUtf8Bom;
+}
+
+inline bool hasBom(const QByteArray &bytes)
+{
+    return bytes.startsWith(bom());
+}
 
 // 主导行尾判定：CRLF 数 >= 裸 LF 数且非零则判 CRLF。平局偏 CRLF 是 Windows 优先裁决
 // （本仓 core.autocrlf=true，混合文件多为「CRLF 主体 + 少量误入的裸 LF」，正是待归一的噪声）。
@@ -86,11 +104,20 @@ inline int countOccurrences(const QString &haystack, const QString &needle, int 
 //   matched    —— 是否命中；未命中时返回值无意义，调用方须折叠成可判定错误文本（B1 约定）
 //   matchCount —— 命中次数（0 = 未命中）。调用方据此拒绝歧义编辑：>1 时不得静默替换第一处，
 //                 须回可判定错误要求补上下文使其唯一（本仓对 lcc 语义的有意偏离，见 runEditFileIn）
-inline QString replaceOnce(const QString &text, const QString &oldString, const QString &newString,
-                           bool *matched, int *matchCount)
+// 限次替换（`maxCount` 封顶）：`replaceOnce` 与 `replaceAll` 共用同一套两级匹配，
+// 差别只在替换几处——把分叉留在这一层，两级匹配逻辑只有一份（歧义判据才不会与
+// 实际替换行为失配：报的次数与真换的处数必须出自同一次扫描）。
+//   maxCount == 1 → 只换第一处（lcc `str.replace(old, new, 1)` 语义）
+//   maxCount 足够大 → 全换（opencode `replaceAll: true` 语义，供 edit_file 的 replace_all）
+// `matchCount` 出参语义不变：**文件里的命中总数**（替换前统计，不受 maxCount 截断），
+// 调用方据此判歧义；`maxCount` 只决定实际换几处。
+inline QString replaceLimited(const QString &text, const QString &oldString, const QString &newString,
+                              int maxCount, bool *matched, int *matchCount)
 {
     const Style style = dominant(text);
 
+    // 续扫起点必须跳过刚换上的 replacement（不是 old 的长度）：new 里含 old 时
+    // （`foo` → `foo_bar`），按 old 长度续扫会命中自己刚写进去的那段，即死循环。
     const QString oldRendered = apply(oldString, style);
     const int rawIndex = text.indexOf(oldRendered);
     if (rawIndex >= 0)
@@ -99,8 +126,13 @@ inline QString replaceOnce(const QString &text, const QString &oldString, const 
             *matched = true;
         if (matchCount)
             *matchCount = countOccurrences(text, oldRendered, rawIndex);
+        const QString replacement = apply(newString, style);
         QString edited = text;
-        edited.replace(rawIndex, oldRendered.size(), apply(newString, style));
+        int at = rawIndex;
+        for (int done = 0; at >= 0 && done < maxCount; ++done) {
+            edited.replace(at, oldRendered.size(), replacement);
+            at = edited.indexOf(oldRendered, at + qMax(1, replacement.size()));
+        }
         return edited;
     }
 
@@ -119,8 +151,27 @@ inline QString replaceOnce(const QString &text, const QString &oldString, const 
         *matched = true;
     if (matchCount)
         *matchCount = countOccurrences(normalized, oldLf, index);
-    normalized.replace(index, oldLf.size(), toLf(newString));
+    const QString replacement = toLf(newString);
+    int at = index;
+    for (int done = 0; at >= 0 && done < maxCount; ++done) {
+        normalized.replace(at, oldLf.size(), replacement);
+        at = normalized.indexOf(oldLf, at + qMax(1, replacement.size()));
+    }
     return apply(normalized, style);
+}
+
+inline QString replaceOnce(const QString &text, const QString &oldString, const QString &newString,
+                           bool *matched, int *matchCount)
+{
+    return replaceLimited(text, oldString, newString, 1, matched, matchCount);
+}
+
+// 全部命中都换（edit_file 的 `replace_all: true`）。命中数仍照实报出，供调用方回执
+// 「换了几处」——静默全替而不说数量，模型无从发现自己多换了地方。
+inline QString replaceAll(const QString &text, const QString &oldString, const QString &newString,
+                          bool *matched, int *matchCount)
+{
+    return replaceLimited(text, oldString, newString, INT_MAX, matched, matchCount);
 }
 
 } // namespace LineEnding

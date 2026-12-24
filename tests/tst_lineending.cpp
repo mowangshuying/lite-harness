@@ -141,6 +141,63 @@ void testCountOccurrences()
                        "countOccurrences: 空 needle 返回 1 而非死循环");
 }
 
+// replaceAll / replaceLimited（edit_file 的 replace_all 分支）
+void testReplaceAll()
+{
+    bool matched = false;
+    int count = 0;
+
+    // 全替：三处都换，且出参仍报**替换前**的命中总数
+    QString out = LineEnding::replaceAll(QStringLiteral("a x b x c x"),
+                                         QStringLiteral("x"), QStringLiteral("y"),
+                                         &matched, &count);
+    TestHarness::check(matched && count == 3, "replaceAll: 命中总数照实报 3");
+    TestHarness::check(out == QStringLiteral("a y b y c y"), "replaceAll: 三处全换");
+
+    // 命中总数不受 maxCount 截断——调用方靠这个数判歧义，报小了会让歧义门静默失效
+    out = LineEnding::replaceLimited(QStringLiteral("a x b x c x"), QStringLiteral("x"),
+                                     QStringLiteral("y"), 2, &matched, &count);
+    TestHarness::check(count == 3, "replaceLimited: matchCount 是替换前总数，不受 maxCount 截断");
+    TestHarness::check(out == QStringLiteral("a y b y c x"), "replaceLimited: 只换前 2 处");
+
+    // new 含 old：续扫必须跳过刚换上的 replacement，否则命中自己写的段落即死循环
+    out = LineEnding::replaceAll(QStringLiteral("p q"), QStringLiteral("p"),
+                                 QStringLiteral("p_1"), &matched, &count);
+    TestHarness::check(out == QStringLiteral("p_1 q"), "replaceAll: new 含 old 不自匹配（死循环防线）");
+
+    // CRLF 文件全替：两级匹配与行尾还原对全替同样成立（写回不得混入裸 LF）
+    out = LineEnding::replaceAll(QStringLiteral("a\r\nx\r\nb\r\nx\r\n"), QStringLiteral("x"),
+                                 QStringLiteral("y"), &matched, &count);
+    TestHarness::check(count == 2, "replaceAll: CRLF 文件命中 2 处");
+    TestHarness::check(out == QStringLiteral("a\r\ny\r\nb\r\ny\r\n"),
+                       "replaceAll: CRLF 写回不混裸 LF");
+
+    // 未命中：出参归零、返回空串（调用方须折叠成可判定错误）
+    out = LineEnding::replaceAll(QStringLiteral("abc"), QStringLiteral("zz"),
+                                 QStringLiteral("y"), &matched, &count);
+    TestHarness::check(!matched && count == 0 && out.isEmpty(), "replaceAll: 未命中 -> 出参归零 + 空串");
+
+    // replaceOnce 仍是限次 1（签名与语义不变，旧断言不破）
+    out = LineEnding::replaceOnce(QStringLiteral("a x b x"), QStringLiteral("x"),
+                                  QStringLiteral("y"), &matched, &count);
+    TestHarness::check(out == QStringLiteral("a y b x") && count == 2,
+                       "replaceOnce: 仍只换第一处，命中总数仍报 2");
+}
+
+// BOM 单源（edit_file 与 write_file 共用，禁在消费点重抄字面量）
+void testBom()
+{
+    const QByteArray withBom = LineEnding::bom() + QByteArray("int x;");
+    TestHarness::check(LineEnding::hasBom(withBom), "bom: 带 BOM 判真");
+    TestHarness::check(!LineEnding::hasBom(QByteArray("int x;")), "bom: 无 BOM 判假");
+    TestHarness::check(!LineEnding::hasBom(QByteArray()), "bom: 空字节判假");
+    TestHarness::check(LineEnding::bom().size() == 3 && LineEnding::bom() == QByteArray("\xef\xbb\xbf", 3),
+                       "bom: 恰三字节 EF BB BF");
+    // 承重事实：fromUtf8 会吃掉 BOM，故判定必须在解码之前按原始字节做
+    TestHarness::check(QString::fromUtf8(withBom).toUtf8() != withBom,
+                       "bom: fromUtf8 吃掉 BOM（往返不等）——判定必须先于解码");
+}
+
 
 } // namespace
 
@@ -157,5 +214,7 @@ int tst_lineending()
     testReplaceOnceMixedEndings();
     testReplaceOnceNullOutParams();
     testCountOccurrences();
+    testReplaceAll();
+    testBom();
     return TestHarness::failCount() - before;
 }

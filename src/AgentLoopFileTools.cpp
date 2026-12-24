@@ -11,6 +11,7 @@
 #include "EditCheckpoint.h" // 编辑快照判据单源（纯头、可进 ctest 直测）
 #include "LitePaths.h" // .checkpoint 落点单源（目录名与 AgentConst::kCheckpointDirName 交叉断言）
 #include "ReadPaging.h" // read_file 分页判据单源（纯头、可进 ctest 直测）
+#include "EditMissHint.h" // edit_file 失配定位判据单源（纯头、可进 ctest 直测）
 
 #include <QDir>
 #include <QFile>
@@ -377,15 +378,21 @@ QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &a
     // CRLF 文件翻转成 LF，产出全文件 diff 噪声）；新建文件按 content 原样落盘，不臆造行尾。
     // 只读开头 kEndingProbeBytes 字节做统计样本，不为探测行尾把大文件整体读进内存；
     // 已知边界：开头窗口内一个换行都没有（超长单行文件）时判为 LF，属可接受偏差。
+    // BOM 保真（补齐与 edit_file 的一致性）：edit_file 精心摘出补回，write_file 曾会把
+    // 带 BOM 文件的标记丢掉——同一工具族两种编码行为，模型无从预期。BOM 判定必须在
+    // **解码之前**按原始字节做（QString::fromUtf8 会吃掉前导 BOM，解码后就看不见了）。
+    // 复用同一次头部样本读，不额外读盘：BOM 看原始字节，行尾统计看解码文本。
+    bool hadBom = false;
     QString rendered = content;
     if (QFile::exists(abs))
     {
         QFile probe(abs);
         if (probe.open(QIODevice::ReadOnly))
         {
-            const QString head = QString::fromUtf8(probe.read(AgentConst::kEndingProbeBytes));
+            const QByteArray headBytes = probe.read(AgentConst::kEndingProbeBytes);
             probe.close();
-            rendered = LineEnding::apply(content, LineEnding::dominant(head));
+            hadBom = LineEnding::hasBom(headBytes);
+            rendered = LineEnding::apply(content, LineEnding::dominant(QString::fromUtf8(headBytes)));
         }
     }
 
@@ -394,7 +401,7 @@ QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &a
     QSaveFile file(abs);
     if (!file.open(QIODevice::WriteOnly))
         return QStringLiteral("Error: %1").arg(file.errorString()); // lcc run_write 带空格（G3）
-    const QByteArray bytes = rendered.toUtf8();
+    const QByteArray bytes = hadBom ? (LineEnding::bom() + rendered.toUtf8()) : rendered.toUtf8();
     if (file.write(bytes) != bytes.size() || !file.commit()) {
         const QString reason = file.errorString();
         file.cancelWriting(); // 丢弃临时文件并关闭句柄，目标路径不受影响
@@ -411,6 +418,11 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     // schema properties、required 与本处读键三处同步；handler 行为文案不变
     const QString oldString = args.value(QStringLiteral("old_string")).toString();
     const QString newString = args.value(QStringLiteral("new_string")).toString();
+    // replace_all 走**严格布尔**（口径同 run_in_background / ModelPrefs 布尔判据）：
+    // `toBool()` 对字符串 "false" 也返真（非空即真），那会让「明确说不全替」变成全替，
+    // 而全替是不可逆的批量改动。非布尔类型一律当没给，落回逐处确认的保守侧。
+    const QJsonValue replaceAllFlag = args.value(QStringLiteral("replace_all"));
+    const bool replaceAll = replaceAllFlag.type() == QJsonValue::Bool && replaceAllFlag.toBool();
     QString err;
     const QString abs = safePathIn(roots, path, &err);
     if (abs.isEmpty())
@@ -420,6 +432,12 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     // （模型漏填参数即毁文件头部），属明显误用，先行短路不读盘
     if (oldString.isEmpty())
         return QStringLiteral("Error: old_string 为空，拒绝编辑（会在 %1 开头静默插入 new_string）").arg(path);
+
+    // 无变化前置短路：两串逐字相同即无事可做，不读盘也不落快照（opencode edit.ts 同款门）。
+    // 缺这道门时这次「编辑」会读整文件、落一份与现状相同的快照、再写一次同内容——
+    // 白占 kCheckpointMaxPerFile 额度，把真正需要回退的那格挤掉。
+    if (oldString == newString)
+        return QStringLiteral("Error: old_string 与 new_string 完全相同，无需编辑（%1）").arg(path);
 
     // 体量防线（对齐 read_file 的 kReadFileMaxBytes 纪律）：整文件读入 + 多次整串拷贝在
     // 零线程下会冻结主线程，超限直接拒绝，不尝试部分读写
@@ -440,9 +458,8 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     // 带 BOM 的合法源文件被误判为「非 UTF-8」而拒绝编辑；② 写回时 BOM 被静默删除——对以
     // BOM 标注编码的源文件（中文 Windows / MSVC 常见）属越界修改。故此处摘出、写回时原样补回，
     // 守卫按去 BOM 后的正文字节比较。
-    static const QByteArray kUtf8Bom = QByteArray("\xef\xbb\xbf", 3);
-    const bool hadBom = raw.startsWith(kUtf8Bom);
-    const QByteArray body = hadBom ? raw.mid(kUtf8Bom.size()) : raw;
+    const bool hadBom = LineEnding::hasBom(raw);
+    const QByteArray body = hadBom ? raw.mid(LineEnding::bom().size()) : raw;
     const QString text = QString::fromUtf8(body);
 
     // 编码防线：fromUtf8 把非法字节解码成 U+FFFD，写回即永久损坏原文件且全程无告警
@@ -460,21 +477,45 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     // 文件上必然失配，而 LF new_string 原样插入又会混入裸 LF
     bool matched = false;
     int matchCount = 0;
-    const QString edited = LineEnding::replaceOnce(text, oldString, newString, &matched, &matchCount);
+    const QString edited = replaceAll
+        ? LineEnding::replaceAll(text, oldString, newString, &matched, &matchCount)
+        : LineEnding::replaceOnce(text, oldString, newString, &matched, &matchCount);
     if (!matched)
     {
         file.close();
-        return QStringLiteral("Error: text not found in %1").arg(path);
+        // 失配是本工具最高频的失败，光回 `text not found` 等于把「重读文件、自己找差异」
+        // 的活推回模型（一次 read_file 往返 + 一轮上下文）。定位判据在 EditMissHint.h：
+        // 先判「new_string 已在文件里」（重复编辑是第二大成因），再回投票定出的最接近行。
+        // 归一化只进比较域、绝不进写回域——写回字节仍由 LineEnding 两级匹配决定。
+        const QString applied = EditMissHint::alreadyAppliedHint(text, newString);
+        if (!applied.isEmpty())
+            return QStringLiteral("Error: text not found in %1\n\n%2").arg(path, applied);
+        const QStringList fileLines = GrepSearch::splitLines(LineEnding::toLf(text));
+        const QString near = EditMissHint::closestLinesHint(oldString, fileLines);
+        if (near.isEmpty())
+            return QStringLiteral("Error: text not found in %1").arg(path);
+        return QStringLiteral("Error: text not found in %1\n\n%2").arg(path, near);
     }
     // 歧义拒绝（**有意偏离** lcc str.replace(old, new, 1) 的静默替换第一处）：命中多处时
     // 改哪一处取决于文件里恰好先出现哪个，模型无从判断，静默改错位置比失败更危险
     // （曾按 lcc 语义替换第一处）。回可判定错误并要求补上下文使其唯一，交模型自行重试。
-    if (matchCount > 1)
+    // replace_all=true 是显式授权「每处都要改」（重命名变量这类正当场景），此时放行全替。
+    if (matchCount > 1 && !replaceAll)
     {
         file.close();
-        return QStringLiteral("Error: old_string 在 %1 中命中 %2 处，拒绝编辑（请补充上下文使其唯一）")
+        return QStringLiteral("Error: old_string 在 %1 中命中 %2 处，拒绝编辑"
+                              "（补充上下文使其唯一，或置 replace_all=true 全替）")
             .arg(path)
             .arg(matchCount);
+    }
+
+    // 无变化后置检：两级匹配会把 old/new 按文件主导行尾渲染，old 与 new 只差行尾时匹配
+    // 会成功但产出与原文逐字相同。放在**快照之前**——否则这次空转也吃掉一格快照额度。
+    if (edited == text)
+    {
+        file.close();
+        return QStringLiteral("Error: %1 没有实际变化，未写盘"
+                              "（old_string 与 new_string 在该文件现行行尾口径下等价）").arg(path);
     }
 
     // 保持"读全文→替换→写回"语义，仅写回改原子（QSaveFile）：防止写回中途失败毁原文件；
@@ -487,7 +528,7 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
     if (!checkpointDir.isEmpty())
         saveSnapshot(checkpointDir, abs, raw, &snapNote);
     // BOM 原样补回（见读入处注释）：编辑只应改动匹配区间，不得顺带删掉文件的编码标记
-    const QByteArray bytes = hadBom ? (kUtf8Bom + edited.toUtf8()) : edited.toUtf8();
+    const QByteArray bytes = hadBom ? (LineEnding::bom() + edited.toUtf8()) : edited.toUtf8();
     QSaveFile out(abs);
     if (!out.open(QIODevice::WriteOnly))
         return QStringLiteral("Error:%1").arg(out.errorString());
@@ -496,7 +537,10 @@ QString AgentLoop::runEditFileIn(const QStringList &roots, const QJsonObject &ar
         out.cancelWriting(); // 丢弃临时文件，不伤目标
         return QStringLiteral("Error:%1").arg(reason);
     }
-    return QStringLiteral("Edited %1%2").arg(path, snapNote);
+    // 回执带**实际替换处数**：replace_all 下静默全替而不说数量，模型无从发现自己
+    // 多换了地方（matchCount 是替换前统计的命中总数，非 replace_all 时恒为 1——
+    // >1 已在上面被拒，故此数就是真换的处数）。
+    return QStringLiteral("Edited %1 (%2 处)%3").arg(path).arg(matchCount).arg(snapNote);
 }
 
 QString AgentLoop::runGlobIn(const QStringList &roots, const QJsonObject &args)

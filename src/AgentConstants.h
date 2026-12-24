@@ -293,6 +293,17 @@ constexpr qint64 kEditFileMaxBytes = 5 * 1024 * 1024;
 // 已知边界：窗口内一个换行都没有（超长单行文件）时判为 LF，见 runWriteFileIn 注释。
 constexpr qint64 kEndingProbeBytes = 65536;
 
+// ---- edit_file 失配提示（判据单源 EditMissHint.h）----
+// `text not found` 是本工具最高频的失败，而它把「重读文件、自己找差异」的活全推回模型：
+// 一次失配 = 一次 read_file 往返 + 一轮上下文膨胀。故失配时回「文件里最接近的行」，下一轮
+// 就能改对（参照 opencode edit.ts 的 missHint）。三个数都是「提示够用 vs 别把文件吐进
+// 上下文」的权衡，不是可调参——调大即每轮多烧上下文，调小即提示失效退化为空报错。
+constexpr int kEditHintMaxLines = 12;      // 最多回几行（再多就是整段回显文件）
+constexpr int kEditHintMaxLineChars = 200; // 单行摘录上限：一行 minified 代码不该吃掉整条提示
+// new_string 短于这个长度就不做「已应用」判定：短串（`}`、`);`、`return`）满文件都是，
+// 判了只会把模型往错误方向引——这条是否定式判据，缺它即假提示。
+constexpr int kEditHintMinNewChars = 20;
+
 // ---- 图片附件闸门（s18.6 图片输入批，判据单源 ImageAttach.h）----
 // 单张落盘字节上限。超限**拒绝**而非缩放：缩放要重编码（JPEG 有损），等于把用户给的
 // 原图偷偷换掉；与 kEditFileMaxBytes 那条「超限不尝试部分读写」同族取舍。

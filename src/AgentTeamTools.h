@@ -82,6 +82,9 @@ inline QJsonArray teammateToolsDefinition()
                            qMakePair(QString(QStringLiteral("content")),
                                      QString(QStringLiteral("string")))},
                           {QStringLiteral("path"), QStringLiteral("content")}));
+        // 加 replace_all 属性、desc 保持 lcc 逐字平价不动（口径同 read_file 的 offset：
+        // 队友面 desc 是平价件，新语义由工具返回措辞自带——歧义错误里明写
+        // 「或置 replace_all=true 全替」，模型从回执学到用法，不靠 desc 预告知）
         tools.append(tool(QStringLiteral("edit_file"),
                           QStringLiteral("Replace exact text in a file once."),
                           {qMakePair(QString(QStringLiteral("path")),
@@ -89,7 +92,9 @@ inline QJsonArray teammateToolsDefinition()
                            qMakePair(QString(QStringLiteral("old_string")),
                                      QString(QStringLiteral("string"))),
                            qMakePair(QString(QStringLiteral("new_string")),
-                                     QString(QStringLiteral("string")))},
+                                     QString(QStringLiteral("string"))),
+                           qMakePair(QString(QStringLiteral("replace_all")),
+                                     QString(QStringLiteral("boolean")))},
                           {QStringLiteral("path"), QStringLiteral("old_string"),
                            QStringLiteral("new_string")}));
         tools.append(tool(QStringLiteral("glob"),

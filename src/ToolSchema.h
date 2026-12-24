@@ -101,11 +101,24 @@ QJsonArray createToolsDefinition()
     // lcc s02 原码 edit_file 漏了 required，此处修正
     // lcc s10 破坏性改名跟随：old_text/new_text → old_string/new_string（schema 与 run_edit 读键同步，
     // runEditFileIn 已改）；描述文案 s10 不变
-    tools.append(makeTool(ToolNames::EDIT_FILE, QStringLiteral("Replace exact text in a file once."),
-                          { {QStringLiteral("path"), QStringLiteral("string")},
-                            {QStringLiteral("old_string"), QStringLiteral("string")},
-                            {QStringLiteral("new_string"), QStringLiteral("string")} },
-                          {QStringLiteral("path"), QStringLiteral("old_string"), QStringLiteral("new_string")}));
+    // desc 扩写（**有意偏离** lcc 逐字平价，先例 bash / read_file desc）：desc 是模型对
+    // 「多处命中怎么办」的唯一感知来源——只加 replace_all 属性而不说用途，属性就是哑参数。
+    // 刻意不抄 opencode 那句「omit the line-number prefix, such as `1: `」：lite 的
+    // read_file 输出**不带行号前缀**，照搬即描述一个不存在的坑。
+    tools.append(makeTool(
+        ToolNames::EDIT_FILE,
+        QStringLiteral("Replace exact text in a file. old_string must match exactly once: if it "
+                       "matches several places the edit is refused - add surrounding context to "
+                       "make it unique, or set replace_all=true to replace every occurrence "
+                       "(e.g. renaming a variable). Match the file's indentation exactly; line "
+                       "endings are handled for you. A miss reports the closest matching lines "
+                       "with their file line numbers, so you can retry without rereading the "
+                       "whole file."),
+        { {QStringLiteral("path"), QStringLiteral("string")},
+          {QStringLiteral("old_string"), QStringLiteral("string")},
+          {QStringLiteral("new_string"), QStringLiteral("string")},
+          {QStringLiteral("replace_all"), QStringLiteral("boolean")} },
+        {QStringLiteral("path"), QStringLiteral("old_string"), QStringLiteral("new_string")}));
     // lcc s02 原码 glob 的 required 误写为 "require"，此处修正
     tools.append(makeTool(ToolNames::GLOB,
                           QStringLiteral("Find files matching a glob pattern; ** matches recursively."),
