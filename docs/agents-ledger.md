@@ -2581,3 +2581,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **修正**：`testLeaseCwdCanonical` 改为两档**不 SKIP**——无短名时租约 cwd 用长名，跑绑定 + 词法分支断言（文案注明 canonical 分支未实跑）；有短名时才追加 canonical 复校与「词法不同」断言。canonical 分支在当前本机与 CI 均无法实跑，属已登记限制（Qt 不解析 junction 的缺口另案）。
 - **验证**：按 CI 口径设 `LITE_TEST_MIN_PASS=3949`/`LITE_TEST_MAX_SKIP=1` 本机实跑 `pass=4818 fail=0 skip=1`，退出码 0。
 - **后续**：提交后重打附注 tag 指向新 HEAD（原本地 tag 未推送，删除重打），重走 push main → CI 绿 → push tag。
+
+
+## 发布登记回写：s18.8.3 发布动作实测（2026-12-25）
+
+- **发布动作**：`chore(release)` 提交 `67ba547` → push main → main CI run `51705250706` **failure**（跳过上限门禁，见上条补记）→ 修正提交 `d0708bd` → push main → main CI run `51708167870` `conclusion=success`（02:36:00Z）→ 附注 tag `s18.8.3` 重打到 `d0708bd`（读回字符数 `1242=1242`，`### 相对 s18.8.2 的变更`/`### 产物` 均在）→ push tag。
+- **tag 触发发布 run** `51710542109` `conclusion=success`（02:52:10Z）；Release 实测 `name=lite-harness s18.8.3`、`draft=false`、`prerelease=false`、`url=https://github.com/mowangshuying/lite-harness/releases/tag/s18.8.3`、资产 `lite-harness-s18.8.3-win64.zip` **53.6MB**（CI 资产口径；本地包 54.7MB，两产物分开登记）。
+- **登记更正**：本机与 CI（windows-2022）卷**都**禁用 8.3 短名，「短名用例靠 CI 实跑」的设想不成立；worktree 门④ canonical 分支当前无可用卷实跑，属已登记限制（Qt 不解析 junction 的缺口另案待裁决）。
+- **本批已发布。**
