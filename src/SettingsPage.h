@@ -309,6 +309,11 @@ protected:
 private:
     void retranslateUi();
 
+    // 搜索服务盒 combo 固定宽按内容重算：FluSettingsSelectBox 构造期 setFixedWidth(120)
+    // 按短标签定宽，装不下「默认（open-websearch）」（截成「默认（open-we」）。构造与
+    // retranslateUi 两处调用（0 号项随语言变、英文更长），宽度口径见实现。
+    void fitWebSearchProviderComboWidth();
+
     // 常驻文案控件引用（重译面）；局部布局/滚动视图不持文案，无需引用
     FluLabel* m_appearanceLabel = nullptr;
     FluSettingsSelectBox* m_appThemeBox = nullptr;

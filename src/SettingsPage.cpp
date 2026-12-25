@@ -865,6 +865,8 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Brave"));
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Tavily"));
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("SearXNG"));
+    // 120px 固定宽装不下首条全名（截成「默认（open-we」），按内容重算（口径见实现）
+    fitWebSearchProviderComboWidth();
     // 初值同步先于 connect：构造期 setCurrentIndex 不会误触发下方写盘流程。
     // 空串与显式 "openwebsearch" 同义（都落默认项）。认不出的存储值也落本项展示：
     // 此时消费侧 configurationProblem 仍 fail-closed 报错，用户重选任一项即把脏值洗成合法值
@@ -1363,6 +1365,22 @@ void SettingsPage::changeEvent(QEvent *event)
     BasePage::changeEvent(event);
 }
 
+void SettingsPage::fitWebSearchProviderComboWidth()
+{
+    // FluSettingsSelectBox 构造期 setFixedWidth(120) 按短标签定宽（主题/语言/权限盒最长项
+    // 都放得下），本盒首条直书默认后端全名「默认（open-websearch）」，120px 扣掉 chevron 列
+    // 与边距后只剩 ~80px 文本区，截成「默认（open-we」。按当前语言最长项重算固定宽覆盖之：
+    // 0 号项随语言变（英文「Default (open-websearch)」更长），retranslateUi 亦回此函数；
+    // 字体随 uiFontScale 缩放，fontMetrics 按现字体量宽即自动跟随。
+    // +40 = chevron 列（iconBtn 24 + FluComboBox 内 spacing 3）+ 布局外边距 6 + 文本钮边框/内距余量。
+    FluComboBox* combo = m_webSearchProviderBox->getComboBox();
+    const QFontMetrics fm(combo->fontMetrics());
+    int textWidth = 0;
+    for (int i = 0; i < combo->count(); ++i)
+        textWidth = qMax(textWidth, fm.horizontalAdvance(combo->itemText(i)));
+    combo->setFixedWidth(textWidth + 40);
+}
+
 void SettingsPage::retranslateUi()
 {
     m_appearanceLabel->setText(tr("外观与行为"));
@@ -1401,6 +1419,7 @@ void SettingsPage::retranslateUi()
                                           "需先执行 `open-websearch serve`；"
                                           "Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。"));
     m_webSearchProviderBox->getComboBox()->setItemText(0, tr("默认（open-websearch）"));
+    fitWebSearchProviderComboWidth(); // 英文项更长，宽度随重译语言重算
     if (m_webSearchKeyCard)
         m_webSearchKeyCard->retranslate();
     if (m_webSearchEndpointCard)
