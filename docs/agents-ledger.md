@@ -2561,3 +2561,14 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **成因**：全库调研两批曾把它登记为候选「旧版回滚期间新建的会话在新版里整体失去索入口（数据仍在 `sessions/<id>`）」，并给出「按 dataId 只补缺不覆盖」与「告警保留文件」两案；用户裁决旧索引体系整体舍弃，旧表不再视为数据源——与既有「四分支顺序不可颠倒、绝不回写」裁决一致，AGENTS 架构节 SessionStore 行无需改动。
 - **防重查**：分支②的行为是裁决结果，**不是缺陷**；后续审查勿再登记。旧 `index.json` 在分支②被删除属预期。
 - **本轮无代码改动**（仅本登记）。
+
+
+## 发布登记：s18.8.3（2026-12-25）
+
+- **授权**：用户本轮明确要求「发布新版本s18.8.3」，发布流程整条启动。
+- **段数闸门**：`s18.8.3` **三段形修订位**（阶段 s18 内第十八个发布版，延续 s18.8.1/s18.8.2 先例）；`parseVersion` 自 s18 起认一/二/三段，本次 bump **无需放宽判据**（tst_updaterules 三段断言沿用）。
+- **bump 面**（行为一行、文档 grep）：`CMakeLists.txt`（首行活注释 当前 s18.8.3/数字段 18.8.3、发布历史链**追加** `→ s18.8.3`、新增 s18.8.3 说明块、`project VERSION 18.8.3`、LITE_VERSION 注释）、`README.md` ×5、`docs/doc.md` ×6、`src/App.cpp` ×1、`src/SettingsPage.cpp` ×1（后两处为注释示例）。`git grep 18.8.2` 余量只在 CMake 历史链/旧版说明块与本台账历史登记，`18.8.3` 共 13 处。
+- **验证**：全量 Release 构建零 error（含重配置）；`build/bin/lite-harness.exe` 09:52:12；带夹具 `pass=4814 fail=0 skip=2`，`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`；`cpack` 出 `lite-harness-s18.8.3-win64.zip`（54.7MB、75 条目、`lite-harness-s18.8.3-win64/bin/lite-harness.exe` 在位）。**exe 内版本串按 UTF-16 核对**：`s18.8.3` 命中 **1**、`s18.8.2` **零残留**、前缀 `s18.8` 命中 1。
+- **P0**（改动面=版本 bump + 工具/引擎修复）：dev 实例两轮 `ALIVE_AFTER_12S=True`、标题 `lite-harness`、`CloseMainWindow` 干净退出；UIA 文本树未扫到侧栏页脚版本串（文本节点 29/7、0 命中），版本展示以 UTF-16 探针为准，页脚沿 `applicationVersion()` 单源未改。stderr 见 `can't open file for write !`（dev 布局日志目录，非本批引入）。
+- **发布动作**：`chore(release)` 提交 → push main → 附注 tag `s18.8.3`（`--cleanup=verbatim`，读回字符数校验）→ push tag。
+- **本批已发布**。
