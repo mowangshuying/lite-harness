@@ -11,6 +11,7 @@
 #include "BackgroundTasksManager.h" // formatBashResult：非零退出码前缀，与主循环前台/后台分支同口径
 #include "ContextTrim.h"    // 成组裁剪内核与目标比单源（队友共用，tst_contexttrim 直测）
 #include "CompactTokens.h"  // 会话体 token 估算单源（压缩 current 口径）
+#include "SubAgentRules.h"  // 判据纯头（白名单过滤/文案单源，tst_subagentrules 直测）
 
 #include <QDebug>
 #include <QJsonDocument>
@@ -26,48 +27,7 @@ namespace {
 // 子代理轮次预算：每次发起请求消耗一轮（lcc 9165f8f 后子代理不再触发 Stop，见最终回答分支）。
 // 用户裁决改与主循环一致：上限取 maxToolIterationsValue()（config.json 可设置，默认 500），
 // 于 start() 入口快照进 m_maxTurns，单次运行中不随设置变动（同主循环回合入口快照纪律）。
-
-// 子代理工具白名单（lcc s06 subTools）：主循环 7 工具定义中的前 5 个，
-// 定义逐字共享（todo_write/task 不进子表，模型幻觉调用也只落 Unknown 回填）。
-// 注：全量定义由成员函数取得后传入（createToolsDefinition 为 AgentLoop 私有静态，
-// friend 权限仅覆盖 SubAgent 成员，不覆盖本自由函数）
-QJsonArray filterSubTools(const QJsonArray &all)
-{
-    static const QSet<QString> allowed = {
-        ToolNames::BASH, ToolNames::READ_FILE, ToolNames::WRITE_FILE,
-        ToolNames::EDIT_FILE, ToolNames::GLOB, ToolNames::GREP,
-    };
-
-    QJsonArray sub;
-    for (const QJsonValue &value : all)
-    {
-        const QJsonObject function = value.toObject().value(QStringLiteral("function")).toObject();
-        const QString name = function.value(QStringLiteral("name")).toString();
-        if (!allowed.contains(name))
-            continue;
-
-        if (name == ToolNames::BASH)
-        {
-            // 子代理 bash 专用（lcc s11 95242de sub_bash_info 等价）：从 schema  properties
-            // 剔除 run_in_background——schema 层禁止后台（执行层双保险见 SubAgent::executeTool）。
-            // QJsonObject 隐式共享，逐层拷贝修改即深拷贝语义（lcc deepcopy 的 lite 等价）
-            QJsonObject tool = value.toObject();
-            QJsonObject fn = tool.value(QStringLiteral("function")).toObject();
-            QJsonObject params = fn.value(QStringLiteral("parameters")).toObject();
-            QJsonObject props = params.value(QStringLiteral("properties")).toObject();
-            props.remove(QStringLiteral("run_in_background"));
-            params[QStringLiteral("properties")] = props;
-            fn[QStringLiteral("parameters")] = params;
-            tool[QStringLiteral("function")] = fn;
-            sub.append(tool);
-            continue;
-        }
-
-        sub.append(value);
-    }
-    return sub;
-}
-
+// 白名单过滤判据已抽 SubAgentRules.h 纯头（tst_subagentrules 直测），本 TU 只留薄壳。
 } // namespace
 
 SubAgent::SubAgent(AgentLoop *host, QObject *parent, const QString &workDir,
@@ -83,17 +43,18 @@ SubAgent::SubAgent(AgentLoop *host, QObject *parent, const QString &workDir,
 
 QString SubAgent::subSystemPrompt(const QString &workDir)
 {
+    // 判据单源在 SubAgentRules.h（禁翻区，tst_subagentrules 钉形态），本壳只转发。
     // lcc s06 原文为两段相邻字面量拼接（句间无空格），按规格裁决规整为正常空格——
-    // 此处为与 lcc 文本的有意偏差之一（主循环 prompt 保留无空格quirk，见 AgentLoop.cpp）
-    return QStringLiteral("You are a coding agent at %1. Complete the given task, then return a concise final answer.")
-        .arg(workDir);
+    // 有意偏差登记见纯头与 SubAgent.h 类注释。
+    return SubAgentRules::systemPrompt(workDir);
 }
 
 QJsonArray SubAgent::subToolsDefinition()
 {
-    // 静态成员内调用私有静态（friend 生效），白名单过滤交给匿名 ns 自由函数。
-    // 请求装配与压缩 overhead 折算共用本单源，防两处各滤一份漂移。
-    return filterSubTools(AgentLoop::createToolsDefinition());
+    // 静态成员内调用私有静态（friend 生效），白名单过滤与 bash 剥参单源在
+    // SubAgentRules.h::filterSubTools（纯头）。请求装配与压缩 overhead 折算共用
+    // 本单源，防两处各滤一份漂移。
+    return SubAgentRules::filterSubTools(AgentLoop::createToolsDefinition());
 }
 
 bool SubAgent::compactMessages(qsizetype targetTokens)
@@ -137,8 +98,7 @@ void SubAgent::startChatRequest()
     // 轮次预算：入口快照 m_maxTurns（与主循环同源）内未产出最终答案则以停跑文案收尾
     if (m_turns >= m_maxTurns)
     {
-        finish(QStringLiteral("Subagent stopped after %1 turns without a final answer.")
-                   .arg(m_maxTurns));
+        finish(SubAgentRules::turnBudgetStopText(m_maxTurns));
         return;
     }
     ++m_turns;
@@ -187,7 +147,7 @@ void SubAgent::startChatRequest()
 
             // extract_text 等价：OpenAI 形态下 content 即纯文本；空内容按 lcc 兜底文案
             const QString text = fullMsg.value(QStringLiteral("content")).toString();
-            finish(text.isEmpty() ? QStringLiteral("(no summary)") : text);
+            finish(text.isEmpty() ? SubAgentRules::noSummaryFallback() : text);
             return;
         }
 
@@ -222,7 +182,7 @@ void SubAgent::startChatRequest()
 
         // API 失败以字符串结果回给主模型（lcc except → return "Error: ..."），
         // 不触发主循环 error 信号、不中断主循环
-        finish(QStringLiteral("Error: subagent API call failed: %1").arg(msg));
+        finish(SubAgentRules::apiFailedText(msg));
     });
 }
 

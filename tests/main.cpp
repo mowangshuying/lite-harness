@@ -97,6 +97,8 @@ int tst_slashcompletion(); // s18.10 输入框 `/` 补全纯判据（SlashComple
 int tst_sidebarmodel();    // 侧栏/下拉模型显示判据单源（SidebarModelSource.h）：空值/精确 ref/routeRef 表序兜底（防「显示甲家打到乙家」）/非规范 id 反推裸名/route 查无退裸名首条/全落空 -1 + 接线读源断言（薄壳转发、setSessionMeta 单点），零夹具恒跑
 int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 抽头批，QOpenAi.cpp 链 Qt6::Network 进不了本目标）：重试判定 429/5xx 与 4xx 分界/指数退避钳 [0,6] 防位移 UB/尾斜杠归一与端点拼装/错误体解析核（残体合并+message[code]+截400+空体回落）/529 换模三条件（达界+配置非空+未消耗），零夹具恒跑
 int tst_replaychunk();         // 长会话分帧回放纪律（读 src/ChatSessionPage.cpp 剥注释后断言）：两档常量值钉 40/5 与阈值>帧/replayHistory 分流+游标置位+禁输入/续帧 singleShot(0,this) 让出且不碰 m_replaying 与贴底/末帧独占 m_replaying 落地+唯一贴底+恢复输入+游标复位+模型三步/restoreFromDisk 尾三步已挪走/clearMessageStream 中止防御/零线程，零夹具恒跑
+int tst_subagentrules();       // SubAgent 判据纯头（SubAgentRules.h 抽头批，SubAgent.cpp 链 Qt6::Network 进不了本目标）：白名单 6 件过滤与顺序保持/bash 剥 run_in_background（schema 层禁后台）与非白名单剔除/透传逐字段相等/system prompt 锚点/停跑与兜底与 API 失败文案，零夹具恒跑
+int tst_teamrules();           // TeammateRuntime 判据纯头（TeammateRules.h 抽头批，TeammateRuntime.cpp 带编排依赖进不了本目标）：system prompt 插值与修④段/任务卡三段逐字含空行形态/锚外推同口径算术与无效四分支/锚采纳守卫边界/shutdown ack/信箱类型归一与托盘文案/消息形态三件（role 字面量·tool_calls 条件插入·tool 三键），零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -277,6 +279,24 @@ int tst_replaychunk();         // 长会话分帧回放纪律（读 src/ChatSess
 // （4910×0.9≈4419 取整，仍留约 10% 余量）。工程教训：并行改动与本批撞车时 main.cpp 曾出现
 // 声明/floors/注册各两份——套件跑两遍、floors 表重名使第二表项永远 -1 触发 GATE FAIL
 // 「未被执行」，门禁②如期拦住重复登记。
+// 判据抽头批（SubAgent + TeammateRuntime）+85（新增整套 tst_subagentrules 27 条守
+// src/SubAgentRules.h 纯头：白名单 6 件过滤与顺序保持 / bash 剥 run_in_background（schema
+// 层禁后台，执行层双保险在 SubAgent::executeTool）/ 非白名单与无名条目剔除 / 非 bash 透传
+// 逐字段相等 / system prompt 锚点与纯函数 / 停跑·兜底·API 失败三文案逐字；新增整套
+// tst_teamrules 58 条守 src/TeammateRules.h 纯头：system prompt 插值与修④段四短语 /
+// 任务卡三段逐字含前导空行与空 description 照拼空行（FIND-H 判据本体）/ 锚外推同口径
+// 算术与无效四分支 -1 / 锚采纳守卫边界对 / shutdown ack 两键 / 信箱类型归一与托盘文案 /
+// 消息形态三件（role 字面量·tool_calls 条件插入·tool 三键）。两生产 TU 进不了测试目标
+//（SubAgent.cpp 链 Qt6::Network；TeammateRuntime.cpp include AgentTeamsManager/MessageBus
+// 带编排依赖且带 moc），判据抽纯头直测、生产 TU 留薄壳转发（SubAgent 6 处 / TeammateRuntime
+// 14 处；锚无效的 -1 回落分支留薄壳侧——全量估算依赖 CompactManager 链 Network），
+// 零覆盖名单随之只剩 AgentLoop 主循环本体。两套件均零夹具恒跑，两口径等量上涨；
+// teamrules 首轮 floors 预填 61 被 GATE②拦下（静态点数≠实跑数，老教训被自家门禁抓了现行），
+// 按实跑校准 58）后全表求和 = 3660，而无夹具实跑已到 3960（差 300 = qopenairules 批登记的
+// 既有欠账，floor 只朝下约束无需抬；求和与实跑只在清欠账批强制对上）→ 无夹具实跑
+// pass=3960 fail=0 skip=36；带夹具实跑 pass=4995 fail=0 skip=1（套件三口径 73/73/73）。
+// CI LITE_TEST_MIN_PASS 4419→**4495**（4995×0.9≈4495.5 取整，仍留约 10% 余量）。
+// 上面 3875/4910 那组是长会话回放冻结治理批现值，原样保留。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -331,6 +351,8 @@ static const SuiteFloor kSuiteFloors[] = {
     {"sidebarmodel", 17},
     {"qopenairules", 54},
     {"replaychunk", 26},
+    {"subagentrules", 27},
+    {"teamrules", 58},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -494,6 +516,11 @@ int main()
  // 超过则 5 条/帧 + singleShot(0) 让出）。页面链 Widgets 进不了本目标，分帧的跨函数
  // 纪律（m_replaying 只在末帧落地、贴底只在末帧、输入守卫成对、零线程）读源码钉死
  failed += runSuite("replaychunk", tst_replaychunk);
+ // 判据抽头批（SubAgent + TeammateRuntime）：两个生产 TU 分别链 Qt6::Network / 带编排
+ // 依赖进不了测试目标，判据抽纯头（SubAgentRules.h/TeammateRules.h）由本两套件直测，
+ // 生产 TU 留薄壳转发——零覆盖名单随之只剩 AgentLoop 主循环本体
+ failed += runSuite("subagentrules", tst_subagentrules);
+ failed += runSuite("teamrules", tst_teamrules);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

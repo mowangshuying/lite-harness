@@ -2667,3 +2667,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **结论（防重复提议再升级）**：分帧参数维持 5 条/帧不动——首帧（用户可感关键指标）已压到 22ms；压总时长需调大帧（10 条/帧 → 总时长 ~2.2s、首帧 ~30ms），两指标此消彼长，当前取点符合「首帧优先」。剩余候选（history.json 每工具批全量重写、MemoryManager 索引重建 O(n²)）维持不推荐：前者收益有限且触碰 QSaveFile 原子写红线，后者量级不可感。**性能线维持暂停，除非新的用户可感场景。**
 - **工程教训**：① 合成消息循环计数偏差致首轮 446 条（目标 530+），重写 130 轮后 546 条达标——合成数据写盘后必须 ConvertFrom-Json 回读计数；② UIA 点击同名导航项（两条「简单测试下web_sea...」）会点错会话——按 Y 坐标区分导航序后命中，PERF msgs=29（≤40 同步路径，95ms≈3.3ms/条与台账基线吻合）即「点错但数据仍有效」的实证；③ 测试实例与宿主（Desktop 安装目录）并存时，UIA 查找窗口必须按 ProcessId 属性条件限定，否则 FindFirst 随机命中宿主窗口。
 - **本批无代码改动**（插桩已还原、合成数据已还原；实测数字入本登记与分帧回放批验证段互指）。
+
+
+## SubAgent + TeammateRuntime 判据抽头：零覆盖名单只剩 AgentLoop 主循环（2026-12-25）
+
+- **背景**：agents-tests durable ③ 的零覆盖名单原四项（AgentLoop 家族/SubAgent/TeammateRuntime/QOpenAi），QOpenAi 已随抽头批做完（tst_qopenairules）；本批做完 SubAgent 与 TeammateRuntime——两 TU 物理上进不了只链 Qt6::Core 的测试目标（SubAgent.cpp include QOpenAi.h 链 Qt6::Network；TeammateRuntime.cpp include AgentTeamsManager/MessageBus/TaskStore 且带 moc），零覆盖是结构性的，抽头是唯一正道。**本批完成后名单只剩 AgentLoop 主循环本体**，AGENTS.md durable ③ 同步改写（顺带清掉已过时的「QOpenAi 函数局部 static 单例无注入点」括号句——setStreamFactory 注入缝随抽头批已加）。
+- **抽头面**：`src/SubAgentRules.h`（filterSubTools 白名单 6 件 + bash 剥 run_in_background / system prompt / 停跑·兜底·API 失败三文案）；`src/TeammateRules.h`（system prompt 含修④段 / 任务卡三段（FIND-H 判据本体，前导空行形态）/ 锚外推与锚采纳守卫 / shutdown ack / 信箱类型归一与托盘文案 / 消息形态三件）。生产 TU 薄壳化：SubAgent.cpp 6 处转发、TeammateRuntime.cpp 14 处转发；锚无效的 -1 回落分支留薄壳侧（全量估算依赖 CompactManager 链 Network）。
+- **防回归设计**：锚外推断言用「与实现同一算术手工比对」钉口径不钉字面量（estimateTokens 内部归 tst_agentconst/tst_compacttokens）；任务卡三段钉「空 description 无分支照拼空行」与「任务卡段带前导空行 / 自拉活段不带」两族形态；锚守卫钉「==size 收、size+1 拒」边界对。
+- **测试**：新套件 `tst_subagentrules` 27 条 + `tst_teamrules` 58 条（floors 登 27/58，均零夹具恒跑，两口径等量上涨）。**GATE② 拦下自家登记误差**：teamrules floors 首轮按静态点数预填 61，实跑 58，门禁②当场红（`pass=58 < 下界 61`）——「静态点数须另标、不可混写」的老教训被自家门禁抓了现行，按实跑校准 58。
+- **验证**：Release **全目标**构建零 error（薄壳化后的 SubAgent.cpp/TeammateRuntime.cpp 生产 TU 重编 + 主 exe 重链，`lite-harness.exe` 时间戳更新到本轮；测试目标按 GLOB 纪律先重配置再建）；无夹具 `pass=3960 fail=0 skip=36`（`SUITE subagentrules 27/0`、`SUITE teamrules 58/0`）、带夹具 `pass=4995 fail=0 skip=1`，两口径均 EXIT=0 无 GATE FAIL；门禁三件套全开（MIN_PASS=4495 + MAX_SKIP=1 + TMPROOT）自 build 目录 ctest 复跑见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed`、CTEST_EXIT=0；floors 全表求和 3660 与无夹具实跑差 300 系 qopenairules 批登记的既有欠账（floor 只朝下约束，清欠账批才强制对上）。CI `LITE_TEST_MIN_PASS` 4419→4495（4995×0.9≈4495.5 取整，余量约 10%）。
+- **本批未发布**（待授权提交）。

@@ -53,7 +53,7 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - **CI 门禁:** 构建后、打包前；注入 `LITE_TEST_TMPROOT` 与 `LITE_TEST_MIN_PASS`（断言下界，`tests/main.cpp` 判定——SKIP 不产生断言也不报失败，下界防假绿）；`TIMEOUT 600`。
 - **新增套件:** `tests/tst_<模块>.cpp` 暴露 `int tst_<模块>()`（`TestHarness::check`、返回本套件失败数），`tests/main.cpp` 加一行；GLOB 自动纳入。测试直接 `#include` 生产头。
 - **骨架取舍:** 不引 `Qt6::Test`/moc；`check` 失败不中断；计数用 C++17 inline 函数内 static。
-- **三条 durable:** ① 气泡账本守「视图分配不碰账本 / 取视图先于写账本 / 置空视图必配清零账本」；② 带非 QtCore 依赖的 TU 不得为凑覆盖率塞进测试目标，先抽纯头；③ **勿高估覆盖面**——`AgentLoop` 家族、`SubAgent`、`TeammateRuntime`、`QOpenAi` 仍零覆盖（`QOpenAi` 函数局部 static 单例无注入点），靠编译期等价 + 冒烟 + 清单篇。套件/断言数见台账。
+- **三条 durable:** ① 气泡账本守「视图分配不碰账本 / 取视图先于写账本 / 置空视图必配清零账本」；② 带非 QtCore 依赖的 TU 不得为凑覆盖率塞进测试目标，先抽纯头；③ **勿高估覆盖面**——`AgentLoop` 家族仍零覆盖；`SubAgent`/`TeammateRuntime`/`QOpenAi` 判据已抽纯头（`SubAgentRules.h`/`TeammateRules.h`/`QOpenAiRules.h`，tst_subagentrules/tst_teamrules/tst_qopenairules 直测），薄壳本体不再单列零覆盖，靠编译期等价 + 冒烟 + 清单篇。套件/断言数见台账。
 - **行数口径:** `Get-Content` 默认按 GBK 解码无 BOM UTF-8，中文尾字节吞 `0x0A` 并两行。**登记行数须用 `-Encoding UTF8` 或 `[IO.File]::ReadAllLines`，并与 LF 字节计数交叉验证**。
 - **断言数口径:** 提交信息只写实跑数，静态点数（`check` 调用点）须另标、不可混写；推算链不得当实跑。**CI 下界留约 10% 余量**，勿逼到满量（夹具缺 TMPROOT 整组 SKIP 会误红）。
 - **StreamRate 两层口径:** 聚合与 last 归属是两件事。`Meter::beginTurn()` 每请求置位、**只降级归属不清账**；纯 tool_calls 回合无增量起点时 last 仍是上一个可定窗，UI 措辞必须说「上一可定窗」而非「本轮」。文案走 `tr()`，措辞分叉即新词条——跑 `scripts/update-i18n.ps1`（不是 `update_i18n` 陷阱目标）。

@@ -4,6 +4,11 @@
 // P2 交付边界：不含 ChatStream / 网络依赖（钉死第 1 条）。真实 LLM 回合由 P3 宿主
 // 经 turnRequested → deliverTurnResult 闭环驱动；本 TU 只落状态迁移、信箱协议、
 // 对话记录装配与租约三时点清算。
+//
+// 判据抽头：发往 LLM 的 C 类串（system prompt、任务卡三段）、上下文锚簿记算术、
+// 信箱托盘与 shutdown ack 文案、OpenAI 消息形态三件抽 TeammateRules.h 纯头
+// （tst_teamrules 直测——本 TU include AgentTeamsManager/MessageBus 带编排依赖，
+// 进不了只链 Qt6::Core 的测试目标）；本 TU 留薄壳转发 + 编排状态机。
 
 #include "TeammateRuntime.h"
 #include "LiteLog.h"
@@ -13,6 +18,7 @@
 #include "AgentTeamsManager.h"
 #include "CompactManager.h"
 #include "ContextTrim.h" // 成组裁剪内核与目标比单源（子代理共用，tst_contexttrim 直测）
+#include "TeammateRules.h" // 判据纯头（system prompt/任务卡三段/锚簿记/信箱文案/消息形态，tst_teamrules 直测）
 #include "MessageBus.h"
 #include "TaskStore.h"
 
@@ -61,14 +67,13 @@ void TeammateRuntime::refreshContextBudget(qsizetype fullBudgetTokens)
 // 同口径（AgentConst::estimateTokens 串行化一致）。锚失效（改写/越界/未锚）回落全量。
 qsizetype TeammateRuntime::estimatedContextTokens() const
 {
-    if (m_anchorPromptTokens > 0 && !m_rewrittenSinceAnchor && m_anchorMessageCount >= 0
-        && m_anchorMessageCount <= m_messages.size()) {
-        qint64 total = m_anchorPromptTokens;
-        for (int i = m_anchorMessageCount; i < m_messages.size(); ++i) {
-            total += AgentConst::estimateTokens(
-                QString::fromUtf8(QJsonDocument(m_messages.at(i)).toJson(QJsonDocument::Compact)));
-        }
-        return qMax<qint64>(0, total);
+    // 锚外推测据单源在 TeammateRules.h::anchorExtrapolatedTokens（tst_teamrules 直测）：
+    // 锚有效返回外推值；-1 = 锚无效（prompt<=0/改写/越界）→ 回落全量估算。全量估算
+    // 依赖 CompactManager（链 Network 进不了测试目标），故不进纯头，薄壳侧保留。
+    const qint64 anchored = TeammateRules::anchorExtrapolatedTokens(
+        m_messages, m_anchorPromptTokens, m_anchorMessageCount, m_rewrittenSinceAnchor);
+    if (anchored >= 0) {
+        return static_cast<qsizetype>(anchored);
     }
     return CompactManager::estimateTokens(m_messages) + m_overheadTokens;
 }
@@ -79,7 +84,9 @@ qsizetype TeammateRuntime::estimatedContextTokens() const
 void TeammateRuntime::adoptUsageAnchor(const QJsonObject &usage, int countAtSend)
 {
     const double promptTokens = usage.value(QStringLiteral("prompt_tokens")).toDouble();
-    if (promptTokens <= 0 || countAtSend < 0 || countAtSend > m_messages.size()) {
+    // 锚采纳守卫判据单源在 TeammateRules.h::anchorAdoptable（tst_teamrules 直测）：
+    // prompt<=0 / countAtSend<0 / 越界 → 拒锚回落全量。
+    if (!TeammateRules::anchorAdoptable(promptTokens, countAtSend, m_messages.size())) {
         return;
     }
     m_anchorPromptTokens = static_cast<qint64>(promptTokens);
@@ -161,33 +168,11 @@ TeammateRuntime::TeammateRuntime(const QString &name, const QString &role,
     connect(m_heartbeat, &QTimer::timeout, this, &TeammateRuntime::onHeartbeat);
 }
 
-// lcc :811-821 逐字。禁翻区：发往 LLM 的 C 类串，永不 tr()。
+// lcc :811-821 逐字 + 修④ prompt 硬约束段。禁翻区：发往 LLM 的 C 类串，永不 tr()。
+// 判据单源在 TeammateRules.h::systemPrompt（tst_teamrules 钉形态），本壳只转发。
 QString TeammateRuntime::systemPrompt() const
 {
-    return QStringLiteral(
-               "You are '%1', a %2. Use tools to complete the assigned Task, then "
-               "call complete_task and report a concise result. If the first user "
-               "message contains [Assigned task], that Task is already claimed; do "
-               "not call claim_task for it again. When asked for a plan, call "
-               "submit_plan and wait for approval before bash or file changes. "
-               "File and shell tools use the Task's working directory; that "
-               "directory is not a sandbox. The runtime delivers your final text "
-"to Lead. Use send_message only for intermediate coordination, and "
-                "address the coordinator as 'lead'.")
-        // 修④ prompt 硬约束（有意偏离 lcc，防队友无限工具循环）：完成判定与收尾契约。
-        // 要点：只有任务 description 里的交付物真实产出后才算完成；结束报告必须是无
-        // 工具调用的纯文本总结回合；不得提前 complete_task，也不得在交付后再灌水工具。
-        .arg(m_name, m_role)
-        + QStringLiteral(
-            " Treat the task as finished only when every deliverable named in the "
-            "task description actually exists and no further tool call would change "
-            "your report. When done, call complete_task, then end your turn with a "
-            "plain-text summary that contains NO tool calls — that final text-only "
-            "message is delivered to Lead as your result. Do not call complete_task "
-            "before the deliverables exist, and do not keep issuing tool calls after "
-            "they do: if the next round would only restate facts already written, "
-            "stop and finish instead of looping. While your plan is pending approval, "
-            "do not run file/shell tools or call complete_task.");
+    return TeammateRules::systemPrompt(m_name, m_role);
 }
 
 // lcc run()/__init__ 首条装配 :825-837 + work() 步① :944-946 的首轮 drain。
@@ -232,16 +217,13 @@ void TeammateRuntime::start()
             finish();
             return;
         }
-        // Gate② FIND-H 修复（M3 扩形）：恢复 lcc 任务卡 description 行——lcc :829-832
-        // 现文逐字："\n\n[Assigned task {id}] {subject}\n{description}\nWork directory: {cwd}"。
-        // lcc 对空 description 无分支（f-string 直接插值成空行），lite 同形照拼。
-        content += QStringLiteral("\n\n[Assigned task %1] %2\n%3\nWork directory: %4")
-                       .arg(assigned->id, assigned->subject, assigned->description, cwd);
+        // Gate② FIND-H 修复（M3 扩形）：恢复 lcc 任务卡 description 行。段拼装判据
+        // 单源在 TeammateRules.h::assignedTaskSection（tst_teamrules 直测，含空行形态）。
+        content += TeammateRules::assignedTaskSection(
+            assigned->id, assigned->subject, assigned->description, cwd);
     }
     if (m_requirePlan) {
-        content += QStringLiteral(
-            "\n\n[Plan required] Submit a plan and wait for Lead approval before "
-            "changing files or using bash.");
+        content += TeammateRules::planRequiredSection(); // 段文案单源（tst_teamrules 直测）
     }
     appendUser(content);
 
@@ -323,11 +305,11 @@ void TeammateRuntime::onHeartbeat()
             finish();
             return;
         }
-        // Gate② FIND-H 修复：description 行恢复，逐字对齐 lcc :1015-1021 现文
-        // "[Auto-claimed task {id}] {subject}\n{description}\nWork directory: {cwd}"
-        //（lcc 空 description 同样无分支，照拼空行）。
-        appendUser(QStringLiteral("[Auto-claimed task %1] %2\n%3\nWork directory: %4")
-                       .arg(next->id, next->subject, next->description, cwd));
+        // Gate② FIND-H 修复：description 行恢复，段拼装判据单源在
+        // TeammateRules.h::autoClaimSection（tst_teamrules 直测；lcc 空 description
+        // 无分支照拼空行，同任务卡段口径）。
+        appendUser(TeammateRules::autoClaimSection(
+            next->id, next->subject, next->description, cwd));
         leaveIdle();
         m_manager->setTeammateStatus(m_name,
                                      AgentTeamsManager::TeammateStatus::Working);
@@ -345,8 +327,8 @@ bool TeammateRuntime::handleInbox(const QVector<BusMessage> &inbox)
 {
     m_pendingTray.clear();
     for (const BusMessage &msg : inbox) {
-        const QString msgType =
-            msg.type.isEmpty() ? QStringLiteral("message") : msg.type;
+        // 信箱类型归一判据单源在 TeammateRules.h::inboxTypeName（tst_teamrules 直测）。
+        const QString msgType = TeammateRules::inboxTypeName(msg.type);
 
         if (msgType == QLatin1String("shutdown_request")) {
             QString out;
@@ -354,12 +336,12 @@ bool TeammateRuntime::handleInbox(const QVector<BusMessage> &inbox)
                 appendTrayNotice(out); // [Ignored shutdown request: ...]
                 continue;
             }
-            QJsonObject ack;
-            ack.insert(QStringLiteral("request_id"), out);
-            ack.insert(QStringLiteral("approve"), true);
+            // ack JSON 形态（request_id + approve=true）与回执文案单源在 TeammateRules.h
+            //（shutdownAck/shutdownAcknowledgedText，tst_teamrules 直测）。
             m_bus->send(m_name, QStringLiteral("lead"),
-                        QStringLiteral("Shutdown acknowledged."),
-                        QStringLiteral("shutdown_response"), ack);
+                        TeammateRules::shutdownAcknowledgedText(),
+                        QStringLiteral("shutdown_response"),
+                        TeammateRules::shutdownAck(out));
             // 有意丢弃已攒托盘（lcc :913-914 语义：return True 前不 append 托盘）——
             // 模型永远看不见关机信本身；顺序陷阱：批内 shutdown 夹中间时，
             // 它后面的信已被破坏性读取 unlink，永久丢失（lcc :906-909 同款接受）。
@@ -374,13 +356,13 @@ bool TeammateRuntime::handleInbox(const QVector<BusMessage> &inbox)
             continue;
         }
 
+        // 托盘文案单源在 TeammateRules.h（trayPlanRequired/trayFromMessage，tst_teamrules 直测）。
         if (msgType == QLatin1String("plan_request")) {
-            appendTrayNotice(QStringLiteral("[Plan required] %1").arg(msg.content));
+            appendTrayNotice(TeammateRules::trayPlanRequired(msg.content));
             continue;
         }
 
-        appendTrayNotice(
-            QStringLiteral("[Message from %1] %2").arg(msg.from, msg.content));
+        appendTrayNotice(TeammateRules::trayFromMessage(msg.from, msg.content));
     }
 
     if (trayHasContent()) {
@@ -638,36 +620,24 @@ void TeammateRuntime::leaveIdle()
     }
 }
 
+// 消息形态三件（user/assistant/tool）判据单源在 TeammateRules.h（tst_teamrules 直测）。
 void TeammateRuntime::appendUser(const QString &content)
 {
-    QJsonObject msg;
-    msg.insert(QStringLiteral("role"), QStringLiteral("user"));
-    msg.insert(QStringLiteral("content"), content);
-    m_messages.append(msg);
+    m_messages.append(TeammateRules::userMessage(content));
 }
 
 // 有意偏离（信封形态，登记）：lcc Anthropic content-block 列表 → lite OpenAI 形
 // {role, content[, tool_calls]}（与 SubAgent/AgentLoop 全仓消息形状同源）。
 void TeammateRuntime::appendAssistant(const QString &text, const QJsonArray &toolCalls)
 {
-    QJsonObject msg;
-    msg.insert(QStringLiteral("role"), QStringLiteral("assistant"));
-    msg.insert(QStringLiteral("content"), text);
-    if (!toolCalls.isEmpty()) {
-        msg.insert(QStringLiteral("tool_calls"), toolCalls);
-    }
-    m_messages.append(msg);
+    m_messages.append(TeammateRules::assistantMessage(text, toolCalls));
 }
 
 void TeammateRuntime::appendToolResult(const QString &callId, const QString &output)
 {
-    // lite 消息形态（SubAgent.cpp:279-283 同款）：lcc :971-974 的 tool_result 块
-    // 是同一事实的另一种信封。
-    QJsonObject msg;
-    msg.insert(QStringLiteral("role"), QStringLiteral("tool"));
-    msg.insert(QStringLiteral("tool_call_id"), callId);
-    msg.insert(QStringLiteral("content"), output);
-    m_messages.append(msg);
+    // lite 消息形态（SubAgent 同款）：lcc :971-974 的 tool_result 块是同一事实的
+    // 另一种信封。形态判据在 TeammateRules.h::toolResultMessage。
+    m_messages.append(TeammateRules::toolResultMessage(callId, output));
 }
 
 void TeammateRuntime::appendTrayNotice(const QString &text)
