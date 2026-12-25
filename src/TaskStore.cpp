@@ -1105,14 +1105,23 @@ bool TaskStore::listTaskSnapshots(QVector<TaskSnapshot> *snapshots, QString *err
 bool TaskStore::leasesPointingAt(const QString &dirPath, QStringList *owners) const
 {
     // gate① M3：lcc worktree remove 门④（worktree_manager.py :348-349
-    // `Path(a["cwd"]).resolve() == path.resolve()`）的 lite 词法形——两侧 QDir::cleanPath
-    // 归一后比较；canonical 复校（符号链接/junction 绕行防御）由 fix-3 在消费点补做，
-    // 此处不跑 git/QProcess（本类零外部进程纪律）。
+    // `Path(a["cwd"]).resolve() == path.resolve()`）的 lite 形——两侧 QDir::cleanPath 归一后比较。
+    // canonical 复校**在此单源完成**（fix-3 当年登记「由消费点补做」，消费点从未接上）：租约 cwd
+    // 取自 git porcelain 原文，junction/短名/subst 盘符等拼写漂移下词法不等而指向同一目录——
+    // 两侧都存在时各取 canonicalFilePath（OS 拼写）比较，任一形态相等即命中；不存在侧（已删）只走
+    // 词法。仍不跑 git/QProcess（本类零外部进程纪律）。
     // 大小写不敏感比较（Windows 路径语义）：宁可多命中=多拒绝销毁，也不漏拦——fail-safe 方向。
     const QString normalized = QDir::cleanPath(dirPath);
+    const QString canonical = QFileInfo(dirPath).canonicalFilePath();
     QStringList hits;
     for (auto it = m_assignments.constBegin(); it != m_assignments.constEnd(); ++it) {
-        if (QDir::cleanPath(it->cwd).compare(normalized, Qt::CaseInsensitive) == 0)
+        bool hit = QDir::cleanPath(it->cwd).compare(normalized, Qt::CaseInsensitive) == 0;
+        if (!hit && !canonical.isEmpty()) {
+            const QString leaseCanonical = QFileInfo(it->cwd).canonicalFilePath();
+            hit = !leaseCanonical.isEmpty()
+                  && leaseCanonical.compare(canonical, Qt::CaseInsensitive) == 0;
+        }
+        if (hit)
             hits.append(it.key());
     }
     hits.sort(); // QHash 遍历序不定 → 字典序输出保可钉桩

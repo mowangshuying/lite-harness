@@ -39,6 +39,10 @@
 #include <QStringList>
 #include <QVector>
 
+#include <windows.h> // 门④ canonical 夹具：GetShortPathNameW（8.3 短名）
+#undef far
+#undef near
+
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -858,6 +862,68 @@ void testSessionOutsideWorkDir(const QString &root)
                        "发布布局: 空 session sink 仍 fail-closed");
 }
 
+// ---------------------------------------------------------------------------
+// 门④租约 cwd 拼写漂移：租约 cwd 取自 git porcelain 原文，8.3 短名/符号链接等形态与
+// worktreePath() 的词法路径不同却指向同一目录——leasesPointingAt 此前只比 cleanPath，
+// 漏拦后 `git worktree remove` 会在队友仍于该目录干活时跑掉。用 8.3 短名复现
+// （canonicalFilePath 解析短名；卷禁用 8.3 时诚实 SKIP）。任务须先绑定 worktree：
+// resolveTaskCwd 对未绑定任务走 M4 早退、不进 resolver。
+// 注：junction 不在复现范围——Qt 6.9 的 QFileInfo::canonicalFilePath 不解析 junction
+// （isSymLink=false、symLinkTarget 空），仓内三处 canonical 复校对 junction 逃逸均无效，
+// 属既有缺口、另行登记。
+// ---------------------------------------------------------------------------
+void testLeaseCwdCanonical(const QString &root)
+{
+    const QString repo = QDir(root).filePath(QStringLiteral("repo-jt"));
+    const QString session = QDir(root).filePath(QStringLiteral("session-jt"));
+    QDir().mkpath(repo);
+    QDir().mkpath(session);
+    QString out;
+    if (!runGitIn(repo, {QStringLiteral("init"), QStringLiteral("-q")}, &out)
+        || !runGitIn(repo, {QStringLiteral("commit"), QStringLiteral("-q"),
+                            QStringLiteral("--allow-empty"), QStringLiteral("-m"),
+                            QStringLiteral("seed")}, &out)) {
+        TestHarness::skip("SKIP: git fixture init failed (lease-cwd-canonical)\n");
+        return;
+    }
+    const QString target = QDir(root).filePath(QStringLiteral("LongTargetDirectoryForLeaseCwd"));
+    QDir().mkpath(target);
+    const QString native = QDir::toNativeSeparators(target);
+    wchar_t buf[MAX_PATH] = {0};
+    const DWORD n = GetShortPathNameW(reinterpret_cast<const wchar_t *>(native.utf16()), buf, MAX_PATH);
+    const QString shortPath = n > 0 && n < MAX_PATH ? QString::fromWCharArray(buf, int(n)) : QString();
+    if (shortPath.isEmpty()
+        || QDir::cleanPath(shortPath).compare(QDir::cleanPath(target), Qt::CaseInsensitive) == 0) {
+        TestHarness::skip("SKIP: 8.3 short names unavailable on this volume (lease-cwd-canonical)\n");
+        return;
+    }
+
+    TaskStore store([session]() { return session; }, [repo]() { return repo; });
+    store.setCwdResolver([shortPath](const TaskStore::TaskSnapshot &, QString *) { return shortPath; });
+    const QString taskId = taskIdFromCreated(store.runCreateTask(
+        QJsonObject{{QStringLiteral("subject"), QStringLiteral("jt")}}));
+    QString bindError;
+    QString result;
+    QString error;
+    TestHarness::check(!taskId.isEmpty() && store.setWorktree(taskId, QStringLiteral("w1"), &bindError)
+                           && bindError.isEmpty(),
+                       "门④ canonical: 夹具任务已绑定 worktree（resolver 才会被咨询）");
+    TestHarness::check(store.claimTask(taskId, QStringLiteral("jtowner"), &result, &error)
+                           && error.isEmpty(),
+                       "门④ canonical: 夹具租约已指向短名路径");
+    QStringList owners;
+    TestHarness::check(QDir::cleanPath(shortPath).compare(QDir::cleanPath(target), Qt::CaseInsensitive) != 0,
+                       "门④ canonical: 夹具短名与长名词法不同");
+    TestHarness::check(store.leasesPointingAt(QDir::cleanPath(target), &owners)
+                           && owners == QStringList{QStringLiteral("jtowner")},
+                       "门④ canonical: 8.3 短名拼写漂移经 canonical 复校命中");
+    TestHarness::check(store.leasesPointingAt(shortPath, &owners)
+                           && owners == QStringList{QStringLiteral("jtowner")},
+                       "门④ canonical: 词法相同照常命中");
+    TestHarness::check(!store.leasesPointingAt(QDir(root).filePath(QStringLiteral("jt-missing")), &owners),
+                       "门④ canonical: 不存在且词法不同的路径不命中（不凭空捏造）");
+}
+
 int tst_worktree()
 {
     ScopedTempRoot tmp(QStringLiteral("worktree"));
@@ -890,6 +956,7 @@ int tst_worktree()
     testDiscardChanges(*store, *manager);
     testSpaceInPath(root);
     testSessionOutsideWorkDir(root);
+    testLeaseCwdCanonical(root);
     testDriveCaseRegistry(*store, *manager, repo);
     testFilePretender(*store, *manager, repo);
     testAsyncCreateShell(*store, *manager, repo);

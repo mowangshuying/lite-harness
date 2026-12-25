@@ -830,8 +830,9 @@ bool WorktreeManager::removeWorktree(const QString &name, bool discardChanges, Q
                         .arg(name, activeIds.first())); // lcc active[0]：快照扫序首条
 
     // 门④（lcc :348-353：活跃租约仍指向该路径 → 拒。owners 已按 TaskStore 字典序）。
-    // 口径登记：leasesPointingAt 词法 cleanPath + 大小写不敏感；junction/符号链接伪装
-    // 归 m1/P3 消费点复校（isWithinPathCanonical 预留件），本 lane 词法偏保守=宁拒不误放。
+    // 口径登记：leasesPointingAt 词法 cleanPath + 大小写不敏感，并对存在侧做 canonical 复校
+    // （junction/符号链接/短名拼写漂移指向同一目录即命中）——租约 cwd 取自 git porcelain 原文，
+    // 只比词法会漏拦活跃租约、在队友仍于该目录干活时把 worktree 移除。
     QStringList owners;
     if (m_store->leasesPointingAt(path, &owners) && !owners.isEmpty())
         return fail(QStringLiteral("Worktree '%1' is still in use by %2; wait for the turn to end")

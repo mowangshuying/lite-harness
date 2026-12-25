@@ -2542,3 +2542,14 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **测试**：`tst_webrules` +17——各段上下界与「差一」对照（100.63/100.128、198.20、223.255.255.255 放行）、NAT64/6to4 内嵌 127.0.0.1 与 10.0.0.1 拒、内嵌公网放行、Reserved 有拒绝文案。
 - **验证**：测试目标零 error；带夹具 `pass=4814 fail=0 skip=1`；全量构建与 ctest 见提交前核验。
 - **本批未发布**（已按授权提交）。
+
+
+## worktree 移除门④租约 cwd canonical 复校（2026-12-25）
+
+- **授权**：用户「依次修复，依次提交」——「需裁决」清单第 5 项。
+- **缺陷**：`TaskStore::leasesPointingAt`（门④单源）只比 `cleanPath` 词法 + 大小写不敏感；租约 cwd 取自 git porcelain 原文，8.3 短名/符号链接等拼写漂移下词法不等却指向同一目录 → 漏拦活跃租约，`git worktree remove` 在队友仍于该目录干活时照跑。头注释里「canonical 复校由消费点补做」的消费点从未接上。
+- **修法**：在 `leasesPointingAt` 内单源完成——两侧都存在时各取 `canonicalFilePath` 比较，任一形态相等即命中；不存在侧（已删）只走词法。零外部进程纪律与「宁多拒不漏放」方向不变。
+- **夹具修正与两条实测发现**：① 本机 `mklink /J` **并非**被安全策略拒——既有 messagebus junction 夹具与本批首版夹具都把 `QDir::filePath` 的**正斜杠**路径直接传给 `cmd mklink`，被当成开关（`无效开关 - "WsyWorkSpaces"`，rc=1）；转原生分隔符后 rc=0。台账此前「本机 mklink /J 被安全策略拒」系误诊。② 修正夹具后既有 messagebus 用例「junction 逃逸 .mailboxes 须拒」暴露 **4 条真实失败**：本机 Qt 6.9 的 `QFileInfo::canonicalFilePath()` **不解析 junction**（探针：返回联接路径本身，`isSymLink()=false`、`symLinkTarget()` 空、`QDir::canonicalPath()` 同），仓内三处 canonical 复校（MessageBus m1 目录/文件、WorktreeManager m1、本批 leasesPointingAt）对 junction 逃逸一律无效。**新缺口，登记待裁决**：修复需 Win32 `GetFinalPathNameByHandleW` 解析（纯头、零线程，先例 `WebEncoding.h`），影响面跨 `AgentPathGuard`。本轮**回退**该夹具改动（保持既有 SKIP 与 CI 绿），不改用例期望。
+- **测试**：`tst_worktree` 新增 `testLeaseCwdCanonical`——任务经 `setWorktree` 绑定（`resolveTaskCwd` 对未绑定任务走 M4 早退不进 resolver，首版夹具因此未命中）、租约 cwd 取 `GetShortPathNameW` 短名、门④用长名查；短名不可用（卷禁用 8.3）诚实 SKIP。**本机 SKIP**（D: 卷无 8.3），canonical 分支未在本机实跑、靠启用 8.3 的卷（CI）覆盖；词法分支由既有门④用例覆盖。
+- **验证**：测试目标零 error；带夹具 `pass=4814 fail=0 skip=2`（`SUITE worktree 111/0`、`messagebus 90/0`）；全量构建与 ctest 见提交前核验。
+- **本批未发布**（已按授权提交）。
