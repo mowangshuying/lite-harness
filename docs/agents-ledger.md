@@ -2652,4 +2652,10 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **折叠批次（s18.8.3 → s18.8.5 之间五批）**：搜索服务下拉框宽度修复（46e2b1e）、QOpenAi 传输判据抽头 + setStreamFactory 注入缝（48172ad）、/clear 斜杠命令批（d162880）、/clear 回显改 InfoBar（2fa0378）、长会话回放冻结治理批（e49d111）。
 - **验证**：全量 Release 构建零 error（含重配置）；`build/bin/lite-harness.exe` 18:25:25；带夹具 `pass=4910 fail=0 skip=1`，`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`；exe UTF-16 探针 `s18.8.5` 命中 1、`s18.8.3` 零残留；`cpack` 出 `lite-harness-s18.8.5-win64.zip`（54.7MB）。**P0**（dev 实例两轮）：`ALIVE_AFTER_12S=True`、标题 `lite-harness`、`CloseMainWindow` 干净退出 `EXITCODE=0`；stderr 见 `can't open file for write !`（dev 布局日志目录，非本批引入，与 s18.8.3 发布同象）。改动面回归（/clear、分帧回放、下拉框）已在各批真机验证。
 - **发布动作**：`chore(release)` 提交 → push main → 附注 tag `s18.8.5`（`--cleanup=verbatim`，读回字符数校验）→ push tag。
-- **本批未发布**（发布动作执行中，完成后回写）。
+- **本批未发布**（chore 提交 7628891 已推送）。
+
+## 发布登记回写：s18.8.5 发布动作实测（2026-12-25）
+
+- **发布动作**：`chore(release)` 提交 `7628891` → push main → main CI run `51770648033` **in_progress 约 22 分钟后 `conclusion=success`**（18:30–18:51）→ 附注 tag `s18.8.5` 打于 `7628891`（`--cleanup=verbatim`；**读回校验首轮误报教训**：PowerShell 管道未设 `[Console]::OutputEncoding=UTF8` 时按 GBK 解码 git 的 UTF-8 输出，中文膨胀致 `Contains` 全 False 且字符数 605→731——重读前必须设 UTF8 输出编码；另 `--format='%(*contents)'` 是解引用另一 tag 对象用的，附注 tag 取正文用 `%(contents)`）→ 读回校验通过（605=605 逐字一致、`### 相对 s18.8.3 的变更`/`### 产物` 在）→ push tag。
+- **tag 触发发布 run** `51773501352` `conclusion=success`（19:06 上线）；Release 实测 `name=lite-harness s18.8.5`、`draft=false`、`prerelease=false`、`published=2026-12-25T11:05:56Z`，资产 `lite-harness-s18.8.5-win64.zip` **53.6MB**（CI 资产口径；本地包 54.7MB，两产物分开登记）。
+- **本批已发布。**
