@@ -57,6 +57,9 @@ public:
     void appendThinkingText(const QString &delta);
     void appendText(const QString &delta);
     void finishStreaming();
+    // 传输层重试（idle 静默 / 429·5xx）从零重收前，撤掉**当前请求**已到达的思考块与正文段；
+    // 之前请求的冻结段 / 工具块一律不动。宿主在 streamRetryScheduled 时调用。
+    void resetLiveStream();
 
     // 工具执行节点（AgentLoop::toolOutputReady）：按到达顺序内嵌到气泡时间线，
     // 将当前流式文本段冻结归档后插入可折叠的 ToolBlock，后续增量另起新段。
@@ -161,6 +164,10 @@ private:
     QVBoxLayout *m_timeline = nullptr;    // 时间线布局（出现工具块/思考块后非空）
     QElapsedTimer m_thinkingTimer;        // 当前轮思考计时器
     bool m_thinkingRunning = false;       // 当前思考区间计时进行中
+    // 最新思考块是否属于**当前请求**：appendThinkingText 新建块时置位，工具块到达（请求边界）清零。
+    // resetLiveStream 据此决定该不该撤掉它——当前请求无思考时，m_liveThinking 指向的是上一个
+    // 请求的块，撤了就是把用户看过的思考抹掉。
+    bool m_liveThinkingCurrentRequest = false;
     ToolBlock *m_liveMemoryBlock = nullptr; // 记忆沉淀进度卡（live 态），结果卡到达就地切换
     ToolBlock *m_liveTaskBlock = nullptr;   // task 子代理进度卡（live 态），首行进度创建、终态收口置空
     ToolBlock *m_liveToolBlock = nullptr;   // 常规工具事前 live 卡（toolStarted 创建），同名终态就地收口

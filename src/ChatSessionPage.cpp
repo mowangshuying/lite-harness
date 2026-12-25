@@ -711,6 +711,10 @@ void ChatSessionPage::wireAgent()
     // 两条路径），本页只翻译成人话，不自算任何退避时序。
     connect(m_agentLoop, &AgentLoop::streamRetryScheduled, this,
             [this](int attempt, int totalAttempts, int delayMs) {
+        // 重试从零重收：撤掉当前请求已到达的半截思考/正文，否则新 attempt 的增量续写在
+        // 同一气泡上，终局 = 半截 + 完整（退避期气泡短暂留白属可接受观感）
+        if (m_currentBubble)
+            m_currentBubble->resetLiveStream();
         showNotice(NoticeLevel::Warning, tr("正在重试"),
                    tr("第 %1/%2 次重试，%3 秒后重新发送（服务限流或无响应）。")
                        .arg(attempt)

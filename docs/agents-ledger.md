@@ -2523,3 +2523,12 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **测试**：`tst_readpaging` +12——`fitLinesToCharBudget` 边界（空窗/恰等/差一/全装下/零预算保首行/超长首行/前缀 join ≤ 预算）、`charBudgetNote` 后置且带 `offset=`、不谎报剩余数；接线断言「裁窗在摘录之后、裁后重算 next」。
 - **验证**：测试目标零 error；带夹具 `pass=4797 fail=0 skip=1`（`SUITE readpaging 54/0`）；全量构建与 ctest 结果见提交前核验。
 - **本批未发布**（已按授权提交）。
+
+
+## 流式重试气泡复位（2026-12-25）
+
+- **授权**：用户「依次修复，依次提交」——「需裁决」清单第 3 项（原判「需新增流已重置 UI 信号」）。
+- **缺陷**：传输层 `QOpenAi::scheduleRetry`（idle 静默超时 / 429·5xx）会清空自己的 content/thinking 并从零重收，但新 attempt 的增量仍经 `appendText`/`appendThinkingText` 落到同一气泡；页面在 `streamRetryScheduled` 时只弹提示不复位——终局气泡 = 半截 + 完整。
+- **修法**：`MessageBubbleWidget::resetLiveStream()` 只撤**当前请求**已到达的产物：思考块按归属旗 `m_liveThinkingCurrentRequest` 决定撤不撤（`appendThinkingText` 新建块时置位；`appendToolExecution`/`appendToolStart` 是请求边界、清旗——当前请求无思考时 `m_liveThinking` 指向上一个请求的块，撤了就是抹掉用户看过的思考）；正文段「视图清空 + `m_liveText` 清零」在同一处成对完成（三条 durable 之三），视图保留不隐藏（`ensureLiveView` 复用非空指针，隐藏后新增量会写进看不见的视图）；`m_textRuns` 冻结段与时间线里的 ToolBlock/权限卡一律不动。页面在 `streamRetryScheduled` 槽先复位再弹提示。不新增信号：现有 `streamRetryScheduled` 已是传输层单源的「从零重收」通知。
+- **验证**：静态推理（Widgets TU 不可单测）；全量构建零 error、ctest 1/1 Passed 见提交前核验。退避期气泡短暂留白属可接受观感。
+- **本批未发布**（已按授权提交）。

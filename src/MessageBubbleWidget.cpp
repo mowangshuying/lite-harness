@@ -454,6 +454,7 @@ void MessageBubbleWidget::appendThinkingText(const QString &delta)
             m_timeline->addWidget(block);
         m_liveThinking = block;
         m_liveThinking->startLive();   // 头部切「思考中」，块保持折叠，增量走头部预览行
+        m_liveThinkingCurrentRequest = true; // 本块归当前请求（重试复位时才撤）
     }
 
     m_liveThinking->appendLiveText(delta);
@@ -523,6 +524,34 @@ void MessageBubbleWidget::appendText(const QString &delta)
     scheduleStreamResize();
 }
 
+void MessageBubbleWidget::resetLiveStream()
+{
+    // 传输层重试（QOpenAi::scheduleRetry：idle 静默超时 / 429·5xx）会清空自己的 content/thinking
+    // 并从零重收，但新 attempt 的增量仍经 appendText/appendThinkingText 落到同一气泡——不复位则
+    // 终局气泡 = 半截 + 完整。本函数只撤**当前请求**已到达的产物；之前请求的冻结段
+    // （m_textRuns）与时间线里的 ToolBlock / 权限卡一律不动。
+    if (!m_streaming)
+        return;
+    // 思考：先停计时（块若随后被移除，标题切换无意义，但计时器必须在此停），再按归属旗决定撤不撤
+    stopThinkingInterval();
+    if (m_liveThinking && m_liveThinkingCurrentRequest)
+    {
+        if (m_timeline)
+            m_timeline->removeWidget(m_liveThinking);
+        m_liveThinking->deleteLater();
+        m_liveThinking = nullptr;
+    }
+    m_liveThinkingCurrentRequest = false;
+    // 正文段：视图清空必配账本清零（三条 durable 之三），两者在同一处成对完成；
+    // 视图本身保留不隐藏——ensureLiveView 复用非空指针，隐藏后新增量会写进看不见的视图。
+    if (m_liveView)
+    {
+        m_liveView->clear();
+        m_liveText.clear();
+    }
+    scheduleSizeUpdate();
+}
+
 void MessageBubbleWidget::appendToolExecution(const QString &toolName, const QString &summary, const QString &output,
                                               bool ok)
 {
@@ -532,6 +561,7 @@ void MessageBubbleWidget::appendToolExecution(const QString &toolName, const QSt
 
     // 记忆提取结果卡：live 进度卡还挂在时间线上则就地收终态（标题切「已记忆」、
     // 停轮播），不再另起新块；后续合并卡到达时 m_liveMemoryBlock 已空，照常追加
+    m_liveThinkingCurrentRequest = false; // 工具块是请求边界：之后的思考块才归下一个请求
     if (m_liveMemoryBlock && toolName == QLatin1String("memory"))
     {
         stopThinkingInterval();
@@ -740,6 +770,7 @@ void MessageBubbleWidget::appendToolStart(const QString &toolName, const QString
     // 仅助手气泡承载事前 live 卡；用户气泡防御性忽略
     if (m_role != Assistant)
         return;
+    m_liveThinkingCurrentRequest = false; // 工具块是请求边界（同 appendToolExecution）
 
     // memory 无 toolStarted 语义（批尾 sink 直发终态，AgentLoop 已不发本信号）：防御跳过。
     // compact 自 s18 起**要发**事前卡（摘要侧链挂起前由 CompactManager phaseSink 经宿主
