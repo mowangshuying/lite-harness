@@ -143,7 +143,7 @@ public:
 
     // worktree 目录三关（lcc _worktree_path :47-65，fail-closed 宁拒不猜）：
     // ⓪ 名字 fullmatch `^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`（独立单源，见下）；
-    // ① 隔离根必须在工作目录内（lcc「Worktrees root escapes the working directory」）；
+    // ① 隔离根必须落在会话数据根内（lcc 原判「在工作目录内」，随 D2 落点偏差迁移；lcc「Worktrees root escapes the working directory」）；
     // ② 目录路径必须仍在隔离根内（防前缀合法后缀越狱）；
     // ③ **path == root 也拒**（lcc :58-65 易漏关——隔离根本身永远不得当一个 worktree，
     //    否则 "任务 cwd 落在别的 worktree 里面" 的嵌套假象）。isWithinPath 等值返回

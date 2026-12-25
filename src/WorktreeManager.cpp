@@ -154,17 +154,23 @@ bool WorktreeManager::worktreePath(const QString &name, QString *path, QString *
             "and start with a letter or digit");
         return false;
     }
-    // ① 隔离根必须在工作目录内（lcc :52-55）。sink 空串按非法状态 fail-closed——
-    //   python 侧空段会抛错，lite 惰性 sink 返回空 = 宿主未装配，同样拒（登记偏差）。
+    // ① 隔离根必须落在**会话数据根内**（lcc :52-55 原判「在工作目录内」，随 D2 落点偏差同步
+    //   迁移：lite 把会话根钉在 <exe>/../config/.lite-harness/sessions/<id>，与用户 workDir 通常
+    //   不重叠，沿用旧判会让 create/resolveCwd/remove 在发布布局下恒拒——单测夹具把 session
+    //   建在 repo 内故从未暴露）。workDir 仍须非空（git 命令 cwd），sink 空串按非法状态
+    //   fail-closed——python 侧空段会抛错，lite 惰性 sink 返回空 = 宿主未装配，同样拒（登记偏差）。
     //   withinCi：两侧均来自宿主字符串，盘符/拼写大小写差是同类越狱判定的假阴性来源，
     //   口径统一走 FIND-C 单源。
     const QString cleanWorkDir = m_workDirSink ? QDir::cleanPath(m_workDirSink()) : QString();
-    const QString cleanRoot = m_sessionRootSink().isEmpty()
+    const QString cleanSession = m_sessionRootSink().isEmpty()
+                                     ? QString()
+                                     : QDir::cleanPath(m_sessionRootSink());
+    const QString cleanRoot = cleanSession.isEmpty()
                                   ? QString()
                                   : QDir::cleanPath(worktreesRootDir());
     if (cleanWorkDir.isEmpty() || cleanRoot.isEmpty() ||
-        !withinCi(cleanRoot, cleanWorkDir)) {
-        *error = QStringLiteral("Worktrees root escapes the working directory");
+        !withinCi(cleanRoot, cleanSession)) {
+        *error = QStringLiteral("Worktrees root escapes the session directory");
         return false;
     }
     // ② 目录路径必须仍在隔离根内（防前缀合法后缀越狱；名字已禁 '/' 与 ".."，此为纵深防御）

@@ -216,15 +216,20 @@ void AgentLoop::startWebSearch(const QJsonObject &toolCall, const QJsonObject &a
                     WebSearchRules::responseProblem(result.contentType, result.body);
                 QString parseClause;
                 QVector<WebSearchRules::SearchResult> results;
+                // 解析与回执都按**实际应答方**（备机 429/5xx 切换后 provider ≠ 主机）；
+                // Unknown 回落主机（未切换的失败/旧路径）。
+                const WebSearchRules::Provider answered =
+                    result.provider == WebSearchRules::Provider::Unknown ? provider
+                                                                        : result.provider;
                 if (!gate.isEmpty())
                     delivered = WebSearchRules::badResponseText(gate);
-                else if (!WebSearchRules::parseResponse(provider, result.body, &results,
+                else if (!WebSearchRules::parseResponse(answered, result.body, &results,
                                                         &parseClause))
                     delivered = WebSearchRules::badResponseText(parseClause);
                 else
                 {
                     const QString receipt = WebSearchRules::formatReceipt(
-                        query, provider, results, maxResults, AgentConst::kWebMaxCharsDefault);
+                        query, answered, results, maxResults, AgentConst::kWebMaxCharsDefault);
                     delivered = m_compact.offloadWebFetch(
                         toolCall.value(QStringLiteral("id")).toString(), receipt);
                 }

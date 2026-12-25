@@ -122,5 +122,18 @@ int tst_pathguard()
     check(AgentPathGuard::isWithinSandboxRoots(QStringLiteral("D:/proj/work/sub/a.cpp"), trailingRoots),
           "root with trailing separator does not double the boundary");
 
+    // ---- ⑦ 盘符根：`D:/` 自带尾斜杠，再拼 '/' 成 `D://` 曾让 startsWith 恒假——工作区开在
+    //          盘符根时整个工具族回「Path escapes workspace」（与 isWithinPath 尾斜杠处理同款） ----
+    const QStringList driveRoots{QStringLiteral("D:/"), session};
+    check(AgentPathGuard::isWithinSandboxRoots(QStringLiteral("D:/x/a.txt"), driveRoots),
+          "drive-letter root admits its children");
+    check(AgentPathGuard::isWithinSandboxRoots(QStringLiteral("D:/"), driveRoots),
+          "drive-letter root admits itself");
+    const QStringList driveRootsBack{QStringLiteral("D:\\"), session};
+    check(AgentPathGuard::isWithinSandboxRoots(QStringLiteral("D:/x/a.txt"), driveRootsBack),
+          "backslash drive root normalizes");
+    check(!AgentPathGuard::isWithinSandboxRoots(QStringLiteral("E:/x/a.txt"), driveRoots),
+          "other drive stays outside");
+
     return TestHarness::failCount() == 0 ? 0 : 1;
 }

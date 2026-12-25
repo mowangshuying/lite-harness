@@ -880,6 +880,31 @@ void testFallbackRules()
 
 } // namespace
 
+// HTTP-date 形态（IMF-fixdate，RFC 9110 §5.7.1 服务器**必须**发的形态）以 GMT 收尾；Qt 的
+// RFC2822Date 只认 ±hhmm，不归一则整条 HTTP-date 分支是死码（旧用例用 toString 自产 +0800 才绿）。
+void testRetryAfterHttpDate()
+{
+    const qint64 now = QDateTime(QDate(2025, 1, 1), QTime(12, 0, 0), Qt::UTC).toMSecsSinceEpoch();
+    TestHarness::check(WebSearchRules::retryAfterSeconds(
+                           QStringLiteral("Wed, 01 Jan 2025 12:00:30 GMT"), now) == 30,
+                       "retry-after: IMF-fixdate GMT parses (server-mandated form)");
+    TestHarness::check(WebSearchRules::retryAfterSeconds(
+                           QStringLiteral("Wed, 01 Jan 2025 12:00:30 UTC"), now) == 30,
+                       "retry-after: UTC suffix parses");
+    TestHarness::check(WebSearchRules::retryAfterSeconds(
+                           QStringLiteral("Wed, 01 Jan 2025 12:00:30 gmt"), now) == 30,
+                       "retry-after: suffix match is case-insensitive");
+    TestHarness::check(WebSearchRules::retryAfterSeconds(
+                           QStringLiteral("Wed, 01 Jan 2025 12:00:30 +0000"), now) == 30,
+                       "retry-after: numeric zone form still parses");
+    TestHarness::check(WebSearchRules::retryAfterSeconds(
+                           QStringLiteral("Wed, 01 Jan 2025 11:00:00 GMT"), now) == -1,
+                       "retry-after: past GMT date promises nothing");
+    TestHarness::check(WebSearchRules::retryAfterSeconds(
+                           QStringLiteral("Wed, 01 Jan 2025 12:00:30 GMT-ish"), now) == -1,
+                       "retry-after: trailing garbage is not a date");
+}
+
 int tst_websearchrules()
 {
     const int before = TestHarness::failCount();
@@ -903,6 +928,7 @@ int tst_websearchrules()
     testFormatReceiptBudget();
     testTerminalFailure();
     testRetryAfter();
+    testRetryAfterHttpDate();
     testConstantsAndKeys();
     testFallbackRules();
 

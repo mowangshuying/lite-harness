@@ -221,6 +221,38 @@ void testBom()
 
 } // namespace
 
+// 空 old_string 函数内自保：indexOf("") 恒 0，曾让 replaceOnce 静默前插、replaceAll 以 INT_MAX
+// 次循环追加（实质挂死/OOM）——防线不寄托在调用方纪律上。
+void testReplaceEmptyOld()
+{
+    bool matched = true;
+    int count = 7;
+    TestHarness::check(LineEnding::replaceOnce(QStringLiteral("abc"), QString(), QStringLiteral("!"),
+                                               &matched, &count)
+                               == QStringLiteral("abc")
+                           && !matched && count == 0,
+                       "replaceOnce: empty old_string is a no-op");
+    matched = true;
+    count = 7;
+    TestHarness::check(LineEnding::replaceAll(QStringLiteral("abc"), QString(), QStringLiteral("!"),
+                                              &matched, &count)
+                               == QStringLiteral("abc")
+                           && !matched && count == 0,
+                       "replaceAll: empty old_string is a no-op (no INT_MAX append loop)");
+    TestHarness::check(LineEnding::replaceOnce(QStringLiteral("abc"), QString(), QStringLiteral("!"),
+                                               nullptr, nullptr)
+                               == QStringLiteral("abc"),
+                       "replaceOnce: empty old_string tolerates null out params");
+    // 控制组：非空 old_string 行为不变
+    matched = false;
+    count = 0;
+    TestHarness::check(LineEnding::replaceOnce(QStringLiteral("abc"), QStringLiteral("b"),
+                                               QStringLiteral("!"), &matched, &count)
+                               == QStringLiteral("a!c")
+                           && matched && count == 1,
+                       "replaceOnce: non-empty old_string still replaces");
+}
+
 int tst_lineending()
 {
     const int before = TestHarness::failCount();
@@ -236,5 +268,6 @@ int tst_lineending()
     testCountOccurrences();
     testReplaceAll();
     testBom();
+    testReplaceEmptyOld();
     return TestHarness::failCount() - before;
 }

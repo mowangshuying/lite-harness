@@ -2470,3 +2470,29 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **下界**：新增 `{"encodingguard", 30}`（零夹具恒跑，接线组靠编译期 `LITE_REPO_ROOT` 恒在）。CI 下界 `LITE_TEST_MIN_PASS` 3949 不动（4703×0.9≈4233 > 3949，门禁效力不减）。
 - **文档同步**：AGENTS.md 架构节纯头清单加 `EncodingGuard.h` 判据行；doc.md 结构篇 §2 L6 清单加行（EditMissHint.h 行同步补平票取较小行号判据）、§3 `AgentLoopFileTools.cpp` 行数 836→863（`[IO.File]::ReadAllLines` 与 LF 字节计数交叉验证 863/863）、§8 单源纪律一览加编码域行。
 - **本批未发布、未提交**（提交等用户授权）。
+
+
+## 全库缺陷调研与修复批（六域审查，2026-12-25）
+
+- **授权**：用户「调研并优化下代码，检查是否有缺陷」（工作区干净，无改动面可审——与 `review-changes` 工作流的输入前提不符，故按领域拆组人工审查）。
+- **方法**：src/ 按 6 个领域（文件工具 / 网络 / 任务工作流团队引擎 / Agent 核心链 / 纯规则配置头 / UI 层）交子代理只读审查，纯头与 QtCore-only 引擎一律用最小探针（`.temp/probe_*/`，`probe.ps1` 编译 Qt6 Core 控制台）复现后再报；每条候选要带 `file:line`、触发输入、预期/实际、证据与置信度。共约 50 条候选（高 12 / 中 14 / 低 24），**本批只修「高置信 + 影响大 + 可测或静态闭合」的 14 项**，其余登记待裁决（见末条）。
+- **修复①（生产必败）`WorkflowRuntime.cpp` onRunnerResult**：`parseRunnerJson` 全仓零调用；宿主桥（`AgentLoopWorkflow.cpp:111`）把模型文本原样作为 JSON **字符串值**交回，执行环入口直接 `validateJsonSchema(value, type:object)` → 恒 `expected object`、唯一一次重试仍为字符串 → 内置 `review-changes` 生产路径必败（上一批台账 2451 行记录的启动即失败正是它；单测 `MockRunner` 直接喂对象故全绿）。修：入口对字符串值调 `parseRunnerJson`，解析成功用产物、失败保留原字符串交 schema 层触发重试（lcc :274-279 同形）；`journal.record`/`finishJob` 同样交付解析后的值（首版只改了校验、漏了交付，被新测试抓回）。
+- **修复②（生产恒拒）`WorktreeManager.cpp` 门①**：隔离根判据仍照 lcc 要求 `<会话根>/.worktrees ⊂ workDir`，而落点已随 D2 偏差迁到 `<exe>/../config/.lite-harness/sessions/<id>`，与用户 workDir 通常不重叠 → `create_worktree`/`resolveWorktreeCwd`/`removeWorktree` 在发布布局下恒回「escapes the working directory」（单测夹具把 session 建在 repo 内才绿）。修：门①改判 `⊂ 会话数据根`，workDir 仍须非空（git cwd）、空 sink 仍 fail-closed；文案改「escapes the session directory」（全仓无其他消费点）。
+- **修复③ `WorkflowRuntime.cpp` pipeline 自引用环**：穿段器 `*runItem = [..., runItem](…)` 按值捕获自身 shared_ptr 成自环，每次 `pipeline()` 泄漏一整个 WfRun（A2 只清 `finalDone` 解不开）。修：**仅函数体自捕获走 weak_ptr**，入栈 `lock` 取强引用后以强引用传给 stage 回调与 defer 槽（二者是瞬态持有者——生产路径 `defer` 是 `singleShot(0)`，若全 weak 则触发时已无强持有者、链会静默断掉；首版全 weak 已自纠）。
+- **修复④ `WorkflowRuntime.cpp` run() 同步早退**：步骤 1~8 的 10 处 `done(…); return;` 不清 `m_current`/`finalDone`，与宿主 out 闭包（强持 runtime）成环，resume-not-found / runId 抢占失败每次泄漏一对 runtime+WfRun。修：统一经 `fail(msg)` 收口（先断链再回调），与 `terminal()` 口径一致。
+- **修复⑤ `McpManager.cpp` tools/call 超时表**：响应分支 `!isActive()` 守卫让「续期」成 no-op、pending 清空不停表 → 握手后首调 30s 表到期无条件 `settle` 杀掉健康连接（空闲静默掉线、下一轮工具消失）。修：有在途 `start` 重启计时，无在途 `stop`。
+- **修复⑥ `McpManager.{h,cpp}` 析构孤儿**：`Conn` 无析构、`QProcess`/`QTimer` 无 parent、槽 lambda 捕获 `shared_ptr<Conn>` 与 `conn->proc` 互持成环；空闲时 `AgentLoop::cancelActiveMcp` 按 pending 早退 → stdio server 子进程活到 GUI 退出。修：加 `~McpManager()` 调 `cancelAll()`（丢回调零 emit、断信号、杀进程）。
+- **修复⑦ `WebSearcher.{h,cpp}` + `AgentLoopWeb.cpp` 备机解析形状**：主机 429/5xx 切备机后 `Result` 不带实际 provider，交付侧按**主机**形状解析备机信封 → 成功回答被判「shape changed」（成功伪装失败）。修：`Result` 增 `provider` 字段，两处构造填 `m_provider`，交付侧按它解析与写回执（Unknown 回落主机）。
+- **修复⑧ `WebFetcher.cpp:148` 重定向差一**：`withinRedirectBudget(m_hops + 1)` 把 1-based 序号喂给「已跟随数」语义函数，上限偷成 4 且文案仍说「stopped after 5」。修：传 `m_hops`。
+- **修复⑨ `WebSearchRules.h` Retry-After HTTP-date**：IMF-fixdate 以 `GMT` 收尾，Qt `RFC2822Date` 只认 `±hhmm` → 整条 HTTP-date 分支死码（旧用例 `toString` 自产 `+0800` 才绿）。修：尾缀 `GMT|UTC` 归一为 `+0000` 再解析。
+- **修复⑩ `MemoryRules.h` parseFrontmatter 闭合**：`indexOf("---", 3)` 不锚定行首，name/description 值内 `---`（`a---b`）被当闭合 → 往返不对称、截断 name 进 slug 去重。修：只认行首 `---` 且其后仅空白/CR 到行尾。
+- **修复⑪ `AgentConstants.h` permissionApprovalEnabled**：裸 `toBool()` 对 `""`/JSON null 得 false（fail-open，与注释「读不出一律回退 true」相反）。修：严格 Bool + 显式 `"true"/"false"`，其余回默认 true。
+- **修复⑫ `EditMissHint.h` alreadyAppliedHint**：比较域未归一 LF，`normalize` 把 `\r\n` 折成两个空格 → CRLF 文件上「已应用」提示永不触发。修：两侧先 `LineEnding::toLf`。
+- **修复⑬ `AgentPathGuard.h` 盘符根 / `LineEnding.h` 空 old**：`D:/` 再拼 `/` 成 `D://` 使盘符根工作区整个工具族越狱误报（尾斜杠同 `isWithinPath` 处理）；`replaceLimited` 对空 old_string 自保（`indexOf("")` 恒 0，`replaceAll` 曾以 INT_MAX 次追加）。
+- **修复⑭ `LiteHarness.cpp` createSession 首轮徽标**：`startConversation` 同步 emit `runningChanged(true)` 早于 `hookNavBadge` 订阅与子项创建 → 新建会话整个首轮无运行态徽标。修：订阅后立即 `applyNavBadge(key, isRunning())`。
+- **测试**：7 套件 +33 条——`workflowruntime` +8（字符串回包三形/非 JSON 仍重试后 failed/pipeline 生命周期 weak 过期/早退生命周期）、`worktree` +6（会话根与 workDir 不重叠布局下路径门放行、create 成功、落在会话根下、空 sink 仍拒）、`websearchrules` +6、`memoryrules` +2、`editmishint` +3、`lineending` +4、`pathguard` +4。**R3 不可直测**（测试侧刻意不调 `AppSettings::reader()`，口径绑死 applicationDirPath）；C1/C4/W1/W2/U4 依赖 Network/Widgets/QProcess 30s，靠探针复现 + 静态闭合。
+- **验证**：测试目标与全量目标均零 error、src/ 侧零新告警，`build/bin/lite-harness.exe` 08:07:47 本轮时间戳（LTCG 增量链接）；带夹具实跑 `pass=4736 fail=0 skip=1`（`SUITE workflowruntime 125/0`、`worktree 111/0`、`websearchrules 236/0`、`memoryrules 78/0`、`editmishint 59/0`、`lineending 54/0`、`pathguard 25/0`）；`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed`，退出码 0。基线 4703 → 4736。
+- **下界**：逐套件下界表不动（只朝下约束）；CI `LITE_TEST_MIN_PASS` 3949 不动（4736×0.9≈4262 > 3949）。
+- **已排查、未修（待裁决）**：`CompactManager.cpp` snipCompact 头切点可切开 tool_calls 批（配对断裂→400，高）；`compact` 工具摘要失败无 tool_result 原样重发（高，静态）；`QOpenAi.cpp` 流中 `data:{"error":…}` 帧被吞走成功收尾（中）；idle 超时重试后气泡正文重复（中）；后台 bash 被挂 120s kill（中）；权限门与工具围栏根不同源（低-中）；`ToolCallAccum` 巨大 index 按位分配（低）；`SessionStore::migrateLegacyIndex` 分支②对旧表独有 dataId 整体孤儿化（中，**与「四分支顺序不可颠倒」裁决相抵，需用户裁决**）；`UpdateManager` `isWritable` 不反映 ACL（中）；`ProviderSpec::isValidBaseUrl` 放行无 host（中）；`read_file` 50000 字符硬切与分页 `offset=N` 脱节（中）；混合行尾文件歧义门按域计数不一致（中）；`WebMarkdown::finish` 围栏长度/`selectContent` 未闭合 main 时 article 抢占（中）；队友名 Windows 保留设备名（中）；UI 滚轮 range==0 卡旗（中）；`createSession` 键撞车无守卫（低）；另 10 余条低置信纵深项见会话 `.temp/report_*.md`。
+- **工具故障登记**：本批 `edit_file` 在两次成功后对任意 old_string 恒回「拒绝访问」（快照台账路径不存在），文件本身可写（`[IO.File]::Open` 读写独占成功）；改走 `.temp/repl.ps1`（old/new 经文件传入、恰一命中、UTF-8 无 BOM + 按文件主导行尾写回）完成后续编辑。
+- **本批未发布、未提交**（提交等授权）。

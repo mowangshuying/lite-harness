@@ -159,6 +159,7 @@ void Request::finishReply()
         Result result;
         result.ok = false;
         result.status = status;
+        result.provider = m_provider;
         result.errorText =
             m_switched
                 ? WebSearchRules::withFallbackNote(failure, m_specs.first().provider,
@@ -172,6 +173,7 @@ void Request::finishReply()
     result.ok = true;
     result.status = status;
     result.contentType = contentType;
+    result.provider = m_provider;
     result.body = m_body;
     deliver(result);
 }

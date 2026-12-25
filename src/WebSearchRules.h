@@ -49,6 +49,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -211,7 +212,14 @@ inline int retryAfterSeconds(const QString &headerValue, qint64 nowMSecs)
     const qint64 seconds = value.toLongLong(&ok);
     if (ok)
         return (seconds >= 0 && seconds <= 24 * 3600) ? int(seconds) : -1;
-    const QDateTime when = QDateTime::fromString(value, Qt::RFC2822Date);
+    // IMF-fixdate（RFC 9110 §5.7.1 服务器**必须**发的形态）以 "GMT" 收尾，而 Qt 的 RFC2822Date
+    // 解析只认 ±hhmm 时区——不归一则整个 HTTP-date 分支是死码（测试用 toString 自产 +0800 才绿）。
+    QString rfc2822 = value;
+    const QRegularExpression gmtSuffix(QStringLiteral("\\s+(GMT|UTC)$"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    if (gmtSuffix.match(rfc2822).hasMatch())
+        rfc2822.replace(gmtSuffix, QStringLiteral(" +0000"));
+    const QDateTime when = QDateTime::fromString(rfc2822, Qt::RFC2822Date);
     if (!when.isValid())
         return -1;
     const qint64 delta = when.toMSecsSinceEpoch() - nowMSecs;

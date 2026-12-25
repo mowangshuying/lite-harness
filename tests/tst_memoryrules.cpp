@@ -389,6 +389,29 @@ void testMemoryDocumentRoundtrip()
 
 } // namespace
 
+// 闭合 --- 必须锚定行首：name/description 值内部的 `---` 不得被当成闭合（曾致 memoryDocument →
+// parseFrontmatter 往返不对称：截断的 name 进 slug 去重与索引、frontmatter 余部泄漏进 body）。
+void testFrontmatterDelimiterInValue()
+{
+    QJsonObject meta;
+    QString body;
+    const QString text = QStringLiteral(
+        "---\nname: a---b\ndescription: 2024---2025 plan\ntype: user\n---\n\nbody line\n");
+    TestHarness::check(MemoryRules::parseFrontmatter(text, &meta, &body)
+                           && meta.value(QStringLiteral("name")).toString() == QStringLiteral("a---b")
+                           && meta.value(QStringLiteral("description")).toString()
+                                  == QStringLiteral("2024---2025 plan")
+                           && meta.value(QStringLiteral("type")).toString() == QStringLiteral("user")
+                           && body.trimmed() == QStringLiteral("body line"),
+                       "frontmatter: --- inside scalar values is not the closing delimiter");
+    // 闭合行带尾随空白仍算闭合（不改旧语义）；body 只剥前导空白、尾部换行按原契约保留
+    const QString spaced = QStringLiteral("---\nname: n\ntype: user\n---  \nbody\n");
+    TestHarness::check(MemoryRules::parseFrontmatter(spaced, &meta, &body)
+                           && meta.value(QStringLiteral("name")).toString() == QStringLiteral("n")
+                           && body == QStringLiteral("body\n"),
+                       "frontmatter: closing --- with trailing blanks still closes");
+}
+
 int tst_memoryrules()
 {
     const int before = TestHarness::failCount();
@@ -401,6 +424,7 @@ int tst_memoryrules()
     testValidateMemoryRecord();
     testShouldStoreMemory();
     testMemoryDocumentRoundtrip();
+    testFrontmatterDelimiterInValue();
 
     return TestHarness::failCount() - before;
 }

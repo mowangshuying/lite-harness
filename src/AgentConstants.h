@@ -687,7 +687,20 @@ constexpr bool kPermissionApprovalDefault = true; // 未设置时需要审批
 inline const QString kPermissionApprovalKey = QStringLiteral("permissionApproval");
 inline bool permissionApprovalEnabled()
 {
-    return AppSettings::value(kPermissionApprovalKey, kPermissionApprovalDefault).toBool();
+    // 只认严格 Bool（设置页经 JSON 后端写的就是 bool）；手改的字符串 "true"/"false" 显式认。
+    // 不走裸 toBool()：它对 `""`/JSON null 得 false——与上行「读不出来一律回退 true」相反，
+    // 是 fail-open（手改配置写空值即静默关审批），而 "abc" 反而得 true，方向乱。
+    const QVariant v = AppSettings::value(kPermissionApprovalKey, kPermissionApprovalDefault);
+    if (v.typeId() == QMetaType::Bool)
+        return v.toBool();
+    if (v.typeId() == QMetaType::QString) {
+        const QString s = v.toString().trimmed().toLower();
+        if (s == QLatin1String("true"))
+            return true;
+        if (s == QLatin1String("false"))
+            return false;
+    }
+    return kPermissionApprovalDefault;
 }
 
 // 数值域编译期自洽（P3-5）：min/default/max 写反时，取值函数会把**所有**合法配置判成非法、

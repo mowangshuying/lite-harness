@@ -154,7 +154,22 @@ inline bool parseFrontmatter(const QString &text, QJsonObject *metadata, QString
     *body = text.trimmed();
     if (!text.startsWith(QLatin1String("---\n")))
         return false;
-    const qsizetype closing = text.indexOf(QLatin1String("---"), 3);
+    // 闭合标记只认**行首** `---` 且其后仅空白到行尾：按子串搜会让 name/description 值内部的
+    // `---`（`a---b`、`2024---2025 plan`）被当成闭合，memoryDocument→parseFrontmatter 往返
+    // 不对称——截断的 name 进 slug 去重与索引，frontmatter 余部泄漏进 body。
+    qsizetype closing = -1;
+    for (qsizetype pos = text.indexOf(QLatin1String("\n---"), 3); pos >= 0;
+         pos = text.indexOf(QLatin1String("\n---"), pos + 1))
+    {
+        qsizetype rest = pos + 4;
+        while (rest < text.size()
+               && (text.at(rest) == QLatin1Char(' ') || text.at(rest) == QLatin1Char('\r')))
+            ++rest;
+        if (rest >= text.size() || text.at(rest) == QLatin1Char('\n')) {
+            closing = pos + 1; // 指向 `---` 本身（与原 indexOf 语义一致）
+            break;
+        }
+    }
     if (closing < 0)
         return false;
 

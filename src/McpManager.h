@@ -75,6 +75,11 @@ class McpManager
 {
 public:
     McpManager() = default;
+    // 析构收口 = cancelAll（丢回调 + 断信号 + 杀进程）：Conn 无析构、QProcess/QTimer 无 parent，
+    // 且 readyRead 等槽 lambda 捕获 shared_ptr<Conn> 与 conn->proc 互持成环——宿主空闲时
+    // （无在途、AgentLoop::cancelActiveMcp 按 pending 早退）销毁 AgentLoop 不会经任何路径收口，
+    // stdio server 子进程会活到 GUI 进程退出才因 stdin EOF 结束，多会话叠加孤儿。
+    ~McpManager();
 
     // ---- 注册接缝（s18.9 stdio 传输层接入后由宿主在装配期填充）----
 

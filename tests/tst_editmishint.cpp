@@ -288,6 +288,23 @@ void testWiring()
           "wiring: edit 与 write 两侧都走 BOM 单源");
 }
 
+// 比较域必须先归一 LF：CRLF 文件 + LF 的 new_string 曾因 normalize 把 \r\n 折成两个空格而永不触发
+// （CRLF 是本仓主导行尾——提示在最常见环境下等于缺席）。
+void testAlreadyAppliedHintCrlf()
+{
+    const QString crlf = QString::fromUtf8(
+        "void f() {\r\nint already_applied_flag = 1;\r\nreturn already_applied_flag + 2;\r\n}\r\n");
+    const QString applied = QStringLiteral(
+        "int already_applied_flag = 1;\nreturn already_applied_flag + 2;");
+    TestHarness::check(!EditMissHint::alreadyAppliedHint(crlf, applied).isEmpty(),
+                       "alreadyAppliedHint: CRLF source + LF new_string still hints");
+    TestHarness::check(!EditMissHint::alreadyAppliedHint(crlf, LineEnding::toLf(applied)).isEmpty(),
+                       "alreadyAppliedHint: LF-normalized inputs keep hinting");
+    TestHarness::check(EditMissHint::alreadyAppliedHint(
+                           crlf, applied + QStringLiteral("\nint absent_marker_xyz = 3;")).isEmpty(),
+                       "alreadyAppliedHint: CRLF source, not-applied stays silent");
+}
+
 } // namespace
 
 int tst_editmishint()
@@ -298,6 +315,7 @@ int tst_editmishint()
     testDistinct();
     testVoteStartLine();
     testAlreadyAppliedHint();
+    testAlreadyAppliedHintCrlf();
     testClosestLinesHint();
     testWiring();
     return TestHarness::failCount() - before;

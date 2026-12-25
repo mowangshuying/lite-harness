@@ -145,7 +145,9 @@ void Request::followRedirect(const QUrl &from, const QUrl &location)
 
     // Budget first: a chain that loops between two perfectly valid hosts should read as
     // "too many redirects", not as a complaint about whichever host happened to be next.
-    if (!WebRules::withinRedirectBudget(m_hops + 1)) {
+    // 入参是「已跟随数」（withinRedirectBudget(followed) 语义，tst_webrules 钉 (0)/(4) 真、
+    // (5) 假）：原写 m_hops+1 把上限偷成 4，且第 5 跳被拒时文案仍说「stopped after 5」。
+    if (!WebRules::withinRedirectBudget(m_hops)) {
         deliver(false, WebRules::tooManyRedirectsText(m_originText));
         return;
     }

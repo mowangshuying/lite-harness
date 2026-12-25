@@ -250,6 +250,9 @@ void LiteHarness::createSession(const QString &text,
     // 运行态徽标订阅（搜索候选刷新已随搜索项撤除——原此还调 refreshSearchKeys 喂 jump
     // box 候选表，本体 hide 后那是白跑一遍全等候选重建，见 initNavView 三件套注释）
     hookNavBadge(key, sessionPage);
+    // 订阅晚于 startConversation：首轮 run() 同步置 running 并已 emit runningChanged(true)，
+    // 彼时零订阅者、子项也未建——不补这一句，新建会话的整个首轮导航列无运行态徽标。
+    applyNavBadge(key, sessionPage->isRunning());
     // 会话活动增量刷新：AgentLoop 落账 → ChatSessionPage 转发 → 本类现读该会话
     // daily.json 灌缓存 → push 到 NewChatPage 热力图。sender 为页面：页面销毁自动断连。
     connect(sessionPage, &ChatSessionPage::activitySessionChanged, this,

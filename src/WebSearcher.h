@@ -61,6 +61,9 @@ struct Result
     QString contentType;
     QString errorText;
     QByteArray body;
+    // 实际应答方：主机 429/5xx 切备机后它 ≠ 主机 provider。消费侧必须按**它**解析信封与写回执，
+    // 否则备机的成功回答被按主机形状解析成「形状变了」错误（成功伪装失败）。
+    WebSearchRules::Provider provider = WebSearchRules::Provider::Unknown;
 };
 
 class Request : public QObject

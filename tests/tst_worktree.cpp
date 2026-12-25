@@ -809,6 +809,55 @@ void testAsyncCreateShell(TaskStore &store, WorktreeManager &manager, const QStr
 
 } // namespace
 
+// ---------------------------------------------------------------------------
+// 发布布局：会话根（<exe>/../config/.lite-harness/sessions/<id>）与用户 workDir 不重叠。
+// 门①曾照 lcc 要求「隔离根 ⊂ workDir」，整条 worktree 链在生产布局下恒拒；单测夹具把
+// session 建在 repo 内才从未暴露。
+// ---------------------------------------------------------------------------
+void testSessionOutsideWorkDir(const QString &root)
+{
+    const QString repo = QDir(root).filePath(QStringLiteral("repo-out"));
+    const QString session = QDir(root).filePath(QStringLiteral("session-out"));
+    QDir().mkpath(repo);
+    QDir().mkpath(session);
+    QString out;
+    if (!runGitIn(repo, {QStringLiteral("init"), QStringLiteral("-q")}, &out)
+        || !runGitIn(repo, {QStringLiteral("commit"), QStringLiteral("-q"),
+                            QStringLiteral("--allow-empty"), QStringLiteral("-m"),
+                            QStringLiteral("seed")}, &out)) {
+        TestHarness::skip("SKIP: git fixture init failed (session-outside-workdir)\n");
+        return;
+    }
+    TaskStore store([session]() { return session; }, [repo]() { return repo; });
+    WorktreeManager manager(&store, [session]() { return session; }, [repo]() { return repo; });
+    WorktreeManager *rawManager = &manager;
+    store.setCwdResolver([rawManager](const TaskStore::TaskSnapshot &task, QString *error) {
+        return rawManager->resolveWorktreeCwd(task, error);
+    });
+    const QString created = store.runCreateTask(
+        QJsonObject{{QStringLiteral("subject"), QStringLiteral("prod layout")}});
+    const QString taskId = taskIdFromCreated(created);
+    TestHarness::check(!taskId.isEmpty(), "发布布局: 夹具任务已建");
+
+    QString path;
+    QString pathError;
+    TestHarness::check(manager.worktreePath(QStringLiteral("w1"), &path, &pathError),
+                       "发布布局: 隔离根落在会话根内即放行（不再要求 ⊂ workDir）");
+    const QString text = manager.createWorktree(QStringLiteral("w1"), taskId);
+    TestHarness::check(text.startsWith(QStringLiteral("Created worktree 'w1' at ")),
+                       "发布布局: create_worktree 成功");
+    TestHarness::check(QFileInfo(path).isDir()
+                           && QFileInfo(path).canonicalFilePath().startsWith(
+                               QFileInfo(session).canonicalFilePath(), Qt::CaseInsensitive),
+                       "发布布局: worktree 检出在会话根 .worktrees 下");
+    TestHarness::check(!text.contains(QStringLiteral("escapes")), "发布布局: 无越狱误报");
+    // 会话根为空的 sink 仍 fail-closed（门①的空值分支不变）
+    WorktreeManager noSession(&store, []() { return QString(); }, [repo]() { return repo; });
+    TestHarness::check(!noSession.worktreePath(QStringLiteral("w2"), &path, &pathError)
+                           && !pathError.isEmpty(),
+                       "发布布局: 空 session sink 仍 fail-closed");
+}
+
 int tst_worktree()
 {
     ScopedTempRoot tmp(QStringLiteral("worktree"));
@@ -840,6 +889,7 @@ int tst_worktree()
     testRemoveLifecycle(*store, *manager, repo);
     testDiscardChanges(*store, *manager);
     testSpaceInPath(root);
+    testSessionOutsideWorkDir(root);
     testDriveCaseRegistry(*store, *manager, repo);
     testFilePretender(*store, *manager, repo);
     testAsyncCreateShell(*store, *manager, repo);

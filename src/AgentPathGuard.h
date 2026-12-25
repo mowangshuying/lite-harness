@@ -87,8 +87,11 @@ inline bool isWithinSandboxRoots(const QString &path, const QStringList &roots)
         const QString root = QDir::cleanPath(rawRoot);
         if (root.isEmpty())
             continue;
+        // 盘符根 `D:/` 自带尾斜杠：再拼 '/' 成 `D://`，startsWith 恒假——工作区开在盘符根时
+        // 整个工具族回「Path escapes workspace」（与 isWithinPath 的尾斜杠处理同款）。
+        const QString prefix = root.endsWith(QLatin1Char('/')) ? root : root + QLatin1Char('/');
         if (path.compare(root, Qt::CaseInsensitive) == 0
-            || path.startsWith(root + QLatin1Char('/'), Qt::CaseInsensitive))
+            || path.startsWith(prefix, Qt::CaseInsensitive))
             return true;
     }
     return false;

@@ -114,6 +114,16 @@ inline int countOccurrences(const QString &haystack, const QString &needle, int 
 inline QString replaceLimited(const QString &text, const QString &oldString, const QString &newString,
                               int maxCount, bool *matched, int *matchCount)
 {
+    // 空 old_string 函数内自保：indexOf("") 恒 0——replaceOnce 会静默前插、replaceAll 以
+    // INT_MAX 次循环追加直到内存耗尽。当前唯一调用方（runEditFileIn）已先拒，但本头是
+    // 「被 include 即可编译」的通用工具，防线不寄托在调用方纪律上（countOccurrences 同款防线）。
+    if (oldString.isEmpty()) {
+        if (matched)
+            *matched = false;
+        if (matchCount)
+            *matchCount = 0;
+        return text;
+    }
     const Style style = dominant(text);
 
     // 扫描与替换解耦：命中位置**全在原文上找**，结果串按段拼接。此前「在 edited 上边改

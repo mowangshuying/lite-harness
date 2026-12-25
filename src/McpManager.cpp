@@ -358,6 +358,11 @@ bool McpManager::hasPendingRequests() const
     return false;
 }
 
+McpManager::~McpManager()
+{
+    cancelAll(); // 见头注释：析构期零 emit（回调丢弃），只杀进程、断引用环
+}
+
 void McpManager::cancelAll()
 {
     // 收口 = 丢回调 + 杀进程。**回调被丢弃、不触发**（同 cancelSubAgent /
@@ -570,9 +575,16 @@ void McpManager::connectAsync(const QString &name, std::function<void(QString)> 
             if (cb)
                 cb(!err.isEmpty() ? err
                                   : McpProtocol::toolCallText(obj.value(QStringLiteral("result")).toObject()));
-            // 还有在途请求则续期超时（同 conn->timer 复用，不每请求一张定时器）
-            if (!conn->pending.isEmpty() && conn->timer && !conn->timer->isActive())
-                conn->timer->start(kMcpTimeoutMs);
+            // 超时表随在途请求走：仍有在途则**重启计时**续期（原 `!isActive()` 守卫下表仍在跑、
+            // start 成 no-op，等于从未续期）；在途清空则停表——否则空闲连接在首调 30s 后被
+            // timeout 分支无条件 settle 杀掉（健康连接被当超时，下一轮 assemble 工具消失）。
+            if (conn->timer)
+            {
+                if (!conn->pending.isEmpty())
+                    conn->timer->start(kMcpTimeoutMs);
+                else
+                    conn->timer->stop();
+            }
         }
     };
 

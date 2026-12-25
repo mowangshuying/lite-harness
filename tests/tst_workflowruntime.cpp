@@ -1432,6 +1432,101 @@ void testRuntimeLifetime(const QString &root)
                        "生命周期: terminal 清 finalDone 断 WfRun↔runtime 环、无泄漏（A2 回归）");
 }
 
+// ---------------- C：runner 回包字符串形（生产桥 done(QJsonValue(content)) 同形） ----------------
+// 宿主桥把模型文本**原样作为 JSON 字符串值**交回；执行环入口不解析则 type:object 恒 expected
+// object、重试仍为字符串 → 内置 review-changes 生产路径必败（MockRunner 直接喂对象故曾零暴露）。
+void testRunnerStringPayload(const QString &root)
+{
+    // 合法 JSON 文本（裸 / 围栏）→ 执行环入口解析成对象，一次过、零重试
+    const QStringList payloads{QStringLiteral("{\"ok\":true}"),
+                               QStringLiteral("```json\n{\"ok\":true}\n```"),
+                               QStringLiteral("Here you go:\n{\"ok\":true}\nhope it helps")};
+    for (const QString &payload : payloads)
+    {
+        OverrideGuard guard(oneAgentScript(QStringLiteral("p"), QJsonValue(okSchema()), QStringLiteral("L")));
+        WorkflowManager mgr = makeMgr(root);
+        MockRunner mock;
+        mock.responder = [payload](const QString &, int) { return QJsonValue(payload); };
+        Recorded rec;
+        WorkflowRuntime rt;
+        rt.setInlineDispatch(true);
+        startOnce(rt, mgr, toolArgsFor(QStringLiteral("review-changes"), QJsonObject{}), mock, rec);
+        const bool ok = rec.outCount == 1 && mock.countFor(QStringLiteral("L")) == 1
+                        && resultOf(rec).value(QStringLiteral("ok")) == QJsonValue(true);
+        TestHarness::check(ok, "runner 字符串回包: 合法 JSON 文本被解析为对象（含围栏/前后噪声）");
+    }
+    // 解析失败保留原字符串值 → schema 校验失败触发唯一一次重试 → 仍失败 → failed 终态
+    {
+        OverrideGuard guard(oneAgentScript(QStringLiteral("p"), QJsonValue(okSchema()), QStringLiteral("L")));
+        WorkflowManager mgr = makeMgr(root);
+        MockRunner mock;
+        mock.responder = [](const QString &, int) { return QJsonValue(QStringLiteral("not json at all")); };
+        Recorded rec;
+        WorkflowRuntime rt;
+        rt.setInlineDispatch(true);
+        startOnce(rt, mgr, toolArgsFor(QStringLiteral("review-changes"), QJsonObject{}), mock, rec);
+        TestHarness::check(rec.outCount == 1 && mock.countFor(QStringLiteral("L")) == 2
+                               && taskOf(rec).value(QStringLiteral("status")).toString()
+                                      == QStringLiteral("failed"),
+                           "runner 字符串回包: 非 JSON 文本仍走唯一一次重试后 failed（不吞错）");
+    }
+}
+
+// ---------------- D：pipeline 穿段器自引用环（weak_ptr 自捕获回归） ----------------
+// 可调用体曾按值捕获自身 shared_ptr 成自环，每次 pipeline() 泄漏一整个 WfRun；A2 只清了 finalDone
+// 解不开这条环。
+void testPipelineLifetime(const QString &root)
+{
+    OverrideGuard guard([](WfExecState &ctx, const QJsonObject &, const WfDone &done) {
+        auto self = ctx.shared_from_this();
+        const WfStage s0 = [self](const QJsonValue &, const QJsonValue &item, int, const WfDone &d) {
+            self->agent(QStringLiteral("p-") + item.toString(), QJsonValue(),
+                        QStringLiteral("pl:") + item.toString(), QString(), d);
+        };
+        const WfStage s1 = [self](const QJsonValue &, const QJsonValue &item, int, const WfDone &d) {
+            self->agent(QStringLiteral("q-") + item.toString(), QJsonValue(),
+                        QStringLiteral("pl2:") + item.toString(), QString(), d);
+        };
+        const QJsonArray items{QStringLiteral("a"), QStringLiteral("b")};
+        self->pipeline(items, {s0, s1}, done);
+    });
+    WorkflowManager mgr = makeMgr(root);
+    auto rt = std::make_shared<WorkflowRuntime>();
+    std::weak_ptr<WorkflowRuntime> weak = rt;
+    rt->setInlineDispatch(true);
+    MockRunner mock;
+    mock.responder = [](const QString &, int) { return QJsonValue(QStringLiteral("v")); };
+    Recorded rec;
+    rt->start(mgr, toolArgsFor(QStringLiteral("review-changes"), QJsonObject{}), mock.runner(),
+              [&rec, rt](const QString &out) { ++rec.outCount; rec.out = out; });
+    rt.reset();
+    TestHarness::check(rec.outCount == 1 && mock.calls.size() == 4, "pipeline 生命周期: 两段两件全部跑完");
+    TestHarness::check(weak.expired(),
+                       "pipeline 生命周期: 穿段器 weak 自引用，链走完整条引用链释放（无 WfRun 泄漏）");
+}
+
+// ---------------- E：run() 同步闸段早退断环（fail lambda 回归） ----------------
+// 早退分支曾直接 done(...)，m_current→WfRun→finalDone→宿主 out（强持 runtime）→m_current 成环。
+void testEarlyExitLifetime(const QString &root)
+{
+    WorkflowManager mgr = makeMgr(root);
+    auto rt = std::make_shared<WorkflowRuntime>();
+    std::weak_ptr<WorkflowRuntime> weak = rt;
+    rt->setInlineDispatch(true);
+    MockRunner mock;
+    Recorded rec;
+    QJsonObject t = toolArgsFor(QStringLiteral("review-changes"), QJsonObject{});
+    t[QStringLiteral("resume_from_run_id")] =
+        WorkflowManager::createRunId(QStringLiteral("review-changes"));
+    rt->start(mgr, t, mock.runner(),
+              [&rec, rt](const QString &out) { ++rec.outCount; rec.out = out; });
+    rt.reset();
+    TestHarness::check(rec.outCount == 1 && rec.out.startsWith(QStringLiteral("Error:"))
+                           && mock.calls.isEmpty(),
+                       "早退: resume 快照不存在折叠为工具层错误、零 runner 调用");
+    TestHarness::check(weak.expired(), "早退: 同步闸段失败同样断 runtime?WfRun 环（无泄漏）");
+}
+
 } // namespace
 
 int tst_workflowruntime()
@@ -1467,6 +1562,9 @@ int tst_workflowruntime()
     testAgentCapEndToEnd(tmp.path());
     testPrimitivesMisc(tmp.path());
     testRuntimeLifetime(tmp.path());
+    testRunnerStringPayload(tmp.path());
+    testPipelineLifetime(tmp.path());
+    testEarlyExitLifetime(tmp.path());
 
     return TestHarness::failCount() - before;
 }

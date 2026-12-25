@@ -303,9 +303,22 @@ struct WfRun : std::enable_shared_from_this<WfRun>
             failJob(job, error);
             return;
         }
+        // 宿主桥（AgentLoopWorkflow.cpp runner lambda）把模型文本**原样作为 JSON 字符串值**交回
+        // （done(QJsonValue(content))）；本层是 parseRunnerJson 的唯一消费点（头注释契约：
+        // value = parseRunnerJson 产物，解析失败回原文本值）。不解析则字符串值对 type:object
+        // 恒报 expected object、重试仍为字符串 → 内置 review-changes 生产路径必败（单测 MockRunner
+        // 直接喂对象故从未暴露）。解析失败保留原字符串值交 schema 层，由它触发唯一一次重试——
+        // lcc :274-279 同形。journal/finishJob 都必须交付解析后的值（交付原字符串等于没解析）。
+        QJsonValue parsed = value;
+        if (value.isString()) {
+            bool parsedOk = false;
+            const QJsonValue candidate = WorkflowManager::parseRunnerJson(value.toString(), &parsedOk);
+            if (parsedOk)
+                parsed = candidate;
+        }
         if (job->hasSchema) {
             QString verr;
-            if (!WorkflowManager::validateJsonSchema(value, job->schema.toObject(), &verr)) {
+            if (!WorkflowManager::validateJsonSchema(parsed, job->schema.toObject(), &verr)) {
                 if (!job->retried) {
                     // 唯一一次重试（lcc :448-452）：续跑串逐字 :450；重试沿用当前槽位
                     // （lcc 的 async with 覆盖 retry 全程）；tokens 已累计，重试 tokens 再累加。
@@ -325,13 +338,13 @@ struct WfRun : std::enable_shared_from_this<WfRun>
         }
         task.agents += 1;
         task.tokens += job->tokens;
-        journal.record(job->key, value); // journal 只在 agent() 层记录（§10-2）
+        journal.record(job->key, parsed); // journal 只在 agent() 层记录（§10-2）
         QJsonObject meta;
         meta.insert(QStringLiteral("label"), job->label);
         meta.insert(QStringLiteral("phase"), job->phase);
         meta.insert(QStringLiteral("status"), QStringLiteral("done"));
         task.progressEvent(QStringLiteral("workflow_agent"), meta);
-        finishJob(job, value, QString());
+        finishJob(job, parsed, QString());
     }
 
     void drainCancelled()
@@ -567,10 +580,16 @@ void WfExecState::pipeline(const QJsonArray &items, const std::vector<WfStage> &
             }
         });
 
-    // 单件穿段器：runItem(index, stageIndex, value)；递归经共享 std::function 引用自身
-    auto runItem = std::make_shared<std::function<void(int, int, const QJsonValue &)>>();
-    *runItem = [run, itemsShared, stagesShared, nodeSink, runItem](int index, int stageIndex,
-                                                                    const QJsonValue &value) {
+    // 单件穿段器：runItem(index, stageIndex, value)；递归经共享 std::function 引用自身。
+    // 自引用**必须走 weak_ptr**：可调用体若按值捕获自身的 shared_ptr 即成自环（use_count 永不归零），
+    // 其捕获的 run / stagesShared(→ctx→WfRun) / nodeSink(→finalSink→脚本 done 链) 全部滞留——
+    // 每次 pipeline() 泄漏一整个 WfRun。链在途期间恒有强持有者（循环变量 / defer 槽 /
+    // stage 回调），入栈时 lock 取强引用即可；链走完最后一份强引用析构，整条链随之释放。
+    using RunItem = std::function<void(int, int, const QJsonValue &)>;
+    const auto runItem = std::make_shared<RunItem>();
+    const std::weak_ptr<RunItem> runItemWeak = runItem;
+    *runItem = [runItemWeak, run, itemsShared, stagesShared, nodeSink](int index, int stageIndex,
+                                                                      const QJsonValue &value) {
         if (run->settled)
             return; // 屏障已收口，迟到链丢弃
         if (run->cancelRequested) {
@@ -581,6 +600,11 @@ void WfExecState::pipeline(const QJsonArray &items, const std::vector<WfStage> &
             (*nodeSink)(index, value, QString());
             return;
         }
+        // 入栈时调用方（循环变量 / defer 槽 / 上一段回调）必持强引用，lock 恒成功；取到后以
+        // **强**引用传给下方两个瞬态持有者——链在途期间它们保活，走完即释放。
+        const std::shared_ptr<RunItem> runItem = runItemWeak.lock();
+        if (!runItem)
+            return;
         const WfStage stage = (*stagesShared)[stageIndex];
         const QJsonValue item = (*itemsShared)[index];
         stage(value, item, index,
@@ -860,6 +884,17 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
     runState->inlineDispatch = m_inlineDispatch;
     runState->finalDone = done;
 
+    // 早退收口：同步闸段（步骤 1~8）任一失败都经本 lambda 交付——**先解引用链再回调**。
+    // 终局路径 terminal() 已「调用后 finalDone=nullptr」断环（见其注释）；早退分支若直接 done(...)，
+    // m_current→WfRun→finalDone→宿主 out（强持 shared_ptr<WorkflowRuntime>）→m_current 成环，
+    // 每次 resume-not-found / runId 抢占失败都泄漏一对 runtime+WfRun（requestCancel 对 !hasRun
+    // 直接 return，兜不住）。
+    const auto fail = [this, &runState, &done](const QString &message) {
+        runState->finalDone = nullptr;
+        m_current.reset();
+        done(QJsonObject(), message);
+    };
+
     const bool argsProvided = !args.isNull() && !args.isUndefined();
     const bool resuming = !resumeFromRunId.isEmpty();
     QString err;
@@ -867,11 +902,11 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
     // 1. meta + deny 第二道闸（lcc :770-782；deny 逐字 :779——嵌套兜底形，宿主确认门在 Lane C）
     const WfMeta meta = manager.metaFor(name);
     if (!WorkflowManager::validateMeta(meta, &err)) {
-        done(QJsonObject(), err);
+        fail(err);
         return;
     }
     if (manager.policyFor(name) == QLatin1String("deny")) {
-        done(QJsonObject(), QStringLiteral("workflow '") + name + QStringLiteral("' denied by host policy"));
+        fail(QStringLiteral("workflow '") + name + QStringLiteral("' denied by host policy"));
         return;
     }
 
@@ -879,21 +914,21 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
     QString runId;
     if (resuming) {
         if (!WorkflowManager::validateRunId(resumeFromRunId, &err)) {
-            done(QJsonObject(), err);
+            fail(err);
             return;
         }
         runId = resumeFromRunId;
     } else {
         runId = WorkflowManager::createRunId(meta.name);
         if (!manager.reserveRunId(&runId, &err)) {
-            done(QJsonObject(), err);
+            fail(err);
             return;
         }
     }
 
     // 3. 进程内抢占：不排队故意的（§10-4：静默等待会让两份写入交织同一个 journal）
     if (!manager.tryAcquireRunActive(runId)) {
-        done(QJsonObject(), QStringLiteral("workflow run ") + runId + QStringLiteral(" is already active"));
+        fail(QStringLiteral("workflow run ") + runId + QStringLiteral(" is already active"));
         return;
     }
 
@@ -910,12 +945,12 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
         const QJsonObject snap = WorkflowManager::readSnapshot(storeDir, runId, &serr);
         if (!serr.isEmpty()) {
             manager.releaseRunActive(runId);
-            done(QJsonObject(), serr);
+            fail(serr);
             return;
         }
         if (snap.value(QStringLiteral("workflowName")).toString() != meta.name) {
             manager.releaseRunActive(runId);
-            done(QJsonObject(), QStringLiteral("resume runId does not match workflow meta"));
+            fail(QStringLiteral("resume runId does not match workflow meta"));
             return;
         }
         const QJsonObject savedArgs = snap.value(QStringLiteral("args")).toObject();
@@ -923,7 +958,7 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
             mergedArgs = savedArgs; // 省略 = 沿用快照 args（lcc :796-797）
         } else if (args.toObject() != savedArgs) {
             manager.releaseRunActive(runId);
-            done(QJsonObject(), QStringLiteral("resume args do not match the original run"));
+            fail(QStringLiteral("resume args do not match the original run"));
             return;
         } else {
             mergedArgs = args.toObject();
@@ -936,7 +971,7 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
     QString jerr;
     if (!runState->journal.open(storeDir, runId, resuming, &jerr)) {
         manager.releaseRunActive(runId);
-        done(QJsonObject(), jerr);
+        fail(jerr);
         return;
     }
 
@@ -978,7 +1013,7 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
     if (!script) {
         runState->journal.close();
         manager.releaseRunActive(runId);
-        done(QJsonObject(), QStringLiteral("unknown workflow '") + meta.name + QStringLiteral("'"));
+        fail(QStringLiteral("unknown workflow '") + meta.name + QStringLiteral("'"));
         return;
     }
 

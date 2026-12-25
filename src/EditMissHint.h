@@ -152,7 +152,10 @@ inline QString alreadyAppliedHint(const QString &source, const QString &newStrin
     // 包含判定用 normalize 而**不是** key：key 会折叠空白，那会让 `a b` 与 `ab` 互相
     // 认成已应用——空白差异就宣称「已应用」是假提示，模型会据此放弃一次本可成功的
     // 编辑，比不提示更费轮次。同形字符折叠保留（引号/破折号是抄写差异，空白不是）。
-    if (!normalize(source).contains(normalize(newString)))
+    // 比较域先归一 LF（调用方传原样文本）：normalize 把 `\r`、`\n` 各折成一个空格，CRLF 行尾
+    // 变两个空格而 LF 的 new_string 只有一个，contains 恒假——CRLF 是本仓主导行尾，不归一则
+    // 「已应用」提示在最常见环境下永不触发（同函数 closestLinesHint 的调用方已先 toLf）。
+    if (!normalize(LineEnding::toLf(source)).contains(normalize(LineEnding::toLf(newString))))
         return QString();
     return QStringLiteral("new_string 已存在于该文件中——这次编辑很可能已经应用过了，"
                           "请先用 read_file 确认当前内容，不要重复编辑。");
