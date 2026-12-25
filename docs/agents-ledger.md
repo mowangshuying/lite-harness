@@ -2553,3 +2553,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **测试**：`tst_worktree` 新增 `testLeaseCwdCanonical`——任务经 `setWorktree` 绑定（`resolveTaskCwd` 对未绑定任务走 M4 早退不进 resolver，首版夹具因此未命中）、租约 cwd 取 `GetShortPathNameW` 短名、门④用长名查；短名不可用（卷禁用 8.3）诚实 SKIP。**本机 SKIP**（D: 卷无 8.3），canonical 分支未在本机实跑、靠启用 8.3 的卷（CI）覆盖；词法分支由既有门④用例覆盖。
 - **验证**：测试目标零 error；带夹具 `pass=4814 fail=0 skip=2`（`SUITE worktree 111/0`、`messagebus 90/0`）；全量构建与 ctest 见提交前核验。
 - **本批未发布**（已按授权提交）。
+
+
+## 登记：旧会话索引迁移分支②维持「只删不回写」（用户裁决，2026-12-25）
+
+- **裁决**：用户「不用管原来的，既然使用了 app/sessions 作为列表，之前那一套就舍弃掉」。`SessionStore::migrateLegacyIndex` 分支②（目标键 `app/sessions` 已是列表 → 只删旧 `index.json`、不并入）**维持现状，不修**。
+- **成因**：全库调研两批曾把它登记为候选「旧版回滚期间新建的会话在新版里整体失去索入口（数据仍在 `sessions/<id>`）」，并给出「按 dataId 只补缺不覆盖」与「告警保留文件」两案；用户裁决旧索引体系整体舍弃，旧表不再视为数据源——与既有「四分支顺序不可颠倒、绝不回写」裁决一致，AGENTS 架构节 SessionStore 行无需改动。
+- **防重查**：分支②的行为是裁决结果，**不是缺陷**；后续审查勿再登记。旧 `index.json` 在分支②被删除属预期。
+- **本轮无代码改动**（仅本登记）。
