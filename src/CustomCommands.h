@@ -55,7 +55,7 @@ inline bool isReservedName(const QString &name)
     const QString slash = QStringLiteral("/") + name;
     return slash == SlashCommands::help() || slash == SlashCommands::version()
         || slash == SlashCommands::about() || slash == SlashCommands::compact()
-        || slash == SlashCommands::goal();
+        || slash == SlashCommands::goal() || slash == SlashCommands::clear();
 }
 
 // 文件名 → 命令名：要求 `<name>.md`（后缀大小写不敏感），其余原样保留。

@@ -109,6 +109,14 @@ public:
     // 回填占位，恢复模型。无 ID / 文件不存在（全新会话）返回 false 且不置 error
     bool loadSavedHistory(QString *error = nullptr);
 
+    // /clear 的执行体（ChatSessionPage 弹确认框后才调用；run() 拦截 /clear 只发
+    // sessionClearRequested 请求信号）。清空当前会话的消息历史——内存 m_messages 只留
+    // [0] system 占位、删盘上 history.json（persistHistory 对 size()<=1 早退**不写盘**，
+    // 不显式删则重启恢复会把清掉的消息原样读回）、清 .transcripts/transcript_*.jsonl
+    // （isSafeTranscriptPath 同判据防越界）。会话本体不动：索引/标题/数据目录、
+    // .memory/.task/定时任务/goal/模型选择全部保留——「清消息 ≠ 删会话」
+    void clearSession();
+
     // 切换模型：下一轮请求生效（主请求即时读 m_model；压缩/记忆回调为取值 lambda，同样即时读到新值）
     void setModel(const QString &model);
     QString model() const { return m_model; }
@@ -259,6 +267,10 @@ signals:
     // 不发请求）。单列信号而非把命令回显塞进 goal 专用通道；UI 侧两者共用同一个槽实现
     // （ChatSessionPage::showLocalNotice），不复制那份 isRunning() 两形态处理。
     void commandNotice(const QString &text);
+    // /clear 清空会话消息的**请求**信号：与 commandNotice 同族的零模型本地命令，但动作
+    // 破坏性强（整段历史不可恢复），确认交互归 UI 层——AgentLoop 只发请求不弹窗，
+    // ChatSessionPage 弹 FluMessageBox（删除会话同款），确认才调 clearSession()
+    void sessionClearRequested();
     // 循环结束，最终回复
     void finished(const QString &replyText);
     // 运行态变化（异步化 P2，设计文档 §3.4）：与 m_running 的每次实际翻转同点发射

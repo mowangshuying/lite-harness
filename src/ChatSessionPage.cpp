@@ -1,5 +1,6 @@
 #include "ChatSessionPage.h"
 #include <FluVScrollView.h>
+#include <FluMessageBox.h> // /clear 确认框（与删除会话同款骨架，LiteHarness 删除确认先例）
 #include <FluThemeUtils.h>
 #include <FluUtils.h>
 #include <FluInfoBar.h>
@@ -396,6 +397,8 @@ void ChatSessionPage::wireAgent()
     // 那份 isRunning() 两形态处理若在两侧各写一份，改一处即静默分叉（占位泡悬空/回复发双份）。
     connect(m_agentLoop, &AgentLoop::goalNotice, this, &ChatSessionPage::showLocalNotice);
     connect(m_agentLoop, &AgentLoop::commandNotice, this, &ChatSessionPage::showLocalNotice);
+    connect(m_agentLoop, &AgentLoop::sessionClearRequested, this,
+            &ChatSessionPage::confirmClearSession);
     connect(m_agentLoop, &AgentLoop::thinkingDelta, this, [this](const QString &delta) {
         if (m_currentBubble)
         {
@@ -865,15 +868,63 @@ void ChatSessionPage::closeReplayBubble()
     }
 }
 
+// /clear 确认流（会话本体保留、仅清消息）：FluMessageBox 骨架与删除会话同款
+// （LiteHarness 删除确认先例，无默认键、回车不误触——破坏性操作宁多一击）。
+void ChatSessionPage::confirmClearSession()
+{
+    FluMessageBox box(tr("清空会话消息"),
+                      tr("确定清空当前会话的全部消息吗？模型上下文与历史将被清除，此操作不可恢复。"
+                         "会话本身、记忆与定时任务不受影响。"), this);
+    if (box.exec() != QDialog::Accepted)
+        return;
+
+    m_agentLoop->clearSession();
+    clearMessageStream();
+    // 侧栏上下文占用按清空后的内存历史重算（归零）；时间线补一条本地回显告知结果
+    // （showLocalNotice 在清空后的流里产生气泡，同时经入列链再次收起空态引导）
+    refreshContextUsage();
+    showLocalNotice(tr("会话消息已清空。"));
+}
+
+void ChatSessionPage::clearMessageStream()
+{
+    // 清空消息流全部气泡：takeAt 循环逐个删控件（SessionSidebar::setTodos 清行同款手法）。
+    // /clear 走 run() 的 m_running 卫兵，此刻必无在途流，m_currentBubble 至多是上一回合
+    // 的收束态——摘引用即可，控件本体在下方循环里 deleteLater
+    m_currentBubble = nullptr;
+    m_replaying = false;
+    QVBoxLayout *layout = m_scrollView->getMainLayout();
+    while (QLayoutItem *item = layout->takeAt(0))
+    {
+        QWidget *w = item->widget();
+        if (w == m_emptyHint)
+        {
+            delete item; // 空态引导控件保留（对象不删，摘条目后下方重新放回）
+            continue;
+        }
+        if (w)
+            w->deleteLater();
+        delete item;
+    }
+    // 空态引导重新放回并显示：清空后回到「这个会话还没有消息」的空会话视觉语义
+    // （dismissEmptyHint 的「任何内容入列即永久收起」口径不受影响——下次入列会再次收起）
+    layout->addWidget(m_emptyHint);
+    m_emptyHint->setVisible(true);
+    // todo 卡快照去重基线重置：清空后同样的清单变化要能重新嵌卡
+    m_lastTodoSnapshot = QJsonArray();
+}
+
 void ChatSessionPage::restoreFromDisk()
 {
-    // 载入内存历史失败（无 ID/文件不存在/损坏）→ 保持空会话（全新会话即此态）
-    if (!m_agentLoop->loadSavedHistory())
+    // 载入内存历史失败（无 ID/损坏）→ 保持空会话；文件不存在（从未落盘 / 已被 /clear
+    // 清空）是静默正确态——loadSavedHistory 对它返回 false 且不置 error
+    QString loadError;
+    if (!m_agentLoop->loadSavedHistory(&loadError))
     {
-        // 区分「全新会话」与「历史读不出来」：前者从未落盘、标题也为空，静默空页是对的；
-        // 后者用户明明在侧栏点了一个有内容的会话，却得到一个看起来全新的空页 —— 不提示
-        // 会被读成「消息丢了」或「点错了会话」。判据用会话标题（侧栏建页时注入）。
-        if (!m_sessionTitle.isEmpty())
+        // 区分「没有历史」与「历史读不出来」：error 出参非空才是真事故（打开/解析失败）。
+        // 旧判据用会话标题猜「应该有内容」，/clear 后重启恢复（有标题、无文件）会误报
+        // 「历史加载失败」——改为以 error 出参为准，标题只决定要不要打扰用户。
+        if (!loadError.isEmpty() && !m_sessionTitle.isEmpty())
             showNotice(NoticeLevel::Error, tr("历史加载失败"),
                        tr("会话历史无法读取，已按空会话打开。原文件可能损坏或被占用。"),
                        kNoticeErrorMs);

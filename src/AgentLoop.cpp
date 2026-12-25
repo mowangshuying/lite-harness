@@ -363,6 +363,18 @@ void AgentLoop::run(QString userMessage, const QList<ImageAttach::Pending> &imag
         return;
     }
 
+    // /clear：清空当前会话消息的**请求**（与 /help /version /about 同族的零模型本地
+    // 命令：不进 m_messages/history.json、不置 m_running）。确认交互在 UI 层——清空
+    // 不可恢复，AgentLoop 只发 sessionClearRequested，ChatSessionPage 弹 FluMessageBox
+    // （删除会话同款）确认后才调 clearSession()；拒绝则什么都不发生。带参形态
+    // （/clear xxx）同 /help 口径：参数当噪音忽略。
+    if (SlashCommands::isBare(trimmed, SlashCommands::clear())
+        || SlashCommands::hasArgument(trimmed, SlashCommands::clear()))
+    {
+        emit sessionClearRequested();
+        return;
+    }
+
     // /compact：用户主动压缩整段上下文。与前两条**不是同一种命令**——/help /version 是零模型
     // 调用的纯本地回显，而压缩必须调一次模型做摘要（`compactHistoryAsync`），它花一次摘要换掉
     // 后续每轮重发的历史，净省但要花钱，故 /help 清单里把这件事写明了。

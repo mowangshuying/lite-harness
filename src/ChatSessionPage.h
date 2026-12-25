@@ -113,6 +113,12 @@ private:
     // （气泡一旦产生就不会再全部消失——goalNotice 路径删的是占位泡，同批必有用户气泡），
     // 故用「首次入列即 hide」的 O(1) 口径，不在每次 addMessage 上扫全列（那是 O(n2)）
     void dismissEmptyHint();
+    // /clear 确认流：sessionClearRequested（AgentLoop 只发请求不弹窗）→ 本槽弹 FluMessageBox
+    // （删除会话同款骨架），确认才调 m_agentLoop->clearSession() 并清 UI 消息流与快照基线
+    void confirmClearSession();
+    // 清空消息流全部气泡与流式引用（confirmClearSession 专用）：takeAt 循环逐个删控件
+    // （SessionSidebar::setTodos 清行同款手法），空态引导保留并重新显示、todo 快照基线重置
+    void clearMessageStream();
     // 构造拆分（纯搬移不改行为）：AgentLoop 全部输出信号到 UI 的接线（finished/error/delta/工具/权限/任务/定时）
     void wireAgent();
     // 收口残留待决权限：后端 resolvePermission(false) 放行队列 + 旧卡落"已拒绝"留痕。

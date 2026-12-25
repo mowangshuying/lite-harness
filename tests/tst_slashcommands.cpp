@@ -272,9 +272,9 @@ void testRenderHelpCoversCommands()
     // 无 QCoreApplication 实例时 translate 返回源文：本套件断言的中文源文在此可见
     check(help.contains(QStringLiteral("可用命令")),
           "slashcommands: help renders the Chinese source text without an app instance");
-    // 行数有界：标题 + 7 条命令行 + 尾注 = 9。此前依次钉过 6→7→8，本批加 /about 必须同步——
+    // 行数有界：标题 + 8 条命令行 + 尾注 = 10。此前依次钉过 6→7→8→9，本批加 /clear 同步——
     // 这条断言的存在意义就是「加了命令但清单没跟着改」与「清单改了但没人复核」都当场红。
-    check(help.split(QLatin1Char('\n')).size() == 9,
+    check(help.split(QLatin1Char('\n')).size() == 10,
           "slashcommands: help listing has the pinned line count (add a case when a command lands)");
     // 清单必须覆盖 /compact：这条与前两条不同，它**会**调模型，漏行即「命令能用但清单没教」
     check(help.contains(SlashCommands::compact()),
@@ -282,6 +282,16 @@ void testRenderHelpCoversCommands()
     // 清单必须覆盖 /about：/about 是零模型回显（与 /help /version 同族），漏行即「命令能用但清单没教」
     check(help.contains(SlashCommands::about()),
           "slashcommands: the listing mentions /about");
+    // 清单必须覆盖 /clear：破坏性最强的一条（历史不可恢复），漏行即「命令能用但清单没教」；
+    // 措辞两半都要在（清什么 + 会话本体保留），用户误触前至少在清单里见过代价与边界
+    check(help.contains(SlashCommands::clear()),
+          "slashcommands: the listing mentions /clear");
+    check(help.contains(QStringLiteral("不可恢复")) && help.contains(QStringLiteral("会话本体保留")),
+          "slashcommands: the /clear listing states irreversibility and what is kept");
+    // /clear 排在 entries 末位（破坏性最强放最后，/goal 用法行之前）：位置一挪，行数钉
+    // 与「同族回显聚前段」的先后钉都失锚——显式登记插入纪律
+    check(help.indexOf(SlashCommands::clear()) > help.indexOf(SlashCommands::goal()),
+          "slashcommands: /clear is listed after /goal (most destructive at the end)");
     // /about 排在 /compact 之前（同族回显聚在清单前段）。这条钉的是**插入位置**而非只有存在性：
     // 位置一挪，下面按 value(4) 取 /compact 行的断言就会取错行而假绿/假红，故显式登记先后。
     check(help.indexOf(SlashCommands::about()) < help.indexOf(SlashCommands::compact()),
@@ -310,12 +320,14 @@ void testWiringAndIsolation()
     bool okLoop = false;
     bool okPage = false;
     bool okReq = false;
+    bool okHist = false;
     const QString header = readRepoFile(QStringLiteral("src/SlashCommands.h"), &okHeader);
     const QString goalMgr = readRepoFile(QStringLiteral("src/GoalManager.cpp"), &okGoal);
     const QString loop = readRepoFile(QStringLiteral("src/AgentLoop.cpp"), &okLoop);
     const QString page = readRepoFile(QStringLiteral("src/ChatSessionPage.cpp"), &okPage);
     const QString req = readRepoFile(QStringLiteral("src/AgentLoopRequest.cpp"), &okReq);
-    if (!okHeader || !okGoal || !okLoop || !okPage || !okReq)
+    const QString hist = readRepoFile(QStringLiteral("src/AgentLoopHistory.cpp"), &okHist);
+    if (!okHeader || !okGoal || !okLoop || !okPage || !okReq || !okHist)
     {
         TestHarness::skip("slashcommands: SKIP (repo sources unreadable at this path)\n");
         return;
@@ -348,6 +360,22 @@ void testWiringAndIsolation()
           "slashcommands: the host renders help through SlashCommands");
     check(loopCode.contains(QStringLiteral("emit commandNotice")),
           "slashcommands: help is echoed locally via commandNotice");
+    // /clear 接线三钉：run() 拦截走单源且只发请求信号（确认交互归 UI 层）；clearSession
+    // 执行体长在 history TU 且显式删盘上文件（persistHistory 对 size()<=1 早退不写盘，
+    // 不删则重启恢复把清掉的消息读回，「清空」名存实亡）；页面侧有确认框接线
+    check(loopCode.contains(QStringLiteral("SlashCommands::clear()")),
+          "slashcommands: the host intercepts /clear through the single source");
+    check(loopCode.contains(QStringLiteral("emit sessionClearRequested")),
+          "slashcommands: /clear only emits a request signal (confirmation lives in the UI layer)");
+    const QString histCode = stripComments(hist);
+    check(histCode.contains(QStringLiteral("void AgentLoop::clearSession")),
+          "slashcommands: clearSession lives in the history TU");
+    check(histCode.contains(QStringLiteral("remove(historyPath)")),
+          "slashcommands: clearSession removes the on-disk history file");
+    check(histCode.contains(QStringLiteral("isSafeTranscriptPath")),
+          "slashcommands: transcript cleanup reuses the replay path guard (no traversal)");
+    check(stripComments(page).contains(QStringLiteral("confirmClearSession")),
+          "slashcommands: the page wires sessionClearRequested to a confirmation dialog");
     check(loopCode.indexOf(QStringLiteral("SlashCommands::renderHelp"))
               < loopCode.indexOf(QStringLiteral("m_goal.parseInput")),
           "slashcommands: the /help branch precedes goal routing (goal kinds stay untouched)");

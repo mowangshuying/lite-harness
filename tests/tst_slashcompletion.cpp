@@ -354,8 +354,8 @@ void testCandidates()
 void testEntriesSingleSource()
 {
     const QVector<SlashCommands::Entry> entries = SlashCommands::entries();
-    check(entries.size() == 5,
-          "slashcompletion: the builtin metadata table lists five commands");
+    check(entries.size() == 6,
+          "slashcompletion: the builtin metadata table lists six commands");
 
     const QString help = SlashCommands::renderHelp();
     for (const SlashCommands::Entry &entry : entries)
@@ -363,12 +363,12 @@ void testEntriesSingleSource()
         check(help.contains(QStringLiteral("%1 - %2").arg(entry.name, entry.description)),
               "slashcompletion: every completion entry is rendered by /help from the same table");
     }
-    check(help.split(QLatin1Char('\n')).size() == 9,
+    check(help.split(QLatin1Char('\n')).size() == 10,
           "slashcompletion: refactoring /help onto entries() keeps the pinned line count");
 
     const QStringList commandNames = { SlashCommands::help(), SlashCommands::version(),
                                        SlashCommands::about(), SlashCommands::compact(),
-                                       SlashCommands::goal() };
+                                       SlashCommands::goal(), SlashCommands::clear() };
     bool namesMatch = true;
     for (int i = 0; i < commandNames.size() && i < entries.size(); ++i)
     {

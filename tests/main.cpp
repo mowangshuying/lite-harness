@@ -256,6 +256,16 @@ int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 
 // → 无夹具实跑 pass=3837 fail=0 skip=36（本批套件无 skip 点，较旧登记 35 多的 1 个是
 // 历史批次夹具门控 skip 点）；带夹具实跑 pass=4872 fail=0 skip=1。
 // CI LITE_TEST_MIN_PASS 3949→**4384**（4872×0.9≈4384.8 取整，仍留约 10% 余量）。
+// /clear 命令批 +12（slashcommands 101→110：/clear 清单存在性 + 「不可恢复/会话本体保留」
+// 措辞两半 + entries 末位位置钉 + 读源码四钉——run() 拦截走单源且只发请求信号 / clearSession
+// 长在 history TU 且显式删 history.json / transcript 清理复用 isSafeTranscriptPath 路径守卫 /
+// 页面侧 confirmClearSession 确认框接线；customcommands 67→69：保留名表加 clear 的循环断言
+// 随表扩张；slashcompletion 76→77：entries 六条的逐条渲染断言随单源扩张。另三处 /help 行数
+// 钉 9→10 同批同步（tst_slashcommands / tst_slashcompletion / tst_customcommands——第三处
+// 首轮实测才暴露漏改，fail=1 红在「加命令必须跟改」的刻意耦合上，正是这些钉存在的意义））
+// 后全表求和 = 3549，与本机无夹具全量实跑 pass=3849 fail=0 skip=36 逐条对上；带夹具实跑
+// pass=4884 fail=0 skip=1。CI LITE_TEST_MIN_PASS 4384→**4395**（4884×0.9≈4395.6 取整，
+// 仍留约 10% 余量）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -290,7 +300,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"bubbleledger", 21},
     {"webrules", 303},
     {"weboffload", 36},
-    {"slashcommands", 101},
+    {"slashcommands", 110},
     {"agentteamtools", 41},
     {"webfetchdecide", 19},
     {"memoryrecall", 23},
@@ -305,8 +315,8 @@ static const SuiteFloor kSuiteFloors[] = {
     {"webmarkdown", 120},
     {"webencoding", 73},
     {"themelink", 5},
-    {"customcommands", 67},
-    {"slashcompletion", 76},
+    {"customcommands", 69},
+    {"slashcompletion", 77},
     {"sidebarmodel", 17},
     {"qopenairules", 54},
 };

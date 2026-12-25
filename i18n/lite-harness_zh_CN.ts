@@ -4,7 +4,7 @@
 <context>
     <name>AgentLoop</name>
     <message>
-        <location filename="../src/AgentLoopHistory.cpp" line="+135"/>
+        <location filename="../src/AgentLoopHistory.cpp" line="+173"/>
         <source>会话未分配数据目录 ID，无法定位历史文件</source>
         <translation>会话未分配数据目录 ID，无法定位历史文件</translation>
     </message>
@@ -24,7 +24,7 @@
         <translation>Agent 仍在运行中，请等待完成后再发送。</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+106"/>
         <source>已忽略 %1 张附图（/goal 只取文本条件）</source>
         <translation>已忽略 %1 张附图（/goal 只取文本条件）</translation>
     </message>
@@ -136,7 +136,7 @@
 <context>
     <name>ChatSessionPage</name>
     <message>
-        <location filename="../src/ChatSessionPage.cpp" line="+110"/>
+        <location filename="../src/ChatSessionPage.cpp" line="+111"/>
         <source>这个会话还没有消息</source>
         <translation>这个会话还没有消息</translation>
     </message>
@@ -183,7 +183,7 @@
         <translation>本轮失败</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+57"/>
         <source>%1 %2:
 ```
 %3
@@ -204,7 +204,7 @@
 ```</translation>
     </message>
     <message>
-        <location line="+276"/>
+        <location line="+280"/>
         <source>正在重试</source>
         <translation>正在重试</translation>
     </message>
@@ -225,13 +225,28 @@
     </message>
     <message>
         <location line="+120"/>
-        <location line="+80"/>
+        <location line="+128"/>
         <location line="+19"/>
         <source>处理中…</source>
         <translation>处理中…</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-125"/>
+        <source>清空会话消息</source>
+        <translation>清空会话消息</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>确定清空当前会话的全部消息吗？模型上下文与历史将被清除，此操作不可恢复。会话本身、记忆与定时任务不受影响。</source>
+        <translation>确定清空当前会话的全部消息吗？模型上下文与历史将被清除，此操作不可恢复。会话本身、记忆与定时任务不受影响。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>会话消息已清空。</source>
+        <translation>会话消息已清空。</translation>
+    </message>
+    <message>
+        <location line="+42"/>
         <source>历史加载失败</source>
         <translation>历史加载失败</translation>
     </message>
@@ -241,7 +256,7 @@
         <translation>会话历史无法读取，已按空会话打开。原文件可能损坏或被占用。</translation>
     </message>
     <message>
-        <location line="+587"/>
+        <location line="+589"/>
         <source>新会话</source>
         <translation>新会话</translation>
     </message>
@@ -439,29 +454,29 @@
     </message>
     <message>
         <location line="+33"/>
-        <location line="+674"/>
+        <location line="+681"/>
         <source>新建对话</source>
         <translation>新建对话</translation>
     </message>
     <message>
-        <location line="-667"/>
-        <location line="+669"/>
+        <location line="-674"/>
+        <location line="+676"/>
         <source>会话</source>
         <translation>会话</translation>
     </message>
     <message>
-        <location line="-666"/>
-        <location line="+668"/>
+        <location line="-673"/>
+        <location line="+675"/>
         <source>设置</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location line="-611"/>
+        <location line="-614"/>
         <source>新会话</source>
         <translation>新会话</translation>
     </message>
     <message>
-        <location line="+247"/>
+        <location line="+250"/>
         <source>重命名</source>
         <translation>重命名</translation>
     </message>
@@ -555,7 +570,7 @@
         <translation>[图片未能显示]</translation>
     </message>
     <message>
-        <location line="+292"/>
+        <location line="+322"/>
         <source>记忆整理中</source>
         <translation>记忆整理中</translation>
     </message>
@@ -1115,7 +1130,7 @@
         <translation>卸载超大工具结果 %1 条</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+55"/>
         <source>归档中段历史 %1 条</source>
         <translation>归档中段历史 %1 条</translation>
     </message>
@@ -1133,7 +1148,7 @@
 <context>
     <name>QOpenAi::AsyncRequest</name>
     <message>
-        <location filename="../src/QOpenAi.cpp" line="+737"/>
+        <location filename="../src/QOpenAi.cpp" line="+714"/>
         <source>请求超时（%1 ms）。</source>
         <translation>请求超时（%1 ms）。</translation>
     </message>
@@ -1141,7 +1156,7 @@
 <context>
     <name>QOpenAi::ChatStream</name>
     <message>
-        <location line="-494"/>
+        <location line="-518"/>
         <source>未配置模型服务地址或 API Key，请在设置页的「模型服务」中填写。</source>
         <translation>未配置模型服务地址或 API Key，请在设置页的「模型服务」中填写。</translation>
     </message>
@@ -1149,6 +1164,11 @@
         <location line="+117"/>
         <source>SSE 帧 JSON 解析失败: %1</source>
         <translation>SSE 帧 JSON 解析失败: %1</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>SSE 帧携带错误对象: %1</source>
+        <translation>SSE 帧携带错误对象: %1</translation>
     </message>
     <message>
         <location line="+112"/>
@@ -1166,7 +1186,7 @@
         <translation>流式响应超时（总时长超过 %1 ms）。</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+72"/>
         <source>HTTP %1 错误: %2</source>
         <translation>HTTP %1 错误: %2</translation>
     </message>
@@ -1417,54 +1437,54 @@
     <name>SettingsPage</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="+496"/>
-        <location line="+655"/>
+        <location line="+673"/>
         <source>外观与行为</source>
         <translation>外观与行为</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+651"/>
+        <location line="-667"/>
+        <location line="+669"/>
         <source>应用主题</source>
         <translation>应用主题</translation>
     </message>
     <message>
-        <location line="-651"/>
-        <location line="+651"/>
+        <location line="-669"/>
+        <location line="+669"/>
         <source>选择应用显示的主题。</source>
         <translation>选择应用显示的主题。</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+650"/>
+        <location line="-667"/>
+        <location line="+668"/>
         <source>浅色</source>
         <translation>浅色</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+650"/>
+        <location line="-667"/>
+        <location line="+668"/>
         <source>深色</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+650"/>
+        <location line="-667"/>
+        <location line="+668"/>
         <source>AtomOneDark</source>
         <translation>AtomOneDark</translation>
     </message>
     <message>
-        <location line="-618"/>
-        <location line="+620"/>
+        <location line="-636"/>
+        <location line="+638"/>
         <source>语言</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location line="-620"/>
-        <location line="+620"/>
+        <location line="-638"/>
+        <location line="+638"/>
         <source>选择界面显示的语言。</source>
         <translation>选择界面显示的语言。</translation>
     </message>
     <message>
-        <location line="-605"/>
+        <location line="-623"/>
         <source>语言设置</source>
         <translation>语言设置</translation>
     </message>
@@ -1475,120 +1495,120 @@
     </message>
     <message>
         <location line="+14"/>
-        <location line="+594"/>
+        <location line="+612"/>
         <source>工作目录</source>
         <translation>工作目录</translation>
     </message>
     <message>
-        <location line="-581"/>
-        <location line="+585"/>
+        <location line="-599"/>
+        <location line="+603"/>
         <source>上下文</source>
         <translation>上下文</translation>
     </message>
     <message>
-        <location line="-572"/>
-        <location line="+576"/>
+        <location line="-590"/>
+        <location line="+594"/>
         <source>最大轮次</source>
         <translation>最大轮次</translation>
     </message>
     <message>
-        <location line="-562"/>
-        <location line="+566"/>
+        <location line="-580"/>
+        <location line="+584"/>
         <source>权限</source>
         <translation>权限</translation>
     </message>
     <message>
-        <location line="-562"/>
-        <location line="+563"/>
+        <location line="-580"/>
+        <location line="+581"/>
         <source>工具执行权限审批</source>
         <translation>工具执行权限审批</translation>
     </message>
     <message>
-        <location line="-563"/>
-        <location line="+563"/>
+        <location line="-581"/>
+        <location line="+581"/>
         <source>命中询问规则时是否需要你批准。</source>
         <translation>命中询问规则时是否需要你批准。</translation>
     </message>
     <message>
-        <location line="-561"/>
-        <location line="+562"/>
+        <location line="-579"/>
+        <location line="+580"/>
         <source>关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny 策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。</source>
         <translation>关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny 策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。</translation>
     </message>
     <message>
-        <location line="-560"/>
-        <location line="+562"/>
+        <location line="-578"/>
+        <location line="+580"/>
         <source>需要审批</source>
         <translation>需要审批</translation>
     </message>
     <message>
-        <location line="-561"/>
-        <location line="+562"/>
+        <location line="-579"/>
+        <location line="+580"/>
         <source>无需审批</source>
         <translation>无需审批</translation>
     </message>
     <message>
-        <location line="-543"/>
-        <location line="+546"/>
+        <location line="-561"/>
+        <location line="+564"/>
         <source>联网搜索</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-542"/>
-        <location line="+543"/>
+        <location line="-560"/>
+        <location line="+561"/>
         <source>搜索服务</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-543"/>
-        <location line="+543"/>
+        <location line="-561"/>
+        <location line="+561"/>
         <source>web_search 工具使用的搜索后端。</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-539"/>
-        <location line="+540"/>
+        <location line="-557"/>
+        <location line="+558"/>
         <source>未配置（默认项）走本机 open-websearch daemon，需先执行 `open-websearch serve`；Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。</source>
         <translation>未配置（默认项）走本机 open-websearch daemon，需先执行 `open-websearch serve`；Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。</translation>
     </message>
     <message>
-        <location line="-537"/>
-        <location line="+540"/>
+        <location line="-555"/>
+        <location line="+558"/>
         <source>默认（open-websearch）</source>
         <translation>默认（open-websearch）</translation>
     </message>
     <message>
-        <location line="-493"/>
-        <location line="+499"/>
+        <location line="-509"/>
+        <location line="+516"/>
         <source>模型服务</source>
         <translation>模型服务</translation>
     </message>
     <message>
-        <location line="-478"/>
-        <location line="+483"/>
+        <location line="-495"/>
+        <location line="+500"/>
         <source>更新</source>
         <translation>更新</translation>
     </message>
     <message>
-        <location line="-471"/>
-        <location line="+477"/>
+        <location line="-488"/>
+        <location line="+494"/>
         <source>关于</source>
         <translation>关于</translation>
     </message>
     <message>
-        <location line="-472"/>
+        <location line="-489"/>
         <source>lite-harness</source>
         <translation>lite-harness</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+472"/>
+        <location line="+489"/>
         <source>@2026 lite harness. 保留所有权利。</source>
         <translation>@2026 lite harness. 保留所有权利。</translation>
     </message>
     <message>
-        <location line="-460"/>
-        <location line="+462"/>
+        <location line="-477"/>
+        <location line="+479"/>
         <source>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</source>
         <translation>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</translation>
     </message>
@@ -1596,7 +1616,7 @@
 <context>
     <name>SlashCommands</name>
     <message>
-        <location filename="../src/SlashCommands.h" line="+119"/>
+        <location filename="../src/SlashCommands.h" line="+130"/>
         <source>可用命令：</source>
         <translation>可用命令：</translation>
     </message>
@@ -1606,7 +1626,7 @@
         <translation>其余能力（读写文件、执行命令、压缩历史、定时任务、组队等）是模型调用的工具，不是斜杠命令——用自然语言提出即可。</translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-29"/>
         <source>显示本命令清单</source>
         <translation>显示本命令清单</translation>
     </message>
@@ -1631,7 +1651,12 @@
         <translation>查看当前目标状态</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+4"/>
+        <source>清空当前会话消息（模型上下文与历史不可恢复；会话本体保留）</source>
+        <translation>清空当前会话消息（模型上下文与历史不可恢复；会话本体保留）</translation>
+    </message>
+    <message>
+        <location line="+26"/>
         <source>完成条件</source>
         <translation>完成条件</translation>
     </message>
@@ -2118,7 +2143,7 @@
 <context>
     <name>UpdateSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-443"/>
+        <location filename="../src/SettingsPage.cpp" line="-460"/>
         <location line="+68"/>
         <source>版本更新</source>
         <translation>版本更新</translation>
@@ -2310,7 +2335,7 @@
 <context>
     <name>WebSearchEndpointSettingCard</name>
     <message>
-        <location line="-747"/>
+        <location line="-749"/>
         <location line="+27"/>
         <source>服务端点</source>
         <translation type="unfinished"></translation>

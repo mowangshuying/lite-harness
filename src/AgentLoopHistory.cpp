@@ -68,6 +68,44 @@ void AgentLoop::persistHistory()
     // mtime（它本来就是每回合被写的文件，读它不需要额外写配置）。
 }
 
+// /clear 执行体（ChatSessionPage 弹 FluMessageBox 确认后才调用；run() 拦截 /clear 只发
+// sessionClearRequested 请求信号，确认交互归 UI 层）。「清消息 ≠ 删会话」：只动下面三处，
+// 会话本体（索引/标题/数据目录/.memory/.task/定时任务/goal/模型选择）全部保留。
+// ① 内存历史只留 [0] system 占位：与 loadSavedHistory 的 [0] 语义同源（system 从不入盘、
+//    也不该被清）；全抹成空会让「从未发消息」与「清空过」两种形态无法区分，保留 [0] 即可。
+// ② 显式删 history.json：persistHistory 对 size()<=1 早退**不写盘**，只清内存会让旧文件
+//    残留——重启恢复（loadSavedHistory）会把清掉的消息原样读回，「清空」名存实亡。删文件
+//    后「文件不存在」正是 loadSavedHistory 的全新会话静默分支，恢复即空页。
+// ③ .transcripts/transcript_*.jsonl 一并清：消息清空后转写链成孤儿残留。删除复用
+//    CompactTranscript::isSafeTranscriptPath 同判据（目录直下 + 文件名形态），与压缩回放
+//    的路径红线同源，防越界删除。
+void AgentLoop::clearSession()
+{
+    if (m_messages.size() > 1)
+        m_messages.remove(1, m_messages.size() - 1);
+    m_userTurns = 0; // 底部状态条「第 N 轮」回零：历史已清，下一句用户发言经 run() 自增
+
+    const QString root = sessionDataRoot();
+    const QString historyPath = QDir(root).filePath(QStringLiteral("history.json"));
+    if (QFile::exists(historyPath) && !QFile::remove(historyPath))
+        LOG_WARN << QStringLiteral("[clear] history.json 删除失败 %1").arg(historyPath);
+
+    const QDir transcriptsDir(QDir(root).filePath(QStringLiteral(".transcripts")));
+    if (transcriptsDir.exists())
+    {
+        const QFileInfoList transcripts = transcriptsDir.entryInfoList(
+            QStringList() << QStringLiteral("transcript_*.jsonl"), QDir::Files);
+        for (const QFileInfo &entry : transcripts)
+        {
+            if (!CompactTranscript::isSafeTranscriptPath(root, entry.absoluteFilePath()))
+                continue; // 形态不符不删（与回放同判据，防越界）
+            if (!QFile::remove(entry.absoluteFilePath()))
+                LOG_WARN << QStringLiteral("[clear] transcript 删除失败 %1")
+                                              .arg(entry.absoluteFilePath());
+        }
+    }
+}
+
 // s18.6 图片输入批：把待发附件落进 <会话根>/.attachments/，返回可入历史的裸名清单。
 //
 // 为什么在这里落盘而不是输入框：只有本类知道会话根（sessionDataRoot 的单源），而输入框

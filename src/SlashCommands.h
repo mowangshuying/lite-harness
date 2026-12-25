@@ -60,6 +60,12 @@ inline const QString &about()
     return name;
 }
 
+inline const QString &clear()
+{
+    static const QString name = QStringLiteral("/clear");
+    return name;
+}
+
 // ---- 判定与取参 ----
 // 入参一律是宿主已 trimmed 的串（GoalManager 原有 `text.trimmed()` 口径不变）。
 inline bool isBare(const QString &trimmed, const QString &command)
@@ -105,6 +111,11 @@ inline QVector<Entry> entries()
     list.append({compact(), QCoreApplication::translate(
                                 "SlashCommands", "立即压缩当前上下文（会调用一次模型做摘要）")});
     list.append({goal(), QCoreApplication::translate("SlashCommands", "查看当前目标状态")});
+    // /clear 收尾：破坏性最强的一条放清单末位（前五条无损或可逆）；说明把「清什么、
+    // 不可恢复、会话本体保留」三件事一次说全——用户误触前至少在清单里见过代价。
+    // 加在末位不动 /compact 的 value(4) 下标（tst_slashcommands 的位置钉不破）
+    list.append({clear(), QCoreApplication::translate(
+                            "SlashCommands", "清空当前会话消息（模型上下文与历史不可恢复；会话本体保留）")});
     return list;
 }
 

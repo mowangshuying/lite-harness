@@ -2599,3 +2599,16 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **测试**：新套件 `tst_qopenairules` 54 条（重试判定 15 / 退避 11 / 归一与端点 11 / 错误体 11 / 换模 6）；floors 登 54 与无夹具实跑逐条对上；批次登记注释同步 tests/main.cpp。
 - **验证**：Release 全目标构建零 error（tests 的 CONFIGURE_DEPENDS 自动纳入新 .cpp）；无夹具 `pass=3837 fail=0 skip=36`、带夹具 `pass=4872 fail=0 skip=1`（`SUITE qopenairules 54/0` 两口径一致）；ctest 带夹具见 `1/1 Test #1: lite-harness-tests ... Passed`。CI `LITE_TEST_MIN_PASS` 3949→4384（4872×0.9≈4384.8 取整，余量约 10%）。全表求和 3537 与无夹具实跑差 300 系历史批加断言不抬 floor 的累积产物（floor 只朝下约束，无需抬），已在 main.cpp 登记注明口径；无夹具 skip 较旧登记 35 多的 1 个是历史批次夹具门控 skip 点（本批套件无 skip 点）。
 - **本批未发布**（已按授权提交）。
+
+
+## /clear 斜杠命令：清空当前会话消息（2026-12-25）
+
+- **授权**：用户需求「添加命令 /clear 用于清空当前会话消息，但是不是删除会话」；真机验证后授权提交。
+- **语义**：「清消息 ≠ 删会话」。清三处——内存历史（只留 [0] system 占位）/盘上 history.json（persistHistory 对 size()<=1 早退**不写盘**，不显式删则重启恢复把清掉的消息读回，「清空」名存实亡）/.transcripts transcript_*.jsonl（复用 CompactTranscript::isSafeTranscriptPath 同判据防越界）；UI 气泡全清（takeAt 循环跳过空态引导并重新显示、todo 快照基线重置）。保留——会话索引/标题/数据目录/.memory/.task/定时任务/goal/模型选择。
+- **交互链**：run() 拦截 /clear（/about 之后、零模型本地命令族，不置 m_running；带参同 /help 口径参数忽略）→ 只发 sessionClearRequested 请求信号 → ChatSessionPage::confirmClearSession 弹 FluMessageBox（删除会话同款骨架）→ 确认才调 clearSession() 并清 UI + refreshContextUsage + showLocalNotice 回显；取消零动作。
+- **顺带修复既有缺陷**：restoreFromDisk 原用「会话标题非空」猜「应该有历史」决定报不报错——/clear 后重启恢复（有标题、无文件）会误报「历史加载失败」；改以 loadSavedHistory 的 error 出参为准（文件不存在不置 error，静默空页），标题只决定要不要打扰用户。
+- **命令注册面**：SlashCommands.h clear() + entries() 末位条目（破坏性最强放清单末位，不挪 /compact 的 value(4) 下标钉）；CustomCommands::isReserved 加 clear（自定义命令不可占用 /clear）。
+- **测试**：tst_slashcommands 101→110（/clear 清单存在性 + 「不可恢复/会话本体保留」措辞两半 + entries 末位位置钉 + 读源码四钉：run() 拦截走单源且只发请求信号/clearSession 长在 history TU 且删 history.json/transcript 清理复用路径守卫/页面确认框接线）；tst_customcommands 67→69（保留名表加 clear）；tst_slashcompletion 76→77（entries 六条遍历随单源扩张）；三处 /help 行数钉 9→10 同批同步——**tst_customcommands 的第三处钉首轮实测 fail=1 暴露漏改**，正是「加命令必须跟改」刻意耦合设计的预期行为，已修复重跑全绿。
+- **i18n**：update-i18n.ps1 收录 5 词条（本批 4 + 上批 QOpenAi 遗留未收录的「SSE 帧携带错误对象: %1」一并补齐）；en_US 译英文、zh_CN 镜像源文。
+- **验证**：Release 全目标构建零 error；无夹具 `pass=3849 fail=0 skip=36`（`SUITE slashcommands 110/0`、`customcommands 69/0`、`slashcompletion 77/0`）；带夹具 `pass=4884 fail=0 skip=1`；ctest 带夹具 `1/1 Test #1: lite-harness-tests ... Passed`（floors 三值回填后复跑确认边界等号通过、无 GATE FAIL）。floors 全表求和 3549 与无夹具实跑逐条对上。CI `LITE_TEST_MIN_PASS` 4384→4395（4884×0.9≈4395.6 取整）。真机冒烟（用户验证）：补全含 /clear、确认框两分支、清空后 UI/侧栏归零、/help 含 /clear、重启恢复静默空页。
+- **本批未发布**（已按授权提交）。

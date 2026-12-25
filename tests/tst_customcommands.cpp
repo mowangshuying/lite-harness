@@ -150,7 +150,7 @@ void testNameFromFileName()
     // 保留名：与内置命令同名者不注册（内置分支先判，注册了也永远打不到）
     const QStringList reserved = { QStringLiteral("help"), QStringLiteral("version"),
                                    QStringLiteral("about"), QStringLiteral("compact"),
-                                   QStringLiteral("goal") };
+                                   QStringLiteral("goal"), QStringLiteral("clear") };
     for (const QString &name : reserved)
     {
         check(CustomCommands::isReservedName(name),
@@ -328,8 +328,8 @@ void testHelpSection()
           "customcommands: the footer line stays last");
     check(withExtra.indexOf(section) < withExtra.lastIndexOf(QLatin1Char('\n')),
           "customcommands: the custom section is inserted before the footer");
-    check(plain.split(QLatin1Char('\n')).size() == 9,
-          "customcommands: renderHelp() with no extra section keeps its pinned 9 lines");
+    check(plain.split(QLatin1Char('\n')).size() == 10,
+          "customcommands: renderHelp() with no extra section keeps its pinned 10 lines");
 }
 
 // ---- ⑤ 目录单源 ----
