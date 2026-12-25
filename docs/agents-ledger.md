@@ -2659,3 +2659,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **发布动作**：`chore(release)` 提交 `7628891` → push main → main CI run `51770648033` **in_progress 约 22 分钟后 `conclusion=success`**（18:30–18:51）→ 附注 tag `s18.8.5` 打于 `7628891`（`--cleanup=verbatim`；**读回校验首轮误报教训**：PowerShell 管道未设 `[Console]::OutputEncoding=UTF8` 时按 GBK 解码 git 的 UTF-8 输出，中文膨胀致 `Contains` 全 False 且字符数 605→731——重读前必须设 UTF8 输出编码；另 `--format='%(*contents)'` 是解引用另一 tag 对象用的，附注 tag 取正文用 `%(contents)`）→ 读回校验通过（605=605 逐字一致、`### 相对 s18.8.3 的变更`/`### 产物` 在）→ push tag。
 - **tag 触发发布 run** `51773501352` `conclusion=success`（19:06 上线）；Release 实测 `name=lite-harness s18.8.5`、`draft=false`、`prerelease=false`、`published=2026-12-25T11:05:56Z`，资产 `lite-harness-s18.8.5-win64.zip` **53.6MB**（CI 资产口径；本地包 54.7MB，两产物分开登记）。
 - **本批已发布。**
+
+## 分帧回放画像实测（2026-12-25）
+
+- **目的**：补上分帧回放批（已随 s18.8.5 发布）登记的欠账——「首帧可见与总时长尚未按 12-15 测量法实测」。按 12-15 先例：合成 546 条长会话（130 轮 user/assistant(tool_calls)/tool 循环，每 10 轮带 todo_write + reasoning_content，13 条 todo_write；128KB history.json）复刻到 build 树会话 `7ef4327f`，临时插桩 `loadSavedHistory`/`replayHistory`/`replayNextChunk`/`finishReplay`（LOG_WARN PERF 前缀，测后还原），UIA 坐标点击导航项触发惰性恢复，`QT_FORCE_STDERR_LOGGING=1` + cmd 字节级重定向 stderr 抓取。
+- **实测画像（546 条 / 128KB，s18.8.5 分帧实现）**：`loadSavedHistory 2ms`；`PERF [replay] msgs=546 frames=110 firstFrameMs=22 totalMs=2753`。对照改造前（12-15 同步画像：530 条 replayHistory 1566ms 整体冻结）：**首帧 22ms（-98.6%）、总时长 2753ms（+76%）**——首帧与总时长的取舍正是分帧的目的：事件循环不被独占，回放全程可滚动/切页/关窗（真机验收已确认）。帧数 110 与理论值 ceil(546/5) 一致（状态机正确）；每帧 ≈25ms（5 条建泡 ~15ms + 帧间让出与重绘 ~10ms）。
+- **结论（防重复提议再升级）**：分帧参数维持 5 条/帧不动——首帧（用户可感关键指标）已压到 22ms；压总时长需调大帧（10 条/帧 → 总时长 ~2.2s、首帧 ~30ms），两指标此消彼长，当前取点符合「首帧优先」。剩余候选（history.json 每工具批全量重写、MemoryManager 索引重建 O(n²)）维持不推荐：前者收益有限且触碰 QSaveFile 原子写红线，后者量级不可感。**性能线维持暂停，除非新的用户可感场景。**
+- **工程教训**：① 合成消息循环计数偏差致首轮 446 条（目标 530+），重写 130 轮后 546 条达标——合成数据写盘后必须 ConvertFrom-Json 回读计数；② UIA 点击同名导航项（两条「简单测试下web_sea...」）会点错会话——按 Y 坐标区分导航序后命中，PERF msgs=29（≤40 同步路径，95ms≈3.3ms/条与台账基线吻合）即「点错但数据仍有效」的实证；③ 测试实例与宿主（Desktop 安装目录）并存时，UIA 查找窗口必须按 ProcessId 属性条件限定，否则 FindFirst 随机命中宿主窗口。
+- **本批无代码改动**（插桩已还原、合成数据已还原；实测数字入本登记与分帧回放批验证段互指）。
