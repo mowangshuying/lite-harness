@@ -2642,3 +2642,14 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **并行撞车（工程教训）**：本批工作期间有同主题并行改动，`main.cpp` 一度出现声明/floors/注册各两份——套件跑两遍、floors 表重名使第二表项永远 -1，门禁②以「未被执行」拦住。清理为单份后复跑全绿。**同主题任务勿双线并行改同一批文件**；撞车时以更完善的一方为准（本批测试文件取改写版）。
 - **验证**：Release 全目标构建零 error（中途两次：嵌套类型须先声明后用 C2065；运行中 exe 占文件 LNK1104，按路径过滤结束实例后重链）；无夹具 `pass=3875 fail=0 skip=36`、带夹具 `pass=4910 fail=0 skip=1`（`SUITE replaychunk 26/0` 单次）；全表求和 3575 与无夹具实跑逐条对上。CI `LITE_TEST_MIN_PASS` 4395→4419（4910×0.9 取整）。**长会话恢复的首帧可见与总时长尚未按 12-15 测量法实测**（build 树无复刻数据），待真机验收。
 - **本批未发布**（已按授权提交；真机验收通过：>40 条会话逐帧出现、期间可滚动/切页，短会话行为不变）。
+
+
+## 发布登记：s18.8.5（2026-12-25）
+
+- **授权**：用户本轮明确要求「发布新的版本吧 s18.8.5」，发布流程整条启动。
+- **段数闸门**：`s18.8.5` **三段形修订位**（阶段 s18 内第十九个发布版；`s18.8.4` 经用户裁决跳过且不再回填，沿用 s17.4/s18.7.4 先例）；`parseVersion` 自 s18 起认一/二/三段，本次 bump 无需放宽判据（tst_updaterules 三段断言沿用）。
+- **bump 面**（行为一行、文档 grep）：`CMakeLists.txt`（首行活注释 当前 s18.8.5/数字段 18.8.5、发布历史链**追加** `→ s18.8.5`、新增 s18.8.5 说明块、project VERSION 18.8.5、LITE_VERSION 注释）、`README.md` ×5、`docs/doc.md` ×6、`src/App.cpp` ×1、`src/SettingsPage.cpp` ×1（后两处为注释示例）。`git grep 18.8.3` 余量只在 CMake 历史链/旧版说明块与本台账历史登记，`18.8.5` 共 13 处（CMake 5 + README 3 + doc.md 3 + App 1 + Settings 1）。
+- **折叠批次（s18.8.3 → s18.8.5 之间五批）**：搜索服务下拉框宽度修复（46e2b1e）、QOpenAi 传输判据抽头 + setStreamFactory 注入缝（48172ad）、/clear 斜杠命令批（d162880）、/clear 回显改 InfoBar（2fa0378）、长会话回放冻结治理批（e49d111）。
+- **验证**：全量 Release 构建零 error（含重配置）；`build/bin/lite-harness.exe` 18:25:25；带夹具 `pass=4910 fail=0 skip=1`，`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`；exe UTF-16 探针 `s18.8.5` 命中 1、`s18.8.3` 零残留；`cpack` 出 `lite-harness-s18.8.5-win64.zip`（54.7MB）。**P0**（dev 实例两轮）：`ALIVE_AFTER_12S=True`、标题 `lite-harness`、`CloseMainWindow` 干净退出 `EXITCODE=0`；stderr 见 `can't open file for write !`（dev 布局日志目录，非本批引入，与 s18.8.3 发布同象）。改动面回归（/clear、分帧回放、下拉框）已在各批真机验证。
+- **发布动作**：`chore(release)` 提交 → push main → 附注 tag `s18.8.5`（`--cleanup=verbatim`，读回字符数校验）→ push tag。
+- **本批未发布**（发布动作执行中，完成后回写）。
