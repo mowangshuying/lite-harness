@@ -621,12 +621,13 @@ GBK 解码，**中文字符的尾字节会把紧随的 `0x0A` 当双字节的第
      两引擎判据；s17 宿主接线（评估器异步往返、代际守卫与单飞锁存、Block 回灌续跑、cancelActiveGoal 收口、
      `/goal` 零模型早退分流）与真 LLM 评估环同属本区——直测仅覆盖 `GoalRules.h` 纯头与 `GoalManager`
      引擎判据（`tst_goalmanager`）。
-   下一批最小切口（零改动或极小搬移即可入表；原列的 `CronSchedulerManager::validateCron`/`cronMatches`
-   已兑现为 `tst_cronmanager`、`AgentPathGuard` 三个 inline 已兑现为 `tst_pathguard`、
-   `SessionStore` 的静态方法已兑现为 `tst_sessionstore`、`BashRunner::dangerWarning` 已兑现为 `tst_bashrunner`——该条此前仍列在切口里属过期登记，本批改正；真黑名单表同期抽为纯头 `BashDenyList.h`，表内容由同套件直测）：
-   `AgentConst::estimateTokens` / `AgentLoopDetail::toolSummary`
-    /`parseToolCall`/`isToolFailure`（困在带 moc 的 TU，需仿 `LineEnding.h` 抽纯头；s15 注：失败文案族本身
-    已有直测——`tst_agentrecovery` 契约串逐字、`tst_backgroundtasks` collect 模板与 "Error:" 前缀文案，函数本体仍 0 直测）/ frontmatter 解析。
+   切口清单已**全部兑现**（历史登记原样保留）：`CronSchedulerManager::validateCron`/`cronMatches` →
+   `tst_cronmanager`、`AgentPathGuard` 三个 inline → `tst_pathguard`、`SessionStore` 的静态方法 →
+   `tst_sessionstore`、`BashRunner::dangerWarning` → `tst_bashrunner`（真黑名单表同期抽为纯头 `BashDenyList.h`）、
+   `AgentConst::estimateTokens` → `tst_agentconst`/`tst_compacttokens`、`AgentLoopDetail::toolSummary`/`parseToolCall` →
+   纯头 `ToolCallRules.h`（tst_toolcallrules 直测，`AgentLoopInternal.h` using 引入保 `AgentLoopDetail::*` 调用点写法不变）、
+   SKILL.md frontmatter 解析 → 纯头 `SkillRules.h`（tst_skillrules 直测）、`isToolFailure` 判据本体 →
+   `RecoveryRules::isToolFailureText`（tst_agentrecovery 直测；类内只余薄转发）。零覆盖名单仅剩 AgentLoop 主循环执行接线本体（AGENTS 测试节 durable ③）。
     **夹具前置是硬要求**：**十三个**依赖夹具的套件（MessageBus / TaskStore 租约 / Worktree / AgentTeams / WorkflowManager / WorkflowRuntime / SettingsCache / FluConfigStore / FluConfigUtils / ConfigMerge / SessionStore / UIUX / ActivityLedger）依赖 `LITE_TEST_TMPROOT`（值须以 `tmp-test` 结尾），缺失即整组
    `TestHarness::skip`——SKIP 不计失败，CI 另以 `LITE_TEST_MIN_PASS` 断言下界兜假绿（见 AGENTS.md 测试节）。
    刻意不引 `Qt6::Test`/moc：测试对象全是纯函数，无信号槽与数据驱动表需求（取舍见 `tests/TestHarness.h`）。

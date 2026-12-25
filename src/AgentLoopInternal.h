@@ -5,12 +5,14 @@
 // 定位：不是对外 API。仅供 src/AgentLoop*.cpp 与友元所在 TU（SubAgent.cpp /
 // ChatSessionPage.cpp）使用；其它模块请勿依赖本头的符号稳定性。
 // 归属：AgentLoop.cpp 原匿名命名空间里被多个职责单元共用的那几个纯函数，
-// 按「谁最贴近其语义谁定义」落到对应 .cpp，本头只负责声明。
-//   - toolSummary / callToolName / callToolArgs  定义于 AgentLoopTools.cpp（工具分发侧）
+// 按「谁最贴近其语义谁定义」落到对应 .cpp 或纯头，本头只负责声明/引入。
+//   - toolSummary / ToolCallView / parseToolCall 族  定义于纯头 ToolCallRules.h
+//     （tst_toolcallrules 直测；下方 using 引入，AgentLoopDetail::* 调用点写法不变）
 //   - askPrefix                                 定义于 AgentLoopPermission.cpp（权限门侧）
 //   - bashDenyList                              定义于纯头 BashDenyList.h（供测试目标直测表内容）
 
 #include "BashDenyList.h"
+#include "ToolCallRules.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -21,9 +23,16 @@
 namespace AgentLoopDetail
 {
 
-// 工具调用的关键参数摘要（lcc s02 tool_use info：bash→command、glob→pattern、文件工具→path、
-// todo_write/task/load_skill/任务图/cron 各取其一）。返回空串表示该工具无摘要可展示。
-QString toolSummary(const QString &toolName, const QJsonObject &args);
+// 工具调用读侧判据（toolSummary / callToolName / callToolArgsText / ToolCallView /
+// parseToolCall / parseToolArgsText / callToolArgs）定义于纯头 ToolCallRules.h
+//（tst_toolcallrules 直测）。using 引入同一批名字，调用点写法不变、零转发层。
+using ToolCallRules::callToolArgs;
+using ToolCallRules::callToolArgsText;
+using ToolCallRules::callToolName;
+using ToolCallRules::parseToolArgsText;
+using ToolCallRules::parseToolCall;
+using ToolCallRules::ToolCallView;
+using ToolCallRules::toolSummary;
 
 // PreToolUse 钩子的「需询问」返回协议前缀（"ASK:"，C++ 移植约定，有意偏差）：
 // 钩子返回 ASK:<reason> 时由 executeTool 识别并发 permissionRequired 异步挂起队列；
@@ -41,31 +50,8 @@ inline QString askAllowedKey(const QString &toolName, const QString &reason)
 // executeBashAsync 与子代理经 AgentLoopDetail::bashDenyList 四方共用）。
 
 // tool_call 的读取口径（arguments 为流式拼装出的 JSON 字符串）。主循环、钩子链、子代理与
-// 历史回放共用本组函数，避免各处手写 function.name / function.arguments 取值与 JSON 解析。
-
-// 工具名 / arguments 原文
-QString callToolName(const QJsonObject &toolCall);
-QString callToolArgsText(const QJsonObject &toolCall);
-
-// 一次工具调用的解析结果：name 与 args 是权威读法；errorText 非空即 arguments JSON 非法
-// （此时 args 为空对象），其内容就是应当回填给模型的错误文案——主循环与子代理同源。
-struct ToolCallView
-{
-    QString name;
-    QString argsText;
-    QJsonObject args;
-    QString errorText;
-    bool ok() const { return errorText.isEmpty(); }
-};
-
-// 严格解析：非法 arguments 填 errorText（含原始参数前 100 字符，便于模型自纠）
-ToolCallView parseToolCall(const QJsonObject &toolCall);
-
-// 宽容解析：空串/非法 JSON 一律得空对象（钩子链、历史回放等只读预览路径用）
-QJsonObject parseToolArgsText(const QString &argsText);
-
-// 钩子链便捷读法：等价 parseToolCall(toolCall).args
-QJsonObject callToolArgs(const QJsonObject &toolCall);
+// 历史回放共用本组函数，避免各处手写 function.name / function.arguments 取值与 JSON 解析
+//（判据本体：ToolCallRules.h，上方 using 已引入）。
 
 // 上下文超限错误判定单源（规格修3 §5.4）：小写包含式匹配主流 OpenAI 兼容端点的溢出
 // 文案族（含 4xx 响应体透传后的 message 文本）；命中即触发反应式压缩（预算 1 次不变）。

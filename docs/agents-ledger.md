@@ -2678,3 +2678,17 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **验证**：Release **全目标**构建零 error（薄壳化后的 SubAgent.cpp/TeammateRuntime.cpp 生产 TU 重编 + 主 exe 重链，`lite-harness.exe` 时间戳更新到本轮；测试目标按 GLOB 纪律先重配置再建）；无夹具 `pass=3960 fail=0 skip=36`（`SUITE subagentrules 27/0`、`SUITE teamrules 58/0`）、带夹具 `pass=4995 fail=0 skip=1`，两口径均 EXIT=0 无 GATE FAIL；门禁三件套全开（MIN_PASS=4495 + MAX_SKIP=1 + TMPROOT）自 build 目录 ctest 复跑见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed`、CTEST_EXIT=0；floors 全表求和 3660 与无夹具实跑差 300 系 qopenairules 批登记的既有欠账（floor 只朝下约束，清欠账批才强制对上）。CI `LITE_TEST_MIN_PASS` 4419→4495（4995×0.9≈4495.5 取整，余量约 10%）。
 - **已提交推送**：`867d504`（feat(test)，10 files +898/-129，push main `569e0ef..867d504` EXIT=0）。
 - **提交回读取证（教训修正）**：`git commit -F`（UTF-8 文件）入库后控制台回读中文呈乱码，`[Console]::OutputEncoding=UTF8` 在本宿主（powershell.exe -NonInteractive 无控制台）**设了不生效**——`7628891` 回写登记的「重读前必须设 UTF-8 输出编码」在本宿主不可靠，照做仍乱码，险些误判提交损坏。可靠手法：`cmd /c "git log -1 --format=%s > file"` 原始字节重定向（绕过 PowerShell 解码层）再按 UTF-8 读文件，本批实测读回主题逐字正确——乱码纯显示层，提交对象存储无损，无需 amend。
+
+
+## 登记：AgentLoop 读侧判据抽头收尾——ToolCallRules.h/SkillRules.h 落表（2026-12-25）
+
+- **范围**：agents-tests durable ③ 零覆盖名单的判据面收尾——`AgentLoopDetail::toolSummary`/`parseToolCall` 族与 SKILL.md frontmatter 解析抽纯头直测（§9.5 切口清单最后两项；`isToolFailure` 一条系过期登记：判据本体早已在 `RecoveryRules::isToolFailureText` 直测，类内只余薄转发，本批从切口清单摘除并更正）。
+- **抽头面**：`src/ToolCallRules.h`（toolSummary 30 工具摘要口径与固定文案禁翻区 / ToolCallView / parseToolCall 严格解析——errorText 承重前缀 + 原始参数前 100 字符截断 / parseToolArgsText 宽容解析 / callToolName·callToolArgsText·callToolArgs）；`src/SkillRules.h`（lineEndAt/skipEolAt 行终止定位 / parseSkillDocument frontmatter 定位 + 极简 YAML 平面标量 name·description 重复键 last-wins / stripPairedQuotes 成对引号剥离 / resolveSkillName·resolveSkillDescription 缺省推导与 '#'·空白清洗 / skillsCatalogText 模板——"(no skills found)" 逐字）。
+- **薄壳化**：`AgentLoopInternal.h` 七符号声明改 `using ToolCallRules::…` 引入——全仓 `AgentLoopDetail::*` 调用点（主循环/MCP/权限/子代理/队友/Web/ChatSessionPage/SubAgent）写法不变、零转发层；`AgentLoopTools.cpp` 判据定义体删除，留 makeToolResult/snapshotMessages 与工具分发本体；`AgentLoopSkills.cpp` scanSkills/skillsCatalog 转调纯头，留目录遍历与越界防护 IO（顺带摘除已无消费者的 QRegularExpression include）。
+- **与 CustomCommands.h 同族差异登记（勿顺手统一）**：SkillRules 认 name+description 两键、重复键 last-wins、无 frontmatter 正文不 strip（lcc `return {}, text` 逐字保留）、不剥 BOM；CustomCommands 只认 description 首个命中即 break、正文 trim、剥 BOM——两边测试各自钉住；合单源需先裁决四点行为归一，本批不动。
+- **测试**：新套件 tst_toolcallrules 63 条 + tst_skillrules 37 条（零夹具恒跑，floors 按实跑登记）。GATE②/口径老教训两连：toolcallrules floors 首轮按静态点预填 64、实跑 63；skillrules 预填 41 且首轮一条断言**期望值写错**（`"a b" tail` 不成对引号场景漏写保留首引号——纯头行为与 stripPairedQuotes 判据一致），修正期望后全绿。
+- **验证**：Release 全目标构建零 error；无夹具 `pass=4060 fail=0 skip=36`（SUITE toolcallrules 63/0、skillrules 37/0；较 867d504 基线 3960 净增恰 +100），floors 全表求和 3760 与实跑差 300 系 qopenairules 批既有欠账（floor 只朝下约束）；带夹具 `pass=5095 fail=1 skip=1`——fail=1 为 worktree「门监 canonical: 8.3 短名」断言，**stash 本批改动重编基线版同形复现（pass=4995 fail=1）实证环境既有失败**（junction 夹具 mklink /J rc=1 本机 shell 不可用），与「夹具根非盘根环境性既有失败」历史登记同象，非本批回归。
+- **门禁与文档**：CI `LITE_TEST_MIN_PASS` 4495→**4585**（5095×0.9≈4585.5 取整，余量约 10%）；AGENTS durable ③ 改写（判据面已落表、仅剩主循环执行接线本体零覆盖）；doc.md §9.5 切口清单改「已全部兑现」；tests/main.cpp 注释块本批登记（含两口径数字与基线对照结论）。
+- **stash 基线对照的 GLOB 坑**：stash 收走 untracked 新文件后直接 `--build` 会因 CONFIGURE_DEPENDS 构建期重配置与 vcxproj 状态脱节而 BUILD_EXIT=1（C1083 找不到已消失的 tst 文件），必须先 `cmake -S . -B build` 重配置对齐 GLOB 再编——否则「基线复跑」实际跑的还是旧 exe，对照结论无效（本批首轮对照即因此作废重做）。
+- **本批未发布**。
+

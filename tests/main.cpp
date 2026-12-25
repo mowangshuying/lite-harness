@@ -99,6 +99,8 @@ int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 
 int tst_replaychunk();         // 长会话分帧回放纪律（读 src/ChatSessionPage.cpp 剥注释后断言）：两档常量值钉 40/5 与阈值>帧/replayHistory 分流+游标置位+禁输入/续帧 singleShot(0,this) 让出且不碰 m_replaying 与贴底/末帧独占 m_replaying 落地+唯一贴底+恢复输入+游标复位+模型三步/restoreFromDisk 尾三步已挪走/clearMessageStream 中止防御/零线程，零夹具恒跑
 int tst_subagentrules();       // SubAgent 判据纯头（SubAgentRules.h 抽头批，SubAgent.cpp 链 Qt6::Network 进不了本目标）：白名单 6 件过滤与顺序保持/bash 剥 run_in_background（schema 层禁后台）与非白名单剔除/透传逐字段相等/system prompt 锚点/停跑与兜底与 API 失败文案，零夹具恒跑
 int tst_teamrules();           // TeammateRuntime 判据纯头（TeammateRules.h 抽头批，TeammateRuntime.cpp 带编排依赖进不了本目标）：system prompt 插值与修④段/任务卡三段逐字含空行形态/锚外推同口径算术与无效四分支/锚采纳守卫边界/shutdown ack/信箱类型归一与托盘文案/消息形态三件（role 字面量·tool_calls 条件插入·tool 三键），零夹具恒跑
+int tst_toolcallrules();       // 工具调用读侧判据纯头（ToolCallRules.h 抽头批，AgentLoop 家族带 moc 链 Qt6::Network 进不了本目标）：toolSummary 逐工具摘要与固定文案/callToolName·callToolArgsText 读法/parseToolCall 严格解析（errorText 承重前缀与 100 字符截断）/parseToolArgsText 宽容解析，零夹具恒跑
+int tst_skillrules();          // 技能判据纯头（SkillRules.h 抽头批，AgentLoopSkills.cpp 带 moc 进不了本目标）：frontmatter 定位与极简 YAML 平面标量（last-wins/引号剥离/name:x 拒）/name·description 缺省推导与 #·空白清洗/catalog 拼装，零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -296,6 +298,20 @@ int tst_teamrules();           // TeammateRuntime 判据纯头（TeammateRules.h
 // 既有欠账，floor 只朝下约束无需抬；求和与实跑只在清欠账批强制对上）→ 无夹具实跑
 // pass=3960 fail=0 skip=36；带夹具实跑 pass=4995 fail=0 skip=1（套件三口径 73/73/73）。
 // CI LITE_TEST_MIN_PASS 4419→**4495**（4995×0.9≈4495.5 取整，仍留约 10% 余量）。
+// 判据抽头批（AgentLoop 读侧收尾）+100（新增整套 tst_toolcallrules 63 条守 src/ToolCallRules.h
+// 纯头：toolSummary 30 工具摘要口径与固定文案禁翻区 / ToolCallView / parseToolCall 严格解析
+// errorText 承重前缀与 100 字符截断 / parseToolArgsText 宽容解析 / callToolName·callToolArgsText·
+// callToolArgs；tst_skillrules 37 条守 src/SkillRules.h 纯头：SKILL.md frontmatter 定位与极简 YAML
+// 平面标量（last-wins / 成对引号剥离 / name:x 拒）/ name·description 缺省推导与清洗 / catalog 拼装。
+// AgentLoop 家族带 moc 链 Qt6::Network 进不了本目标，判据抽纯头、AgentLoopInternal.h using 引入
+// 保 AgentLoopDetail::* 调用点写法不变，AgentLoopTools/AgentLoopSkills 留 IO 薄壳；toolcallrules
+// floors 首轮按静态点预填 64 被实跑揭穿（63）、skillrules 预填 41 且首轮一条断言期望值写错
+//（不成对引号场景漏写保留首引号），修正后按实跑校准 37）后全表求和 = 3760，无夹具实跑
+// pass=4060 fail=0 skip=36（差 300 仍系 qopenairules 批登记的既有欠账，floor 只朝下约束）；
+// 带夹具实跑 pass=5095 fail=1 skip=1——fail=1 为 worktree canonical 断言，stash 本批改动重编
+// 基线版同形复现（pass=4995 fail=1），实证环境既有失败（junction 夹具 mklink /J rc=1 本机不可用），
+// 非本批回归。
+// CI LITE_TEST_MIN_PASS 4495→**4585**（5095×0.9≈4585.5 取整，仍留约 10% 余量）。
 // 上面 3875/4910 那组是长会话回放冻结治理批现值，原样保留。
 struct SuiteFloor {
     const char *name;
@@ -353,6 +369,8 @@ static const SuiteFloor kSuiteFloors[] = {
     {"replaychunk", 26},
     {"subagentrules", 27},
     {"teamrules", 58},
+    {"toolcallrules", 63},
+    {"skillrules", 37},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -521,6 +539,11 @@ int main()
  // 生产 TU 留薄壳转发——零覆盖名单随之只剩 AgentLoop 主循环本体
  failed += runSuite("subagentrules", tst_subagentrules);
  failed += runSuite("teamrules", tst_teamrules);
+ // 判据抽头批（AgentLoop 读侧收尾）：AgentLoop 家族 17 TU 带 moc 链 Qt6::Network 进不了
+ // 本目标，toolSummary/parseToolCall 族抽 ToolCallRules.h、SKILL.md 判据抽 SkillRules.h
+ // 由本两套件直测——零覆盖名单的判据面至此全部落表，余下仅主循环执行接线本体
+ failed += runSuite("toolcallrules", tst_toolcallrules);
+ failed += runSuite("skillrules", tst_skillrules);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();
