@@ -146,6 +146,19 @@ public:
     ChatStream *createStream(const QJsonObject &input, QObject *parent);
 };
 
+// ---- 传输替换注入缝（此前无注入点：chat()/completion() 是函数局部 static 单例，
+//      传输硬编码 QNetworkAccessManager，GUI 级测试无法替身化）----
+// 注入后 CategoryChat/CategoryCompletion::createStream 一律经工厂产出流，AsyncRequest
+// 与六条侧链（压缩/记忆/goal 评估器/队友等）同走此口。空 factory = 真实网络传输（默认）。
+// 注意：本缝面向 GUI 级测试/嵌入宿主；纯函数测试目标（Qt6::Core）不链本 TU，判据侧
+// 的可测性由 QOpenAiRules.h 承担，两半分工。
+using StreamFactory = std::function<ChatStream *(const QJsonObject &input, QObject *parent,
+                                                 ChatStream::Mode mode)>;
+
+// 注入流工厂（传空 std::function 即恢复真实传输）；线程口径与 setUrl 等 setter 相同
+// （进程级单例，主线程设置期调用）
+void setStreamFactory(StreamFactory factory);
+
 // 聊天入口（/chat/completions）
 CategoryChat &chat();
 

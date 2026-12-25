@@ -351,7 +351,7 @@ jobs:
           # 侧栏模型显示单点收口批：新增 tst_sidebarmodel(17) 后带夹具实跑 4371→4388，
           # 3729→3949 = 4388×0.9≈3949.2 取整——同时清掉 s18.8 发布轮 +227 未上调的欠账
           # （余量从约 14.7% 回到约 10%，口径见 tests/main.cpp 文件头与台账）。
-          $env:LITE_TEST_MIN_PASS = '3949'
+          $env:LITE_TEST_MIN_PASS = '4384'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log

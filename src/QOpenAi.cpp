@@ -6,6 +6,7 @@
 #include "AgentRecovery.h"  // s15 过载文本判据单源（RecoveryRules::isOverloadedText，lcc s15 af26862）
 #include "ProviderSpec.h"   // s18.3 多 Provider：按模型名反查凭据（route/Provider/loadProviders/credsForModel）
 #include "ToolCallAccum.h"  // SSE tool_calls 增量累加器（arguments 缓冲 + 首帧双写修复，纯头可测）
+#include "QOpenAiRules.h"   // 传输层纯判据单源（重试/退避/端点/错误体/529 换模，tst_qopenairules 直测）
 
 #include <QList>
 #include <QNetworkAccessManager>
@@ -39,6 +40,9 @@ public:
     int streamTotalTimeout = AgentConst::kStreamTotalTimeoutMs;
     QString fallbackModelId;     // s15 过载换模后备模型（空=禁用）；启动由 initFromSettings 读 config.json 键 fallbackModelId 注入
     bool verbose = false;        // 调试日志开关
+    // 传输替换注入缝（QOpenAi::setStreamFactory）：空 = 真实 QNetworkAccessManager 传输。
+    // GUI 级测试/嵌入宿主经此替身化流产出；纯函数测试目标不链本 TU（判据走 QOpenAiRules.h）。
+    QOpenAi::StreamFactory streamFactory;
 };
 
 OpenAiClient &client()
@@ -47,70 +51,19 @@ OpenAiClient &client()
     return c;
 }
 
-// 仅 5xx 与 429 可重试
-bool isRetryableStatus(int httpStatus)
-{
-    return httpStatus == 429 || httpStatus >= 500;
-}
+// 重试判定（isRetryableStatus）/ 指数退避（retryDelayMs）/ 尾斜杠归一与端点拼装
+// （trimTrailingSlashes/endpointFor）/ 错误体解析核（parseErrorBody）/ 529 换模判定
+// （shouldSwitchFallback）已抽进 QOpenAiRules.h 纯头单源：QOpenAi.cpp 链 Qt6::Network
+// 进不了测试目标，判据本体一律以纯头为准（tst_qopenairules 直测），本文件只接线。
 
-// 指数退避：第 n 次重试（从 1 起）等待 1000 * 2^(n-1) 毫秒（1s, 2s, 4s...）。
-// 指数钳制到 [0,6]（最大 64s）：n 过大时 1<<(n-1) 位移 ≥32 为 UB，负数位移同为 UB
-int retryDelayMs(int retryNumber)
-{
-    const int exponent = qBound(0, retryNumber - 1, 6);
-    return 1000 * (1 << exponent);
-}
-
-// 服务端错误体解析（4xx 硬错误与 5xx/429 重试耗尽两条路径共用）：合并全部残体来源
-// ——pendingFrame 存已成行但未遇帧边界派发的行（错误体单行带尾部 '\n' 时全文在此）、
-// buffer 存未成行残段、readAll 取尚未交付的尾巴（故须在 cleanupReply 前调用）。
-// 修3 结论沿用：errorString() 对 4xx 常是 "Unknown error"，可判定信息只在响应体里。
-// JSON 体取 error.message（有 code 则附 [code]）；非 JSON 体截 400 字节直呈（utf8 断字符
-// 由替换符兜底，诊断用途可接受）；体为空回退 fallback。
+// 错误体解析薄壳：纯核 parseErrorBody 不触网络对象，未交付尾巴（须在 cleanupReply 前
+// 读，时机语义见纯头注释）由本壳在此取出传入。
 QString parseErrorDetail(const QByteArray &pendingFrame, const QByteArray &buffer,
                          QNetworkReply *reply, const QString &fallback)
 {
-    QByteArray body = pendingFrame;
-    if (!body.isEmpty() && !buffer.isEmpty())
-        body += '\n';
-    body.append(buffer);
-    if (reply)
-        body.append(reply->readAll());
-    const QByteArray errBody = body.trimmed();
-    const QJsonDocument errDoc = QJsonDocument::fromJson(errBody);
-    if (errDoc.isObject())
-    {
-        const QJsonObject errObj = errDoc.object().value(QStringLiteral("error")).toObject();
-        const QString msg = errObj.value(QStringLiteral("message")).toString();
-        const QString code = errObj.value(QStringLiteral("code")).toString();
-        if (!msg.isEmpty())
-            return code.isEmpty() ? msg : msg + QStringLiteral(" [") + code + QStringLiteral("]");
-    }
-    else if (!errBody.isEmpty())
-    {
-        return QString::fromUtf8(errBody.left(400));
-    }
-    return fallback;
-}
-
-// base URL 归一：去掉全部尾部斜杠（endpointFor 与 setUrl 共用，消除两份重复实现）
-QString trimTrailingSlashes(const QString &url)
-{
-    QString base = url;
-    while (base.endsWith(QLatin1Char('/')))
-        base.chop(1);
-    return base;
-}
-
-// 由基础 URL（不含端点路径）拼出具体端点。
-// s18.3：形参从 `OpenAiClient &c` 改成基址字符串——多 Provider 下「用哪个基址」不再恒等于
-// 进程级那一份 c.url，而是由调用方按模型名路由后传进来（见 sendRequest）。
-QString endpointFor(const QString &baseUrl, QOpenAi::ChatStream::Mode mode)
-{
-    const char *suffix = mode == QOpenAi::ChatStream::Mode::LegacyCompletion
-        ? "/completions"
-        : "/chat/completions";
-    return trimTrailingSlashes(baseUrl) + QString::fromLatin1(suffix);
+    return QOpenAiRules::parseErrorBody(pendingFrame, buffer,
+                                        reply ? reply->readAll() : QByteArray(),
+                                        fallback);
 }
 
 // s18.3 多 Provider 凭据装配（RequestCreds / credsForModel / authorizationHeader）已抽进
@@ -245,7 +198,7 @@ void ChatStream::sendRequest()
         return;
     }
 
-    const QString endpoint = endpointFor(creds.baseUrl, d->mode);
+    const QString endpoint = QOpenAiRules::endpointFor(creds.baseUrl, d->mode == Mode::LegacyCompletion);
     QNetworkRequest req{QUrl(endpoint)}; // 基础 URL + 端点路径（/chat/completions 或 /completions）
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     req.setRawHeader("Authorization", ProviderSpec::authorizationHeader(creds));
@@ -540,7 +493,7 @@ void ChatStream::finishStream()
         // HTTP 状态码分层。可重试判定必须先于 4xx 硬错误：429 落在 [400,500) 区间内，
         // 原顺序（4xx 分支先行 return）令下方 isRetryableStatus 对 429 永不可达，指数退避
         // 链路成死代码——而 429 恰是 LLM API 最常见的瞬态错误，必须重试而非直接终结回合。
-        if (isRetryableStatus(httpStatus))
+        if (QOpenAiRules::isRetryableStatus(httpStatus))
         {
             // 5xx 服务端错误 / 429 限流：指数退避重试
             if (d->retriesLeft > 0)
@@ -560,8 +513,9 @@ void ChatStream::finishStream()
                 else
                     d->consecutive529 = 0;
 
-                if (d->consecutive529 >= AgentConst::kMaxConsecutive529
-                    && !c.fallbackModelId.isEmpty() && !d->usedFallback)
+                if (QOpenAiRules::shouldSwitchFallback(d->consecutive529,
+                                                       AgentConst::kMaxConsecutive529,
+                                                       c.fallbackModelId, d->usedFallback))
                 {
                     // 消耗换模机会：重发体 model 字段改为 fallback（每流至多一次）；计数清零，
                     // 本次重发照走下方既有退避通道（retriesLeft 仍由统一入口扣减）
@@ -635,7 +589,7 @@ void ChatStream::scheduleRetry()
 {
     OpenAiClient &c = client();
     const int retryNumber = c.maxRetries - d->retriesLeft; // 本次是第几次重试（从 1 起）
-    const int delayMs = retryDelayMs(retryNumber);
+    const int delayMs = QOpenAiRules::retryDelayMs(retryNumber);
 
     if (c.verbose)
         LOG_DEBUG << "QOpenAi [retry] " << retryNumber << " / " << c.maxRetries
@@ -684,6 +638,9 @@ void ChatStream::cleanupReply()
 
 ChatStream *CategoryChat::createStream(const QJsonObject &input, QObject *parent)
 {
+    // 传输替换注入缝：工厂在位则一律经其产出流（GUI 级测试替身），空 = 真实网络传输
+    if (client().streamFactory)
+        return client().streamFactory(input, parent, ChatStream::Mode::Chat);
     auto *stream = new ChatStream(parent);
     stream->startRequest(input, ChatStream::Mode::Chat);
     return stream;
@@ -691,6 +648,8 @@ ChatStream *CategoryChat::createStream(const QJsonObject &input, QObject *parent
 
 ChatStream *CategoryCompletion::createStream(const QJsonObject &input, QObject *parent)
 {
+    if (client().streamFactory)
+        return client().streamFactory(input, parent, ChatStream::Mode::LegacyCompletion);
     auto *stream = new ChatStream(parent);
     stream->startRequest(input, ChatStream::Mode::LegacyCompletion);
     return stream;
@@ -793,7 +752,7 @@ void AsyncRequest::cancel()
 void setUrl(const QString &url)
 {
     // base URL（不含端点路径），统一去掉尾部斜杠（与 endpointFor 共用同一 trim 实现）
-    client().url = trimTrailingSlashes(url);
+    client().url = QOpenAiRules::trimTrailingSlashes(url);
 }
 
 QString url()
@@ -850,6 +809,13 @@ void setVerbose(bool enabled)
 bool verbose()
 {
     return client().verbose;
+}
+
+void setStreamFactory(StreamFactory factory)
+{
+    // 空 factory = 恢复真实传输（判空在两个 createStream 调用点）；线程口径与 setUrl 等
+    // setter 相同：进程级单例、主线程设置期调用，不在请求热路径上加锁
+    client().streamFactory = std::move(factory);
 }
 
 void initFromSettings()

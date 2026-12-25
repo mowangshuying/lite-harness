@@ -2589,3 +2589,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **tag 触发发布 run** `51710542109` `conclusion=success`（02:52:10Z）；Release 实测 `name=lite-harness s18.8.3`、`draft=false`、`prerelease=false`、`url=https://github.com/mowangshuying/lite-harness/releases/tag/s18.8.3`、资产 `lite-harness-s18.8.3-win64.zip` **53.6MB**（CI 资产口径；本地包 54.7MB，两产物分开登记）。
 - **登记更正**：本机与 CI（windows-2022）卷**都**禁用 8.3 短名，「短名用例靠 CI 实跑」的设想不成立；worktree 门④ canonical 分支当前无可用卷实跑，属已登记限制（Qt 不解析 junction 的缺口另案待裁决）。
 - **本批已发布。**
+
+
+## QOpenAi 传输判据抽头 + 传输注入缝（2026-12-25）
+
+- **授权**：用户确认完善度短板清单后的「给 QOpenAi 加注入点」专项。
+- **背景**：agents-tests 覆盖现状自 s15 登记「AgentLoop 家族、SubAgent、TeammateRuntime、QOpenAi 仍零覆盖（QOpenAi 函数局部 static 单例无注入点）」——本批兑现 QOpenAi 一项，并为其余三项留好传输侧替身入口。
+- **改动**：① 新纯头 `QOpenAiRules.h`（零 IO 纯 QtCore）：`isRetryableStatus`（429/5xx——「可重试判定先于 4xx 分支」红线的判据本体）/`retryDelayMs`（指数 1s…64s，钳 [0,6] 防位移 UB）/`trimTrailingSlashes`/`endpointFor`（mode 形参改 bool，纯头刻意不 include QOpenAi.h 防枚举双源）/`parseErrorBody`（残体合并核，QNetworkReply 触点由薄壳剥离）/`shouldSwitchFallback`（529 换模三条件，界值入参不绑常量）——全部自 QOpenAi.cpp 匿名 namespace 逐字抽出。② `parseErrorDetail` 薄壳化（取 reply 尾巴传纯核，cleanupReply 前读的时机语义不变）。③ 传输替换注入缝 `QOpenAi::setStreamFactory`：两个 `createStream` 判空回落真实传输，`AsyncRequest::sendText` 六条侧链（压缩/记忆/goal 评估器/队友等）同走此口——GUI 级测试替身入口；纯函数测试目标不链该 TU，判据半仍在纯头，两半分工。
+- **测试**：新套件 `tst_qopenairules` 54 条（重试判定 15 / 退避 11 / 归一与端点 11 / 错误体 11 / 换模 6）；floors 登 54 与无夹具实跑逐条对上；批次登记注释同步 tests/main.cpp。
+- **验证**：Release 全目标构建零 error（tests 的 CONFIGURE_DEPENDS 自动纳入新 .cpp）；无夹具 `pass=3837 fail=0 skip=36`、带夹具 `pass=4872 fail=0 skip=1`（`SUITE qopenairules 54/0` 两口径一致）；ctest 带夹具见 `1/1 Test #1: lite-harness-tests ... Passed`。CI `LITE_TEST_MIN_PASS` 3949→4384（4872×0.9≈4384.8 取整，余量约 10%）。全表求和 3537 与无夹具实跑差 300 系历史批加断言不抬 floor 的累积产物（floor 只朝下约束，无需抬），已在 main.cpp 登记注明口径；无夹具 skip 较旧登记 35 多的 1 个是历史批次夹具门控 skip 点（本批套件无 skip 点）。
+- **本批未发布**（已按授权提交）。

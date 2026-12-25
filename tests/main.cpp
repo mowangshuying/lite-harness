@@ -95,6 +95,7 @@ int tst_mcpprotocol();     // MCP stdio 传输层判据纯头（McpProtocol.h）
 int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 IO）：provider 名单解析 / 配置门 fail-closed（brave/tavily 要 key、searxng 要 endpoint 且不代猜 scheme）/ max_results 钳制 / 三 provider 请求装配（GET/POST、URL 编码承重、header 与 body 形态）/ 内容类型闸（验证码页拒收）/ 两族 JSON 解析与形状卫兵（错误载荷不得读成零命中）/ 回执诚实标注 / 终局失败折叠优先级序，零夹具恒跑，不发任何真实网络请求
 int tst_slashcompletion(); // s18.10 输入框 `/` 补全纯判据（SlashCompletion.h）+ 目录扫描口（CommandCatalog.cpp）：上下文判定/前缀过滤/应用补全/选中环绕/候选表合并/描述单源/接线隔离，零夹具恒跑 + 目录扫描夹具组
 int tst_sidebarmodel();    // 侧栏/下拉模型显示判据单源（SidebarModelSource.h）：空值/精确 ref/routeRef 表序兜底（防「显示甲家打到乙家」）/非规范 id 反推裸名/route 查无退裸名首条/全落空 -1 + 接线读源断言（薄壳转发、setSessionMeta 单点），零夹具恒跑
+int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 抽头批，QOpenAi.cpp 链 Qt6::Network 进不了本目标）：重试判定 429/5xx 与 4xx 分界/指数退避钳 [0,6] 防位移 UB/尾斜杠归一与端点拼装/错误体解析核（残体合并+message[code]+截400+空体回落）/529 换模三条件（达界+配置非空+未消耗），零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -243,6 +244,18 @@ int tst_sidebarmodel();    // 侧栏/下拉模型显示判据单源（SidebarMod
 // 不碰 adjustSize/sizeHint。断言换成「显式定高 + 禁 adjustSize + 行高/padding 单源」3 条、
 // 删掉失效的 activate 断言 1 条）→ 无夹具求和 3125→**3127**；带夹具 4142→**4144**，
 // CI 下界 3727→**3729**（4144×0.9≈3729.6 取整，仍留约 10%）。
+// QOpenAi 抽头批 +54（新整套 tst_qopenairules，守 src/QOpenAiRules.h 纯头：重试判定
+// 429/5xx 与 4xx 分界——「可重试判定先于 4xx 分支」是行为红线，429 判成硬错误则退避链成
+// 死代码 / 指数退避钳 [0,6] 防位移 UB / 尾斜杠归一与端点拼装 / 错误体解析核（残体合并、
+// message+[code]、非 JSON 截 400、空体回落）/ 529 换模三条件（达界+配置非空+未消耗），
+// 零夹具恒跑——QOpenAi.cpp 链 Qt6::Network 进不了本目标，五组红线承重件原先锁在其匿名
+// namespace 零直测；同批 parseErrorDetail 薄壳化 + 加传输替换注入缝 setStreamFactory
+// （GUI 级测试替身入口；纯函数目标不链本 TU，判据半仍在纯头）。本套件 floor 54 与无夹具
+// 实跑逐条对上；全表求和 3537 而无夹具实跑已到 3837（差 300 = s18.8 清跨批欠账后各批
+// 加断言不抬 floor 的累积产物，floor 只朝下约束无需抬；求和与实跑只在清欠账批强制对上）
+// → 无夹具实跑 pass=3837 fail=0 skip=36（本批套件无 skip 点，较旧登记 35 多的 1 个是
+// 历史批次夹具门控 skip 点）；带夹具实跑 pass=4872 fail=0 skip=1。
+// CI LITE_TEST_MIN_PASS 3949→**4384**（4872×0.9≈4384.8 取整，仍留约 10% 余量）。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -295,6 +308,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"customcommands", 67},
     {"slashcompletion", 76},
     {"sidebarmodel", 17},
+    {"qopenairules", 54},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -449,6 +463,11 @@ int main()
  // 侧栏模型显示单点收口批：判据内核升格进 SidebarModelSource.h（下拉 findOptionIndex
  // 与侧栏 syncSidebarModel 共用同一兜底口径），接线读源断言防薄壳被改回副本
  failed += runSuite("sidebarmodel", tst_sidebarmodel);
+ // QOpenAi 抽头批：传输层判据从匿名 namespace 升格进 QOpenAiRules.h 纯头（QOpenAi.cpp
+ // 链 Qt6::Network 进不了本目标），重试/退避/端点/错误体/529 换模五组红线承重件直测；
+ // 同批加传输替换注入缝 setStreamFactory（GUI 级测试替身入口；纯函数目标不链本 TU，
+ // 判据半仍在纯头）
+ failed += runSuite("qopenairules", tst_qopenairules);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();
