@@ -225,13 +225,13 @@ Output:
     </message>
     <message>
         <location line="+120"/>
-        <location line="+128"/>
+        <location line="+130"/>
         <location line="+19"/>
         <source>处理中…</source>
         <translation>Working…</translation>
     </message>
     <message>
-        <location line="-125"/>
+        <location line="-127"/>
         <source>清空会话消息</source>
         <translation>Clear Session Messages</translation>
     </message>
@@ -241,12 +241,17 @@ Output:
         <translation>Clear all messages in this session? The model context and history will be wiped and cannot be undone. The session itself, its memory, and scheduled tasks are unaffected.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>会话消息已清空。</source>
-        <translation>Session messages cleared.</translation>
+        <location line="+11"/>
+        <source>会话已清空</source>
+        <translation>Session cleared</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+0"/>
+        <source>消息与上下文已全部清除。</source>
+        <translation>Messages and context have been fully cleared.</translation>
+    </message>
+    <message>
+        <location line="+43"/>
         <source>历史加载失败</source>
         <translation>Failed to Load History</translation>
     </message>

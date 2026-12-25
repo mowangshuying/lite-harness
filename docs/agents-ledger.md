@@ -2612,3 +2612,12 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **i18n**：update-i18n.ps1 收录 5 词条（本批 4 + 上批 QOpenAi 遗留未收录的「SSE 帧携带错误对象: %1」一并补齐）；en_US 译英文、zh_CN 镜像源文。
 - **验证**：Release 全目标构建零 error；无夹具 `pass=3849 fail=0 skip=36`（`SUITE slashcommands 110/0`、`customcommands 69/0`、`slashcompletion 77/0`）；带夹具 `pass=4884 fail=0 skip=1`；ctest 带夹具 `1/1 Test #1: lite-harness-tests ... Passed`（floors 三值回填后复跑确认边界等号通过、无 GATE FAIL）。floors 全表求和 3549 与无夹具实跑逐条对上。CI `LITE_TEST_MIN_PASS` 4384→4395（4884×0.9≈4395.6 取整）。真机冒烟（用户验证）：补全含 /clear、确认框两分支、清空后 UI/侧栏归零、/help 含 /clear、重启恢复静默空页。
 - **本批未发布**（已按授权提交）。
+
+
+## /clear 回显改 InfoBar（2026-12-25）
+
+- **授权**：用户真机验证 /clear 后反馈「消息已清空不要显示在会话页面上，弹一个 infobar 就行了」，改后再验证通过授权提交。
+- **改动**：confirmClearSession 的清空结果回显由 showLocalNotice（时间线临时气泡）改为 `showNotice(NoticeLevel::Info, "会话已清空", "消息与上下文已全部清除。", kNoticeInfoMs=6000)`——时间线刚清空、空态引导刚重新显示，再落回显气泡会把「空会话」视觉语义打破；横幅读完自己走、不占消息流（Info 级先例同「已切换到备用模型」）。
+- **i18n**：update-i18n.ps1 重跑：旧词条「会话消息已清空。」不再被引用、被 -no-obsolete 移除；新增「会话已清空」「消息与上下文已全部清除。」两条，en_US 译英文、zh_CN 镜像源文，总条目 446→447。
+- **验证**：Release 全目标构建零 error；无夹具 `pass=3849 fail=0 skip=36`、带夹具 `pass=4884 fail=0 skip=1`（slashcommands 110/0 不变——读源码断言未钉回显通道，零回归面）；真机冒烟（用户验证）：清空后时间线纯净、InfoBar 6 秒自走。
+- **本批未发布**（已按授权提交）。

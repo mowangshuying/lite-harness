@@ -225,13 +225,13 @@
     </message>
     <message>
         <location line="+120"/>
-        <location line="+128"/>
+        <location line="+130"/>
         <location line="+19"/>
         <source>处理中…</source>
         <translation>处理中…</translation>
     </message>
     <message>
-        <location line="-125"/>
+        <location line="-127"/>
         <source>清空会话消息</source>
         <translation>清空会话消息</translation>
     </message>
@@ -241,12 +241,17 @@
         <translation>确定清空当前会话的全部消息吗？模型上下文与历史将被清除，此操作不可恢复。会话本身、记忆与定时任务不受影响。</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>会话消息已清空。</source>
-        <translation>会话消息已清空。</translation>
+        <location line="+11"/>
+        <source>会话已清空</source>
+        <translation>会话已清空</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+0"/>
+        <source>消息与上下文已全部清除。</source>
+        <translation>消息与上下文已全部清除。</translation>
+    </message>
+    <message>
+        <location line="+43"/>
         <source>历史加载失败</source>
         <translation>历史加载失败</translation>
     </message>

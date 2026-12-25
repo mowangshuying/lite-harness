@@ -880,10 +880,12 @@ void ChatSessionPage::confirmClearSession()
 
     m_agentLoop->clearSession();
     clearMessageStream();
-    // 侧栏上下文占用按清空后的内存历史重算（归零）；时间线补一条本地回显告知结果
-    // （showLocalNotice 在清空后的流里产生气泡，同时经入列链再次收起空态引导）
+    // 侧栏上下文占用按清空后的内存历史重算（归零）；结果用 InfoBar 浮动横幅告知
+    // （kNoticeInfoMs 同 732 行先例）——时间线刚清空、空态引导刚重新显示，再落一条
+    // 回显气泡会把「空会话」的视觉语义又打破：回显不进流，横幅读完自己走
     refreshContextUsage();
-    showLocalNotice(tr("会话消息已清空。"));
+    showNotice(NoticeLevel::Info, tr("会话已清空"), tr("消息与上下文已全部清除。"),
+               kNoticeInfoMs);
 }
 
 void ChatSessionPage::clearMessageStream()
