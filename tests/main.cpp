@@ -96,6 +96,7 @@ int tst_websearchrules();  // web_search 判据纯头（WebSearchRules.h，零 I
 int tst_slashcompletion(); // s18.10 输入框 `/` 补全纯判据（SlashCompletion.h）+ 目录扫描口（CommandCatalog.cpp）：上下文判定/前缀过滤/应用补全/选中环绕/候选表合并/描述单源/接线隔离，零夹具恒跑 + 目录扫描夹具组
 int tst_sidebarmodel();    // 侧栏/下拉模型显示判据单源（SidebarModelSource.h）：空值/精确 ref/routeRef 表序兜底（防「显示甲家打到乙家」）/非规范 id 反推裸名/route 查无退裸名首条/全落空 -1 + 接线读源断言（薄壳转发、setSessionMeta 单点），零夹具恒跑
 int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 抽头批，QOpenAi.cpp 链 Qt6::Network 进不了本目标）：重试判定 429/5xx 与 4xx 分界/指数退避钳 [0,6] 防位移 UB/尾斜杠归一与端点拼装/错误体解析核（残体合并+message[code]+截400+空体回落）/529 换模三条件（达界+配置非空+未消耗），零夹具恒跑
+int tst_replaychunk();         // 长会话分帧回放纪律（读 src/ChatSessionPage.cpp 剥注释后断言）：两档常量值钉 40/5 与阈值>帧/replayHistory 分流+游标置位+禁输入/续帧 singleShot(0,this) 让出且不碰 m_replaying 与贴底/末帧独占 m_replaying 落地+唯一贴底+恢复输入+游标复位+模型三步/restoreFromDisk 尾三步已挪走/clearMessageStream 中止防御/零线程，零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -266,6 +267,16 @@ int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 
 // 后全表求和 = 3549，与本机无夹具全量实跑 pass=3849 fail=0 skip=36 逐条对上；带夹具实跑
 // pass=4884 fail=0 skip=1。CI LITE_TEST_MIN_PASS 4384→**4395**（4884×0.9≈4395.6 取整，
 // 仍留约 10% 余量）。
+// 长会话回放冻结治理批 +26（新增整套 tst_replaychunk 26 条，读 src/ChatSessionPage.cpp 剥注释
+// 断言：同步回放 530 条 = 1.6s UI 冻结 → 两档分帧——≤40 条同步、与改造前逐字节等价；超过则
+// 5 条/帧 + singleShot(0, this) 让出。页面链 Widgets 进不了本目标，跨函数纪律读源码钉死：
+// 回放旗落地恰两处（末帧 + 中止）/ 贴底单次结算 / 续帧让出绑 this 且不碰旗与贴底 / 中止守卫
+// 以游标身份比对早退（lambda 持旧游标、链不会自行断——该漏洞正是本套件首轮钉出）/ 输入守卫
+// 成对 / 三步同步挪入末帧 / 零线程）后全表求和 = 3575，与本机无夹具全量实跑 pass=3875 fail=0
+// skip=36 逐条对上；带夹具实跑 pass=4910 fail=0 skip=1。CI LITE_TEST_MIN_PASS 4395→**4419**
+// （4910×0.9≈4419 取整，仍留约 10% 余量）。工程教训：并行改动与本批撞车时 main.cpp 曾出现
+// 声明/floors/注册各两份——套件跑两遍、floors 表重名使第二表项永远 -1 触发 GATE FAIL
+// 「未被执行」，门禁②如期拦住重复登记。
 struct SuiteFloor {
     const char *name;
     int floor;
@@ -319,6 +330,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"slashcompletion", 77},
     {"sidebarmodel", 17},
     {"qopenairules", 54},
+    {"replaychunk", 26},
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -478,6 +490,10 @@ int main()
  // 同批加传输替换注入缝 setStreamFactory（GUI 级测试替身入口；纯函数目标不链本 TU，
  // 判据半仍在纯头）
  failed += runSuite("qopenairules", tst_qopenairules);
+ // 长会话回放冻结治理批：同步回放 530 条 = 1.6s UI 冻结 → 两档分帧（≤40 条同步等价、
+ // 超过则 5 条/帧 + singleShot(0) 让出）。页面链 Widgets 进不了本目标，分帧的跨函数
+ // 纪律（m_replaying 只在末帧落地、贴底只在末帧、输入守卫成对、零线程）读源码钉死
+ failed += runSuite("replaychunk", tst_replaychunk);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();

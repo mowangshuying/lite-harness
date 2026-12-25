@@ -67,6 +67,13 @@ constexpr int kNoticeErrorMs = 8000;
 constexpr int kNoticeInfoMs = 6000;
 constexpr int kNoticeRetryMs = 8000;
 
+// 分帧回放两档（长会话回放冻结治理）：≤kReplaySyncMax 条同步一次——短会话（绝大多数）
+// 与改造前逐字节等价、零行为变化；超过则每帧 kReplayChunkSize 条、帧间让出事件循环。
+// 取值依据：台账 12-15 实测 ~3ms/条（MessageBubbleWidget 构造 + QTextDocument 布局，Qt 原生），
+// 5 条 ≈ 15ms/帧（一帧内）；40 条 ≈ 120ms 一次可接受。改值须复核首帧可见与总时长
+constexpr int kReplaySyncMax = 40;
+constexpr int kReplayChunkSize = 5;
+
 // 构造拆分①：主布局 + 滚动消息列 + 底部输入组（工作目录条 + ChatMsgEdit + 其下的
 // ChatStatusStrip 状态条）。
 // 纯搬移自原构造函数，摆位/参数/注释逐句不变；m_inputSection 入列提前到本段末尾——
@@ -890,6 +897,17 @@ void ChatSessionPage::confirmClearSession()
 
 void ChatSessionPage::clearMessageStream()
 {
+    // 分帧回放在途时先中止链（当前不可达：回放期输入禁用、/clear 走输入框；防御未来
+    // 路径）——否则后续帧继续往已清空的流里追加。m_replaying 旗标不在此重复落地：
+    // 由下方清流本体那行统一处理，全文件落地点恰两处（此处本体 + finishReplay），
+    // tst_replaychunk 钉死——防御块若再写一份就成了第三处
+    if (m_replayCursor)
+    {
+        m_replayCursor.reset();
+        setUpdatesEnabled(true);
+        if (m_inputEdit)
+            m_inputEdit->setEnabled(true);
+    }
     // 清空消息流全部气泡：takeAt 循环逐个删控件（SessionSidebar::setTodos 清行同款手法）。
     // /clear 走 run() 的 m_running 卫兵，此刻必无在途流，m_currentBubble 至多是上一回合
     // 的收束态——摘引用即可，控件本体在下方循环里 deleteLater
@@ -933,15 +951,10 @@ void ChatSessionPage::restoreFromDisk()
         return;
     }
     // 回放源用 replayHistoryMessages()：它把压缩摘要消息沿 .transcripts 转写链
-    // 展开成被压缩掉的前序消息，只影响展示；m_messages / 请求上下文仍是压缩后的内容
+    // 展开成被压缩掉的前序消息，只影响展示；m_messages / 请求上下文仍是压缩后的内容。
+    // 模型下拉 / 侧栏 / 上下文占用三步的同步在末帧结算（finishReplay）——长会话分帧
+    // 期间同步旧值无意义，且 refreshContextUsage 要等侧栏 todo 终态推完
     replayHistory(m_agentLoop->replayHistoryMessages());
-    // 恢复后端生效模型到下拉框；setCurrentModel 不发 modelChanged，无回环
-    m_inputEdit->setCurrentModel(m_agentLoop->model());
-    // 恢复路径同样要同步侧栏：setCurrentModel 静默、且会话存的模型可能与构造期
-    // 快照不同——漏这一步侧栏停在旧值（单点 helper 收口批补上的缺口）
-    syncSidebarModel();
-    // 侧栏上下文占用基线：重放完成后按内存历史估算一次
-    refreshContextUsage();
 }
 
 void ChatSessionPage::replayHistory(const QVector<QJsonObject> &messages)
@@ -950,124 +963,190 @@ void ChatSessionPage::replayHistory(const QVector<QJsonObject> &messages)
     // user 走 setContent；assistant 段（含其后的 tool 结果）合入同一条流式气泡，
     // 依「思考 → 正文 → 工具块」到达顺序镜像实时渲染。简化偏差：assistant 正文一次性成段
     // 输出后再接工具块（实时为交替）；思考块仅重放内容（时长不入库，无时长终态标题）。
-    m_replaying = true; // 逐泡贴底抑制，尾部单次结算（评审 C1）
-    setUpdatesEnabled(false); // 批量回放冻结重绘（批次 M：530 条逐条局部重绘合成是渲染大头）
-    QHash<QString, QPair<QString, QString>> pendingToolCalls; // tool_call_id -> {工具名, 参数 JSON 串}
-    for (const QJsonObject &msg : messages)
+    //
+    // 长会话分帧（两档）：≤kReplaySyncMax 条同步一次、与改造前逐字节等价（短会话零行为
+    // 变化）；超过则每帧 kReplayChunkSize 条、帧间 singleShot(0) 让出事件循环。改造前
+    // 530 条同步回放 = 1.6s UI 冻结（台账 12-15 实测 ~3ms/条，Qt 原生布局成本压不动、
+    // 只能切片）；分帧后首帧 ~15ms 即可见、全程可滚动/切页/关窗，总时长略增换不冻结。
+    // 本批推翻台账 12-15「时间切片不做」审计结论（用户裁决），其点名的两个风险在此正面
+    // 解决：① 恢复状态机 = ReplayCursor 跨帧持队列/游标/tool_call 配对表；② 输入禁用
+    // 竞态 = 分帧期间禁用输入框（中途发消息会把新泡插到未回放消息之前、/clear 等命令同走
+    // 输入框），末帧恢复。贴底抑制（评审 C1）不变：m_replaying 跨帧恒 true、末帧唯一结算
+    m_replaying = true;
+    auto cursor = std::make_shared<ReplayCursor>();
+    cursor->messages = messages;
+    if (messages.size() <= kReplaySyncMax)
     {
-        const QString role = msg.value(QStringLiteral("role")).toString();
-        if (role == QLatin1String("user"))
+        setUpdatesEnabled(false); // 批量回放冻结重绘（批次 M：530 条逐条局部重绘合成是渲染大头）
+        while (cursor->index < cursor->messages.size())
         {
-            closeReplayBubble(); // 收束上一段 assistant
-            // s18.6 带图历史消息：content 可能是 parts 数组。文本走 displayTextOf
-            // （不含 [image] 标记——那是喂模型的协议串，图片由下面的真缩略图承载），
-            // 附件名走 imageNames 后从盘上读。读不到/解不出的那张仍计数，
-            // 于是气泡末尾出现「[图片未能显示]」而不是「这条消息本来就没图」。
-            const QJsonValue content = msg.value(QStringLiteral("content"));
-            const QStringList attachments = MessageContent::imageNames(content);
-            addMessageWithImages(MessageBubbleWidget::Role::User,
-                                 MessageContent::displayTextOf(content),
-                                 thumbnailsFromNames(attachments), attachments.size());
-            pendingToolCalls.clear();
-            continue;
+            replayOneMessage(cursor);
+            ++cursor->index;
         }
-        if (role == QLatin1String("assistant"))
+        setUpdatesEnabled(true);
+        finishReplay();
+        return;
+    }
+    m_replayCursor = cursor; // 非空 = 分帧进行中（clearMessageStream 据此中止在途链）
+    m_inputEdit->setEnabled(false);
+    setUpdatesEnabled(false); // 首帧冻结，帧末恢复一次重绘
+    replayNextChunk(cursor);
+}
+
+void ChatSessionPage::replayOneMessage(const std::shared_ptr<ReplayCursor> &cursor)
+{
+    const QJsonObject &msg = cursor->messages.at(cursor->index);
+    const QString role = msg.value(QStringLiteral("role")).toString();
+    if (role == QLatin1String("user"))
+    {
+        closeReplayBubble(); // 收束上一段 assistant
+        // s18.6 带图历史消息：content 可能是 parts 数组。文本走 displayTextOf
+        // （不含 [image] 标记——那是喂模型的协议串，图片由下面的真缩略图承载），
+        // 附件名走 imageNames 后从盘上读。读不到/解不出的那张仍计数，
+        // 于是气泡末尾出现「[图片未能显示]」而不是「这条消息本来就没图」。
+        const QJsonValue content = msg.value(QStringLiteral("content"));
+        const QStringList attachments = MessageContent::imageNames(content);
+        addMessageWithImages(MessageBubbleWidget::Role::User,
+                             MessageContent::displayTextOf(content),
+                             thumbnailsFromNames(attachments), attachments.size());
+        cursor->pendingToolCalls.clear();
+        return;
+    }
+    if (role == QLatin1String("assistant"))
+    {
+        const QJsonArray toolCalls = msg.value(QStringLiteral("tool_calls")).toArray();
+        if (toolCalls.isEmpty())
         {
-            const QJsonArray toolCalls = msg.value(QStringLiteral("tool_calls")).toArray();
-            if (toolCalls.isEmpty())
+            // 终态回复（无工具调用）：独立流式气泡承载正文后收尾
+            closeReplayBubble();
+            m_currentBubble = new MessageBubbleWidget(MessageBubbleWidget::Role::Assistant, this);
+            // 回放同步即填满，占位无滞留窗口（与实时链路同参传法保持三调用点一致）
+            m_currentBubble->startStreaming(tr("处理中…"));
+            m_scrollView->getMainLayout()->addWidget(m_currentBubble);
+            scrollToBottom();
+            // Replay the thinking block before the body text (content-only,
+            // no duration is persisted with history)
+            const QString reasoning = msg.value(QStringLiteral("reasoning_content")).toString();
+            if (!reasoning.isEmpty())
+                m_currentBubble->appendHistoryThinkingText(reasoning);
+            const QString content = msg.value(QStringLiteral("content")).toString();
+            if (!content.isEmpty())
+                m_currentBubble->appendText(content);
+            closeReplayBubble();
+        }
+        else
+        {
+            // 带工具的中间 assistant：惰性开气泡（tool 消息可能无正文），续写正文并登记工具调用
+            if (!m_currentBubble)
             {
-                // 终态回复（无工具调用）：独立流式气泡承载正文后收尾
-                closeReplayBubble();
                 m_currentBubble = new MessageBubbleWidget(MessageBubbleWidget::Role::Assistant, this);
-                // 回放同步即填满，占位无滞留窗口（与实时链路同参传法保持三调用点一致）
-                m_currentBubble->startStreaming(tr("处理中…"));
+                m_currentBubble->startStreaming(tr("处理中…"));   // B2 占位（回放同步即被内容/工具块清除）
                 m_scrollView->getMainLayout()->addWidget(m_currentBubble);
                 scrollToBottom();
-                // Replay the thinking block before the body text (content-only,
-                // no duration is persisted with history)
-                const QString reasoning = msg.value(QStringLiteral("reasoning_content")).toString();
-                if (!reasoning.isEmpty())
-                    m_currentBubble->appendHistoryThinkingText(reasoning);
-                const QString content = msg.value(QStringLiteral("content")).toString();
-                if (!content.isEmpty())
-                    m_currentBubble->appendText(content);
-                closeReplayBubble();
             }
-            else
-            {
-                // 带工具的中间 assistant：惰性开气泡（tool 消息可能无正文），续写正文并登记工具调用
-                if (!m_currentBubble)
-                {
-                    m_currentBubble = new MessageBubbleWidget(MessageBubbleWidget::Role::Assistant, this);
-                    m_currentBubble->startStreaming(tr("处理中…"));   // B2 占位（回放同步即被内容/工具块清除）
-                    m_scrollView->getMainLayout()->addWidget(m_currentBubble);
-                    scrollToBottom();
-                }
-                // Replay the thinking block before the body text (same as the
-                // live per-round order: thinking → text → tool blocks)
-                const QString reasoning = msg.value(QStringLiteral("reasoning_content")).toString();
-                if (!reasoning.isEmpty())
-                    m_currentBubble->appendHistoryThinkingText(reasoning);
-                const QString content = msg.value(QStringLiteral("content")).toString();
-                if (!content.isEmpty())
-                    m_currentBubble->appendText(content);
-                for (const QJsonValue &c : toolCalls)
-                {
-                    const QJsonObject co = c.toObject();
-                    const QJsonObject fn = co.value(QStringLiteral("function")).toObject();
-                    pendingToolCalls.insert(
-                        co.value(QStringLiteral("id")).toString(),
-                        qMakePair(fn.value(QStringLiteral("name")).toString(),
-                                  fn.value(QStringLiteral("arguments")).toString()));
-                }
-            }
-            continue;
-        }
-        if (role == QLatin1String("tool"))
-        {
-            const QString callId = msg.value(QStringLiteral("tool_call_id")).toString();
-            auto it = pendingToolCalls.find(callId);
-            if (it == pendingToolCalls.end() || !m_currentBubble)
-                continue; // 无配对/无气泡：跳过（理论上恢复历史已补齐配对，此为防御）
-            const QString toolName = it.value().first;
-            const QString argsStr = it.value().second;
-            pendingToolCalls.erase(it);
-            const QJsonObject args = AgentLoopDetail::parseToolArgsText(argsStr);
-            const QString summary = AgentLoopDetail::toolSummary(toolName, args);
+            // Replay the thinking block before the body text (same as the
+            // live per-round order: thinking → text → tool blocks)
+            const QString reasoning = msg.value(QStringLiteral("reasoning_content")).toString();
+            if (!reasoning.isEmpty())
+                m_currentBubble->appendHistoryThinkingText(reasoning);
             const QString content = msg.value(QStringLiteral("content")).toString();
-            // 回放成败与实时链路共享单源判定（AgentLoop::isToolFailure）
-            const bool ok = !AgentLoop::isToolFailure(content);
-            m_currentBubble->appendToolExecution(toolName, summary, content, ok);
-            // 任务清单回放重建（s17 缺陷修复：回会话侧栏「任务清单」与快照卡要等新回合模型
-            // 重发 todo_write 才出现——实时链路只靠 todoUpdated 事件更新、历史从不重放，
-            // 与第四部分 §12「重启后看到的与当时看到的必然一致」的既定契约相悖）。
-            // 成功的 todo_write 按实时同一契约走查：校验归一复用 AgentLoop::normalizeTodoSnapshot
-            // 单源（禁在回放侧重写一套口径）；非空且与上一快照不同 → 嵌快照卡——实时"延一拍"
-            // 是让位自家工具块落位，此刻 appendToolExecution 已同步落位，直接追加无需延帧；
-            // 空清单=「计划清空」事件不嵌隐形卡；侧栏每次事件都推，回放完即停在其终态
-            if (toolName == ToolNames::TODO_WRITE && ok)
+            if (!content.isEmpty())
+                m_currentBubble->appendText(content);
+            for (const QJsonValue &c : toolCalls)
             {
-                QJsonArray snapshot;
-                if (AgentLoop::normalizeTodoSnapshot(args, &snapshot))
-                {
-                    if (!snapshot.isEmpty() && snapshot != m_lastTodoSnapshot)
-                    {
-                        auto *card = new TodoCard(this);
-                        card->setTodos(snapshot);
-                        m_lastTodoSnapshot = snapshot;
-                        m_currentBubble->appendTimelineSection(card);
-                    }
-                    m_sidebar->setTodos(snapshot);
-                }
+                const QJsonObject co = c.toObject();
+                const QJsonObject fn = co.value(QStringLiteral("function")).toObject();
+                cursor->pendingToolCalls.insert(
+                    co.value(QStringLiteral("id")).toString(),
+                    qMakePair(fn.value(QStringLiteral("name")).toString(),
+                              fn.value(QStringLiteral("arguments")).toString()));
             }
-            scrollToBottom();
-            continue;
         }
+        return;
     }
+    if (role == QLatin1String("tool"))
+    {
+        const QString callId = msg.value(QStringLiteral("tool_call_id")).toString();
+        auto it = cursor->pendingToolCalls.find(callId);
+        if (it == cursor->pendingToolCalls.end() || !m_currentBubble)
+            return; // 无配对/无气泡：跳过（理论上恢复历史已补齐配对，此为防御）
+        const QString toolName = it.value().first;
+        const QString argsStr = it.value().second;
+        cursor->pendingToolCalls.erase(it);
+        const QJsonObject args = AgentLoopDetail::parseToolArgsText(argsStr);
+        const QString summary = AgentLoopDetail::toolSummary(toolName, args);
+        const QString content = msg.value(QStringLiteral("content")).toString();
+        // 回放成败与实时链路共享单源判定（AgentLoop::isToolFailure）
+        const bool ok = !AgentLoop::isToolFailure(content);
+        m_currentBubble->appendToolExecution(toolName, summary, content, ok);
+        // 任务清单回放重建（s17 缺陷修复：回会话侧栏「任务清单」与快照卡要等新回合模型
+        // 重发 todo_write 才出现——实时链路只靠 todoUpdated 事件更新、历史从不重放，
+        // 与第四部分 §12「重启后看到的与当时看到的必然一致」的既定契约相悖）。
+        // 成功的 todo_write 按实时同一契约走查：校验归一复用 AgentLoop::normalizeTodoSnapshot
+        // 单源（禁在回放侧重写一套口径）；非空且与上一快照不同 → 嵌快照卡——实时"延一拍"
+        // 是让位自家工具块落位，此刻 appendToolExecution 已同步落位，直接追加无需延帧；
+        // 空清单=「计划清空」事件不嵌隐形卡；侧栏每次事件都推，回放完即停在其终态
+        if (toolName == ToolNames::TODO_WRITE && ok)
+        {
+            QJsonArray snapshot;
+            if (AgentLoop::normalizeTodoSnapshot(args, &snapshot))
+            {
+                if (!snapshot.isEmpty() && snapshot != m_lastTodoSnapshot)
+                {
+                    auto *card = new TodoCard(this);
+                    card->setTodos(snapshot);
+                    m_lastTodoSnapshot = snapshot;
+                    m_currentBubble->appendTimelineSection(card);
+                }
+                m_sidebar->setTodos(snapshot);
+            }
+        }
+        scrollToBottom(); // 回放期经 m_replaying 抑制为 no-op（评审 C1），末帧统一结算
+    }
+}
+
+void ChatSessionPage::replayNextChunk(std::shared_ptr<ReplayCursor> cursor)
+{
+    // 中止守卫：clearMessageStream 以 m_replayCursor.reset() 中止在途链，但已排队的
+    // singleShot lambda 按值持有 cursor、仍会触发本函数——成员与入参不等即链已被中止，
+    // 必须早退，否则后续帧继续往已清空的流里追加（当前不可达：回放期输入禁用；防未来路径）
+    if (m_replayCursor != cursor)
+        return;
+    // 帧内同步处理固定条数（~15ms @3ms/条），帧末恢复重绘一次：已回放部分即时可见、
+    // 可滚动——这正是分帧要买的东西（事件循环不被独占）
+    const int end = qMin(cursor->index + kReplayChunkSize, int(cursor->messages.size()));
+    for (; cursor->index < end; ++cursor->index)
+        replayOneMessage(cursor);
+    setUpdatesEnabled(true);
+    if (cursor->index >= cursor->messages.size())
+    {
+        finishReplay();
+        return;
+    }
+    // 让出事件循环（零线程纪律：singleShot(0) 不起线程）。context=this：页面析构自动断链、
+    // 无悬空回调；游标按值捕获，链上每一帧持强引用
+    QTimer::singleShot(0, this, [this, cursor] {
+        setUpdatesEnabled(false);
+        replayNextChunk(cursor);
+    });
+}
+
+void ChatSessionPage::finishReplay()
+{
     closeReplayBubble(); // 收尾末段 assistant（含被中断的 tool_calls）
+    m_replayCursor.reset();
     m_replaying = false;
-    setUpdatesEnabled(true); // 一次性恢复重绘（批次 M）
-    scrollToBottom();    // 回放全程唯一一次贴底结算
+    setUpdatesEnabled(true);
+    scrollToBottom();    // 回放全程唯一一次贴底结算（评审 C1）
+    if (m_inputEdit)
+        m_inputEdit->setEnabled(true);
+    // 自 restoreFromDisk 挪来的尾部三步（分帧期间同步旧值无意义，末帧一次性）：恢复后端
+    // 生效模型到下拉框（setCurrentModel 不发 modelChanged，无回环）→ 同步侧栏（setCurrentModel
+    // 静默、会话存的模型可能与构造期快照不同，漏这步侧栏停在旧值）→ 上下文占用基线按内存
+    // 历史估算（要等侧栏 todo 终态推完）
+    m_inputEdit->setCurrentModel(m_agentLoop->model());
+    syncSidebarModel();
+    refreshContextUsage();
 }
 
 // 侧栏模型名单点同步（分叉守卫）：一律喂下拉的 currentModel()（兜底后 ref），

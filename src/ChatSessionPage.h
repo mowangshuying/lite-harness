@@ -5,8 +5,12 @@
 #include "MessageBubbleWidget.h"
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QList>
+#include <QPair>
 #include <QPointer>
+#include <QVector>
+#include <memory>
 
 class FluVScrollView;
 class ChatMsgEdit;
@@ -66,9 +70,28 @@ public:
     // 首次 showEvent 消费后才 restoreFromDisk——数百气泡不再随主窗口同栈重建
     void scheduleRestoreFromDisk();
     // 从磁盘恢复后重放历史到会话流：按 wire 消息重建气泡，assistant 段用流式气泡
-    // （正文 + 工具折叠块）镜像实时链路；messages 应为已剔除 system 的会话主体
+    // （正文 + 工具折叠块）镜像实时链路；messages 应为已剔除 system 的会话主体。
+    // 长会话分帧（两档）：≤kReplaySyncMax 条同步一次、与改造前逐字节等价；超过则每帧
+    // kReplayChunkSize 条、帧间 singleShot(0) 让出事件循环（零线程）——改造前 530 条同步
+    // 回放 = 1.6s UI 冻结（台账 12-15 实测 ~3ms/条），分帧后首帧 ~15ms 即可见、全程可
+    // 滚动/切页/关窗，总时长略增换不冻结。回放期禁用输入（审计点名的竞态面：中途发消息
+    // 会把新泡插到未回放消息之前、/clear 等命令同走输入框），末帧恢复
     void replayHistory(const QVector<QJsonObject> &messages);
-    // 从会话数据根/history.json 恢复：交 AgentLoop 载入内存历史后重放 UI，并同步模型下拉
+    // 分帧回放状态机三件：单条处理（原同步循环体逐字搬入）/ 续帧（帧末恢复重绘 + 让出）
+    // / 末帧结算（收束尾泡 + m_replaying 落地 + 唯一一次贴底 + 恢复输入 + 模型/侧栏/上下文三步）
+    struct ReplayCursor; // 嵌套类型先声明后用（完整定义在下方方法声明之后）
+    void replayOneMessage(const std::shared_ptr<ReplayCursor> &cursor);
+    void replayNextChunk(std::shared_ptr<ReplayCursor> cursor);
+    void finishReplay();
+    // 分帧回放的跨帧状态（原同步循环的局部量提升：队列与游标 + tool_call 配对表跨帧累积）
+    struct ReplayCursor
+    {
+        QVector<QJsonObject> messages;
+        int index = 0;
+        QHash<QString, QPair<QString, QString>> pendingToolCalls; // tool_call_id -> {工具名, 参数 JSON 串}
+    };
+    // 从会话数据根/history.json 恢复：交 AgentLoop 载入内存历史后重放 UI；模型下拉/侧栏/
+    // 上下文占用三步的同步在末帧结算（finishReplay）——分帧期间同步旧值无意义
     void restoreFromDisk();
 
     // 会话标识/运行态/数据根转发（宿主 LiteHarness 据此定位 index 条目、删除前收尾运行中的循环、
@@ -232,6 +255,11 @@ private:
     bool m_userScrolledAway = false;        // 用户主动上翻离开底部（流式跟随抑制位，回近底清除）
     bool m_restorePending = false;          // 惰性恢复挂起旗：scheduleRestoreFromDisk 置位、首次 showEvent 消费
     bool m_programmaticScroll = false;      // 程序化贴底在途：valueChanged 回调据此跳过跟随态重算
-    bool m_replaying = false;               // 回放进行中：逐泡贴底 no-op，replayHistory 尾部单次结算
+    bool m_replaying = false;               // 回放进行中：逐泡贴底 no-op，末帧结算单次贴底
+    // 分帧回放游标（非空 = 长会话分帧进行中；短会话同步档不置位）。shared_ptr 而非散成员：
+    // 续帧 lambda 按值捕获游标、singleShot 经 context=this 在页面析构后自动断链、无悬空
+    // 回调。中止 = clearMessageStream 的 reset() 摘除成员 + replayNextChunk 入口的身份
+    // 校验早退（lambda 持旧游标、链不会自行断，缺任一半都不成立）
+    std::shared_ptr<ReplayCursor> m_replayCursor;
     QString m_sessionTitle;                // 会话标题单源：首条用户消息派生，宿主重命名/恢复经 setSessionTitle 回传覆盖
 };
