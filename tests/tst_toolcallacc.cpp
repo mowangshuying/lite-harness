@@ -101,6 +101,17 @@ int tst_toolcallacc()
 {
     const int before = TestHarness::failCount();
 
+    // ---- ⓪ index 上界自保：网关给出 2e9 时按位分配槽位会 bad_alloc/崩溃，整帧丢弃 ----
+    {
+        ToolCallAcc::Accumulator acc;
+        const QString args = QStringLiteral("{}");
+        acc.feed(frame(2000000000, QStringLiteral("call_big"), QStringLiteral("function"),
+                       QStringLiteral("write_file"), &args));
+        acc.feed(frame(-1, QStringLiteral("call_neg"), QStringLiteral("function"),
+                       QStringLiteral("write_file"), &args));
+        check(acc.finalize().isEmpty(), "feed: out-of-range index dropped (no slot allocation)");
+    }
+
     // ---- ① 分块组装（首帧 arguments 为空串——典型 OpenAI 流式形态）----
     {
         ToolCallAcc::Accumulator acc;

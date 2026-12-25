@@ -61,7 +61,10 @@ private:
 inline void Accumulator::feed(const QJsonObject &tc)
 {
     const int index = tc.value(QStringLiteral("index")).toInt(-1);
-    if (index < 0)
+    // index 上界自保：槽位按 index 对齐分配，网关给出 2e9 即按位追加数十 GB → bad_alloc/崩溃
+    // （GUI 线程）。单回合并行工具调用远不及此数，超界帧整帧丢弃优于整进程崩溃。
+    constexpr int kMaxToolCallIndex = 256;
+    if (index < 0 || index > kMaxToolCallIndex)
         return;
     while (m_slots.size() <= index)
         m_slots.append(Slot());

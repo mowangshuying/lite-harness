@@ -1237,7 +1237,9 @@ bool ChatSessionPage::eventFilter(QObject *watched, QEvent *event)
     if (watched == m_scrollView->viewport() && event->type() == QEvent::Wheel)
     {
         auto *wheel = static_cast<QWheelEvent *>(event);
-        if (wheel->angleDelta().y() > 0)
+        // range==0（内容不足一屏）时滚轮改不了 value、无 valueChanged 可重算——此时置旗会永久卡住
+        // 跟随（内容随后撑出滚动条也不贴底、回底钮错显）。无物可滚就不是「离开底部」，不置旗。
+        if (wheel->angleDelta().y() > 0 && m_scrollView->verticalScrollBar()->maximum() > 0)
         {
             m_userScrolledAway = true;
             updateJumpBottomBtn();

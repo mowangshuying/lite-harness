@@ -46,4 +46,10 @@ QProcess *start(const QString &command, const QString &workDir, QObject *parent,
                 QList<QProcess *> *activeList, const std::shared_ptr<bool> &timedOut,
                 const std::function<void(QProcess *)> &arm);
 
+// 后台分支（run_in_background）：不挂前台 120s kill 表——后台语义是长跑（lcc worker 线程无
+// 超时），进程由宿主 stop()/cancel()/析构统一 kill；其余与 start 同形。
+QProcess *startBackground(const QString &command, const QString &workDir, QObject *parent,
+                          QList<QProcess *> *activeList, const std::shared_ptr<bool> &timedOut,
+                          const std::function<void(QProcess *)> &arm);
+
 } // namespace BashRunner

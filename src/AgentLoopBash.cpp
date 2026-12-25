@@ -58,8 +58,8 @@ void AgentLoop::executeBashAsync(const QJsonObject &toolCall, const QJsonObject 
         // =派发时刻语义；进程生命周期内 cwd 不再漂移（与 lcc 一致）。
         // s15：toolCall 随闭包捕获（按值拷贝），供完成收口触发 PostToolUse 钩子链——
         // 不新增台账持久形态，钩子只需原始 toolCall 引用，无需跨回合存活
-        BashRunner::start(command, leadToolCwd(), this, &m_activeProcesses, timedOut,
-                          [this, toolCall, taskId, timedOut, recorded](QProcess *process) {
+        BashRunner::startBackground(command, leadToolCwd(), this, &m_activeProcesses, timedOut,
+                                   [this, toolCall, taskId, timedOut, recorded](QProcess *process) {
             connect(process, &QProcess::errorOccurred, this,
                     [this, process, taskId, recorded](QProcess::ProcessError error) {
                 if (error != QProcess::FailedToStart || *recorded)

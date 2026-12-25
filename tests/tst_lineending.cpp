@@ -253,6 +253,20 @@ void testReplaceEmptyOld()
                        "replaceOnce: non-empty old_string still replaces");
 }
 
+// 混合行尾文件的歧义计数：同一 old_string 在 LF 归一化域另有命中时，只按主导行尾域计数会漏报
+// 并静默替换「行尾形式碰巧匹配」的那一处（改哪一处取决于行尾形式而非文件顺序）。
+void testReplaceOnceMixedEndingsAmbiguity()
+{
+    const QString mixed = QString::fromUtf8("A\r\nfoo\nbar\r\nB\r\nfoo\r\nbar\r\nEnd"); // 4 CRLF vs 1 裸 LF
+    bool matched = false;
+    int count = 0;
+    LineEnding::replaceOnce(mixed, QStringLiteral("foo\nbar"), QStringLiteral("X"), &matched, &count);
+    TestHarness::check(matched && count == 2, "replaceOnce: mixed endings count both LF-domain hits (ambiguity gate)");
+    const QString pure = QString::fromUtf8("A\r\nfoo\r\nbar\r\nB\r\n");
+    LineEnding::replaceOnce(pure, QStringLiteral("foo\nbar"), QStringLiteral("X"), &matched, &count);
+    TestHarness::check(matched && count == 1, "replaceOnce: pure CRLF file still counts exactly one hit");
+}
+
 int tst_lineending()
 {
     const int before = TestHarness::failCount();
@@ -269,5 +283,6 @@ int tst_lineending()
     testReplaceAll();
     testBom();
     testReplaceEmptyOld();
+    testReplaceOnceMixedEndingsAmbiguity();
     return TestHarness::failCount() - before;
 }

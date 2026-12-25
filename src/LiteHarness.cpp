@@ -204,7 +204,11 @@ void LiteHarness::setupConnections()
 void LiteHarness::createSession(const QString &text,
                                 const QList<ImageAttach::Pending> &images)
 {
-    const QString key = m_registry.nextSessionKey();
+    QString key = m_registry.nextSessionKey();
+    // 键撞车守卫：索引里带短 dataId（非 8 位 hex）的恢复会话可能已占 Session_1，按序号生成的键
+    // 与之同键——insert 就地覆盖会让前一条失去登记、页面成孤儿（nextSessionKey 每调自增，循环必终止）。
+    while (m_registry.contains(key))
+        key = m_registry.nextSessionKey();
 
     auto title = text.simplified();
     if (title.length() > 12)

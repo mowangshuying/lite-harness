@@ -588,6 +588,11 @@ void CronSchedulerManager::restoreCronJobs(const QList<CronJob> &fired)
 // 成败（宿主拒收=false），false 分支等价 restore，true 转入在途待终局确认。
 bool CronSchedulerManager::runDelivery(const std::function<bool(const QList<CronJob> &)> &deliver)
 {
+    // 在途批未收口即再次投递：旧批被下方 m_inFlight = fired 直接覆盖后既不在队列也不在在途，
+    // pendingDelivery 永不翻转（session 级任务永久丢失）。宿主以 m_running 卫兵 + 四类终局
+    // finalize 使其不可达，此处是防御性兜底：有在途一律不消费，等终局收口后下个 tick 重投。
+    if (!m_inFlight.isEmpty())
+        return false;
     const QList<CronJob> fired = consumeQueue();
     if (fired.isEmpty())
         return false; // 空批不动台账（lcc run_delivery 早退）

@@ -135,5 +135,15 @@ int tst_pathguard()
     check(!AgentPathGuard::isWithinSandboxRoots(QStringLiteral("E:/x/a.txt"), driveRoots),
           "other drive stays outside");
 
+    // ---- ⑧ Windows 保留设备名：`<dir>/CON.jsonl` 是控制台设备，名字层放行会让队友「spawn 成功却收不到信」----
+    check(!AgentPathGuard::isValidAgentName(QStringLiteral("CON")), "reserved device name CON rejected");
+    check(!AgentPathGuard::isValidAgentName(QStringLiteral("nul")), "reserved device name nul rejected");
+    check(!AgentPathGuard::isValidAgentName(QStringLiteral("Aux")), "reserved device name Aux rejected");
+    check(!AgentPathGuard::isValidAgentName(QStringLiteral("COM1")), "reserved device name COM1 rejected");
+    check(!AgentPathGuard::isValidAgentName(QStringLiteral("LPT9")), "reserved device name LPT9 rejected");
+    check(AgentPathGuard::isValidAgentName(QStringLiteral("console")), "console is not a device name");
+    check(AgentPathGuard::isValidAgentName(QStringLiteral("com10")), "com10 is not a reserved name");
+    check(AgentPathGuard::isValidAgentName(QStringLiteral("worker-1")), "ordinary name still accepted");
+
     return TestHarness::failCount() == 0 ? 0 : 1;
 }

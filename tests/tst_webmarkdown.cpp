@@ -501,12 +501,53 @@ void testSelectContent()
 
 } // namespace
 
+static QString convAt(const QString &html)
+{
+    return WebMarkdown::convert(html, QUrl(QStringLiteral("https://x.invalid/")));
+}
+
+// 收尾归一的围栏判定按 CommonMark（≥3 同字符、其后不得再含该字符、闭合须 ≥ 开围栏长度）：
+// 行首内联代码 "``` ``x`` ```" 不是围栏；围栏内行尾空白不得被改、围栏外空行照常折叠。
+void testFinishFenceGuard()
+{
+    const QString inlineCode = convAt(
+        QString::fromUtf8("<p><code>``x``</code> then text</p><p>a</p>\n\n\n\n<p>b</p>"));
+    check(inlineCode.contains(QStringLiteral("``x``")), "finish: inline code line kept verbatim");
+    check(inlineCode.contains(QStringLiteral("a\n\nb")) && !inlineCode.contains(QStringLiteral("a\n\n\n\nb")),
+          "finish: inline code line is not a fence, blank lines after it still collapse");
+    const QString fenced = convAt(
+        QString::fromUtf8("<pre><code>~~~\n```python\nprint(1)   \n~~~</code></pre><p>a</p>\n\n\n\n<p>b</p>"));
+    check(fenced.contains(QStringLiteral("print(1)   \n")), "finish: trailing blanks inside a fence are untouched");
+    check(fenced.contains(QStringLiteral("a\n\nb")) && !fenced.contains(QStringLiteral("a\n\n\n\nb")),
+          "finish: blank lines after the fence still collapse (fence closed correctly)");
+}
+
+// 未闭合 <main> 配不上平衡子树时不得再去选别处平衡的 <article>（侧栏卡片）——正文丢了不可恢复
+void testSelectContentUnclosedMain()
+{
+    const QString page = QString::fromUtf8(
+        "<body><aside>menu</aside><article><h2>Related</h2>x</article>"
+        "<main><p>REAL BODY A</p><p>REAL BODY B</p></body>");
+    const QString selected = WebMarkdown::selectContent(page);
+    check(selected.contains(QStringLiteral("REAL BODY A")) && selected.contains(QStringLiteral("REAL BODY B")),
+          "selectContent: unclosed <main> falls back to the whole page (body not dropped)");
+    check(!selected.contains(QStringLiteral("menu")), "selectContent: nav/aside still dropped on fallback");
+    check(WebMarkdown::selectContent(QString::fromUtf8("<body><nav>n</nav><main><p>REAL</p></main><aside>x</aside></body>"))
+              == QStringLiteral("<p>REAL</p>"),
+          "selectContent: balanced <main> still selected");
+    check(WebMarkdown::selectContent(QString::fromUtf8("<body><article><p>ART</p></article></body>"))
+              == QStringLiteral("<p>ART</p>"),
+          "selectContent: <article> still selected when no <main> opener exists");
+}
+
 int tst_webmarkdown()
 {
     const int before = TestHarness::failCount();
 
 
     testScanTag();
+    testFinishFenceGuard();
+    testSelectContentUnclosedMain();
     testEscapeText();
     testHrefHelpers();
     testHeadingsAndParagraphs();

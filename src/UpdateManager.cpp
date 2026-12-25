@@ -34,6 +34,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QTemporaryFile>
 #include <QTimer>
 #include <QWidget>
 // 刻意显式 include：本文件此前只靠「被 SettingsPage.h 间接带进 QWidget」才编过，
@@ -136,6 +137,19 @@ QString UpdateManager::installRootPath()
     return QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/.."));
 }
 
+namespace {
+
+// 真实写探测：在 dir 下建一个临时文件（析构自动删除）。空串/不可建即不可写。
+bool probeDirWritable(const QString &dir)
+{
+    if (dir.isEmpty())
+        return false;
+    QTemporaryFile probe(QDir(dir).filePath(QStringLiteral(".lite-write-probe-XXXXXX")));
+    return probe.open();
+}
+
+} // namespace
+
 UpdateManager::LayoutFacts UpdateManager::probeLayout()
 {
     // 三项事实只在这里探一次，两个出口共用同一份值。
@@ -145,7 +159,10 @@ UpdateManager::LayoutFacts UpdateManager::probeLayout()
     // 只在 CPack staging 里跑）。这条探测就是开发态与发布包的区分判据。
     facts.hasQtRuntime = QFileInfo::exists(exeDir + QStringLiteral("/Qt6Core.dll"));
     facts.hasConfigRoot = QFileInfo(LitePaths::configRoot()).isDir();
-    facts.writable = QFileInfo(installRootPath()).isWritable();
+    // QFileInfo::isWritable() 在 Windows 不反映 ACL（icacls 拒写的目录仍报 true、QFile::open 才
+    // 失败）：改用真实「建临时文件」探测，只读安装才会在检查更新阶段就拒（read_only_install），
+    // 而不是下载整包后到 applySwap 第一步 rename_failed 再回滚。根与 bin/ 都探——换体两处都写。
+    facts.writable = probeDirWritable(installRootPath()) && probeDirWritable(exeDir);
     return facts;
 }
 

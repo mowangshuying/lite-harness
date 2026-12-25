@@ -1139,6 +1139,20 @@ void testUtf16SniffAndDeclaredDecode()
 
 } // namespace
 
+// max_chars 的 double 域钳位：超 int 范围的值曾 static_cast 成 INT_MIN 落默认（UB），约定是钳到上限
+void testMaxCharsClamp()
+{
+    check(WebRules::maxCharsFromArg(QJsonValue(2147483648.0)) == AgentConst::kWebMaxCharsMax,
+          "maxCharsFromArg: beyond-int clamps to max (no UB)");
+    check(WebRules::maxCharsFromArg(QJsonValue(1e300)) == AgentConst::kWebMaxCharsMax,
+          "maxCharsFromArg: 1e300 clamps to max");
+    check(WebRules::maxCharsFromArg(QJsonValue(2147483647.0)) == AgentConst::kWebMaxCharsMax,
+          "maxCharsFromArg: INT_MAX clamps to max");
+    check(WebRules::maxCharsFromArg(QJsonValue(500)) == 500, "maxCharsFromArg: in-range unchanged");
+    check(WebRules::maxCharsFromArg(QJsonValue(-3.0)) == AgentConst::kWebMaxCharsDefault,
+          "maxCharsFromArg: negative falls back to default");
+}
+
 int tst_webrules()
 {
     const int before = TestHarness::failCount();
@@ -1151,6 +1165,7 @@ int tst_webrules()
     testRedirectRules();
     testSizeGate();
     testCharBudget();
+    testMaxCharsClamp();
     testContentKind();
     testSniffing();
     testEncodingFallback();

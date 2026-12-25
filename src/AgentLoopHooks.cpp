@@ -79,10 +79,12 @@ void AgentLoop::registerBuiltinHooks()
         // 每次工具调用现取（经 AppSettings::value() 读缓存），故设置页改完下一个工具调用即生效。
         const bool approvalNeeded = AgentConst::permissionApprovalEnabled();
 
-        // 围栏根经 sandboxRoots(m_workDir) 现取，与主循环文件四件套同源（见 mainToolHandlers）：
-        // 门与工具必须同口径，否则工具放行、门弹卡——存储根统一后会话 .temp 已不在 workDir 之下。
+        // 围栏根经 sandboxRoots(leadToolCwd()) 现取，与主循环文件四件套**同根**（baseFileToolHandlers
+        // 执行时也现读 leadToolCwd()）：门与工具必须同口径，否则 Lead 持租约且绑定 worktree 时，
+        // 落在 m_workDir 下却不在租约 cwd/会话根内的路径门放行、工具回「outside workspace」直接失败
+        // （无审批卡、模型难自纠）；反向场景则多余弹卡。
         const QString reason = approvalNeeded
-            ? checkPermissionRules(sandboxRoots(m_workDir), toolName, args)
+            ? checkPermissionRules(sandboxRoots(leadToolCwd()), toolName, args)
             : QString();
         if (!reason.isEmpty())
         {

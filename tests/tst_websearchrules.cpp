@@ -905,6 +905,20 @@ void testRetryAfterHttpDate()
                        "retry-after: trailing garbage is not a date");
 }
 
+// max_results 的 double 域钳位 + openwebsearch 信封 error 为字符串时的原话保真
+void testMaxResultsClampAndDaemonError()
+{
+    check(WebSearchRules::maxResultsFromArg(QJsonValue(2147483648.0)) == AgentConst::kWebSearchMaxResultsMax,
+          "maxResultsFromArg: beyond-int clamps to max (no UB)");
+    check(WebSearchRules::maxResultsFromArg(QJsonValue(3.0)) == 3, "maxResultsFromArg: in-range unchanged");
+    QVector<WebSearchRules::SearchResult> results;
+    QString clause;
+    const QByteArray envelope = R"({"status":"error","error":"quota exceeded"})";
+    check(!WebSearchRules::parseResponse(WebSearchRules::Provider::OpenWebSearch, envelope, &results, &clause)
+              && clause.contains(QStringLiteral("quota exceeded")),
+          "parseResponse: openwebsearch string-form error keeps the daemon's words");
+}
+
 int tst_websearchrules()
 {
     const int before = TestHarness::failCount();
@@ -929,6 +943,7 @@ int tst_websearchrules()
     testTerminalFailure();
     testRetryAfter();
     testRetryAfterHttpDate();
+    testMaxResultsClampAndDaemonError();
     testConstantsAndKeys();
     testFallbackRules();
 

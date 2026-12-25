@@ -583,10 +583,14 @@ inline QString sizeGateText(SizeGate gate, qint64 bytes)
 inline int maxCharsFromArg(const QJsonValue &arg)
 {
     if (arg.isDouble()) {
-        const int requested = static_cast<int>(arg.toDouble());
-        if (requested <= 0)
+        // 先在 double 域钳位再转整型：超出 int 范围的 double 直接 static_cast 是 UB（MSVC 折成
+        // INT_MIN → 落默认 20000 而非约定的「钳到上限」）。
+        const double d = arg.toDouble();
+        if (d <= 0)
             return AgentConst::kWebMaxCharsDefault;
-        return qBound(AgentConst::kWebMaxCharsMin, requested, AgentConst::kWebMaxCharsMax);
+        if (d >= AgentConst::kWebMaxCharsMax)
+            return AgentConst::kWebMaxCharsMax;
+        return qBound(AgentConst::kWebMaxCharsMin, static_cast<int>(d), AgentConst::kWebMaxCharsMax);
     }
     if (arg.isString()) {
         bool ok = false;

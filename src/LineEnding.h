@@ -137,8 +137,21 @@ inline QString replaceLimited(const QString &text, const QString &oldString, con
     {
         if (matched)
             *matched = true;
-        if (matchCount)
-            *matchCount = countOccurrences(text, oldRendered, rawIndex);
+        if (matchCount) {
+            int hits = countOccurrences(text, oldRendered, rawIndex);
+            // 混合行尾文件：同一 old_string 在 LF 归一化域可能另有命中（裸 LF 形式）。只按主导
+            // 行尾域计数会漏报歧义、静默替换「行尾形式碰巧匹配」的那一处——改哪一处取决于行尾
+            // 形式而非文件顺序。两域取较大值作歧义判据；>1 时调用方拒绝，不会走到真替换。
+            if (style == Style::Crlf
+                && text.count(QLatin1Char('\n')) > text.count(QStringLiteral("\r\n"))) {
+                const QString textLf = toLf(text);
+                const QString oldLf = toLf(oldString);
+                const int lfIndex = textLf.indexOf(oldLf);
+                if (lfIndex >= 0)
+                    hits = qMax(hits, countOccurrences(textLf, oldLf, lfIndex));
+            }
+            *matchCount = hits;
+        }
         const QString replacement = apply(newString, style);
         QString edited;
         int from = 0;

@@ -147,13 +147,18 @@ inline QString charsetFromContentType(const QString &contentType)
 // whose BODY discusses "<meta charset=" cannot make the decoder pick up its own prose.
 inline QString charsetFromHtmlHead(const QByteArray &head)
 {
+    // 只认两种合法形态：`<meta charset=…>` 与 `<meta http-equiv=Content-Type … charset=…>`。
+    // 旧式 `<meta\b[^>]*?\bcharset=` 会跨过 name="description" content="learn charset=…"
+    // 把散文里的字样当声明——严格转码永不失败，整页静默乱码。两组捕获取先命中者。
     static const QRegularExpression pattern(
-        QStringLiteral("<meta\\b[^>]*?\\bcharset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._\\-]+)"),
-        QRegularExpression::CaseInsensitiveOption);   // no DontCaptureOption: group 1 is the name
+        QStringLiteral("<meta\\s+charset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._\\-]+)"
+                       "|<meta[^>]*?\\bhttp-equiv\\s*=\\s*[\"']?\\s*Content-Type\\b[^>]*?\\bcharset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._\\-]+)"),
+        QRegularExpression::CaseInsensitiveOption);
     const QRegularExpressionMatch match = pattern.match(QString::fromLatin1(head));
     if (!match.hasMatch())
         return QString();
-    return match.captured(1).trimmed().toLower();
+    const QString name = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
+    return name.trimmed().toLower();
 }
 
 // ---------------------------------------------------------------------------

@@ -62,9 +62,14 @@ QString finalizeOutput(QProcess *process, bool timedOut)
     return truncateOutput(QString::fromLocal8Bit(process->readAllStandardOutput()));
 }
 
-QProcess *start(const QString &command, const QString &workDir, QObject *parent,
-                QList<QProcess *> *activeList, const std::shared_ptr<bool> &timedOut,
-                const std::function<void(QProcess *)> &arm)
+namespace {
+
+// 两分支共用壳：timeoutMs <= 0 即不挂 kill 表（后台任务语义是长跑——lcc worker 线程无超时，
+// 进程由宿主 stop()/cancel()/析构统一 kill；此前后台分支也挂前台 120s 表，超长后台命令被杀后
+// 记成 Error: Timeout 失败）。
+QProcess *startWithTimeout(const QString &command, const QString &workDir, QObject *parent,
+                           QList<QProcess *> *activeList, const std::shared_ptr<bool> &timedOut,
+                           int timeoutMs, const std::function<void(QProcess *)> &arm)
 {
     auto *process = new QProcess(parent); // 随宿主析构自动清理（父子关系兜底）
     process->setProcessChannelMode(QProcess::MergedChannels); // stderr 并入 stdout（lcc stderr=STDOUT）
@@ -74,10 +79,13 @@ QProcess *start(const QString &command, const QString &workDir, QObject *parent,
 
     // 超时 kill：timer 以 process 为 context——进程先销毁则 timer 自动失效，无悬挂回调；
     // timedOut 为 shared_ptr 标志，finished 回调据此区分"超时被杀"与"自然退出"
-    QTimer::singleShot(AgentConst::kBashTimeoutMs, process, [process, timedOut]() {
-        *timedOut = true;
-        process->kill();
-    });
+    if (timeoutMs > 0)
+    {
+        QTimer::singleShot(timeoutMs, process, [process, timedOut]() {
+            *timedOut = true;
+            process->kill();
+        });
+    }
 
     arm(process); // 调用方先 connect finished/errorOccurred（保持原"连接早于启动"时序）
     // 宿主壳 = Windows PowerShell 5.1（本仓仅 Windows）：-NoProfile 跳配置文件防启动干扰、
@@ -87,6 +95,23 @@ QProcess *start(const QString &command, const QString &workDir, QObject *parent,
                    {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"),
                     QStringLiteral("-Command"), command});
     return process;
+}
+
+} // namespace
+
+QProcess *start(const QString &command, const QString &workDir, QObject *parent,
+                QList<QProcess *> *activeList, const std::shared_ptr<bool> &timedOut,
+                const std::function<void(QProcess *)> &arm)
+{
+    return startWithTimeout(command, workDir, parent, activeList, timedOut,
+                            AgentConst::kBashTimeoutMs, arm);
+}
+
+QProcess *startBackground(const QString &command, const QString &workDir, QObject *parent,
+                          QList<QProcess *> *activeList, const std::shared_ptr<bool> &timedOut,
+                          const std::function<void(QProcess *)> &arm)
+{
+    return startWithTimeout(command, workDir, parent, activeList, timedOut, 0, arm);
 }
 
 } // namespace BashRunner

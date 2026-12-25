@@ -65,6 +65,16 @@ int tst_providerspec()
 {
     const int before = TestHarness::failCount();
 
+    // ---- ⓪ 基址须有 host：只敲 scheme（`https://`）或漏 `//`（`http:foo`）曾放行，拼出垃圾端点 ----
+    check(!ProviderSpec::isValidBaseUrl(QStringLiteral("https://")),
+          "isValidBaseUrl: scheme-only rejected (no host)");
+    check(!ProviderSpec::isValidBaseUrl(QStringLiteral("http:foo")),
+          "isValidBaseUrl: missing // rejected (no host)");
+    check(ProviderSpec::isValidBaseUrl(QStringLiteral("https://a.example/v1")),
+          "isValidBaseUrl: host form still accepted");
+    check(ProviderSpec::isValidBaseUrl(QStringLiteral("http://localhost:8080")),
+          "isValidBaseUrl: localhost with port accepted");
+
     // ---- ① 基址归一：尾部斜杠全去、首尾空白去净 ----
     check(ProviderSpec::normalizeBaseUrl(QStringLiteral("https://a.example/v1///"))
               == QStringLiteral("https://a.example/v1"),

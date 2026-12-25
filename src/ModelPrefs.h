@@ -116,7 +116,11 @@ inline Prefs parsePrefs(const QVariant &value)
     if (visible.typeId() == QMetaType::Bool)
         prefs.visible = visible.toBool();
     prefs.effort = normalizeEffort(map.value(QStringLiteral("effort")).toString());
-    prefs.window = normalizeWindow(map.value(QStringLiteral("window")).toInt());
+    // window 经 toLongLong 再钳位：toInt 对 ≥2^31 的 JSON 数值失败归零 = 「未设」静默回落全局，
+    // 与注释「钳到 [0, 1M]」及文本路径（windowFromText 钳到 1M）口径分叉。先在 longlong 域钳到
+    // 1e9（必落 normalizeWindow 上限且不溢 int），再交单源钳位。
+    const qlonglong windowRaw = map.value(QStringLiteral("window")).toLongLong();
+    prefs.window = normalizeWindow(static_cast<int>(qBound<qlonglong>(0, windowRaw, 1000000000LL)));
     return prefs;
 }
 

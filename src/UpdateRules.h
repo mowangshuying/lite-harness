@@ -23,6 +23,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLatin1String>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -50,7 +51,9 @@ inline bool parseVersion(const QString &text, int *major, int *patch, int *micro
     if (head == QLatin1Char('s') || head == QLatin1Char('S')
         || head == QLatin1Char('v') || head == QLatin1Char('V'))
         body = body.mid(1);
-    const QStringList parts = body.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+    // KeepEmptyParts：SkipEmptyParts 会把 `s17..13`/`17.`/`.17` 静默收成合法形态（与「任一段非纯
+    // 数字即拒」矛盾）；保留空段后 toInt 对 "" 报失败即整体拒。
+    const QStringList parts = body.split(QLatin1Char('.'), Qt::KeepEmptyParts);
     if (parts.size() < 1 || parts.size() > 3)
         return false;
     if (parts.size() == 3 && micro == nullptr)
@@ -146,8 +149,16 @@ inline QString normalizeDigest(const QString &raw)
 // 校验和比对：两者都必须是非空 64 位十六进制，任一为空即不等（fail-closed）。
 inline bool digestMatches(const QString &computedHex, const QString &apiDigestHex)
 {
-    if (computedHex.isEmpty() || apiDigestHex.isEmpty())
-        return false;
+    // 形态校验兑现注释的 fail-closed：两侧都必须是非空 64 位十六进制，`abc`/`ABC` 不得因大小写
+    // 折叠而相等（capturedLength 钉 64，规避 PCRE `$` 允许末尾换行的怪癖）。
+    static const QRegularExpression hex64(QStringLiteral("^[0-9A-Fa-f]{64}$"));
+    for (const QString &side : {computedHex, apiDigestHex}) {
+        if (side.isEmpty())
+            return false;
+        const QRegularExpressionMatch m = hex64.match(side);
+        if (!m.hasMatch() || m.capturedLength(0) != side.size())
+            return false;
+    }
     return computedHex.compare(apiDigestHex, Qt::CaseInsensitive) == 0;
 }
 

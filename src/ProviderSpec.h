@@ -102,7 +102,11 @@ inline bool isValidBaseUrl(const QString &input)
     if (!url.isValid())
         return false;
     const QString scheme = url.scheme().toLower();
-    return scheme == QLatin1String("http") || scheme == QLatin1String("https");
+    if (scheme != QLatin1String("http") && scheme != QLatin1String("https"))
+        return false;
+    // 只敲了 scheme（`https://`）或漏 `//`（`http:foo`）的串 QUrl 也判 valid，拼出 `https:/models`
+    // 一类垃圾端点——录入期同样拦下。
+    return !url.host().isEmpty();
 }
 
 // 由基址拼 /models 端点（B 的拉取用）。与 chat/completions 的拼法同构：

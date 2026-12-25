@@ -28,7 +28,18 @@ inline bool isValidAgentName(const QString &name)
     const QRegularExpressionMatch m = re.match(name);
     // python fullmatch 等价：锚定命中 + 捕获段恰覆盖全串（规避 PCRE $ 允许末尾换行的怪癖，
     // 与 isTaskIdFull 同款纪律）
-    return m.hasMatch() && m.capturedStart(0) == 0 && m.capturedLength(0) == name.size();
+    if (!m.hasMatch() || m.capturedStart(0) != 0 || m.capturedLength(0) != name.size())
+        return false;
+    // Windows 保留设备名：`<dir>/CON.jsonl` 是控制台设备而非文件，QFile::open(Append) 必失败——
+    // 名字层放行会让队友「spawn 成功却永远收不到信」（send 全败、drain 为空，shutdown 也送不到）。
+    static const QStringList reserved{
+        QStringLiteral("con"), QStringLiteral("prn"), QStringLiteral("aux"), QStringLiteral("nul"),
+        QStringLiteral("com1"), QStringLiteral("com2"), QStringLiteral("com3"), QStringLiteral("com4"),
+        QStringLiteral("com5"), QStringLiteral("com6"), QStringLiteral("com7"), QStringLiteral("com8"),
+        QStringLiteral("com9"), QStringLiteral("lpt1"), QStringLiteral("lpt2"), QStringLiteral("lpt3"),
+        QStringLiteral("lpt4"), QStringLiteral("lpt5"), QStringLiteral("lpt6"), QStringLiteral("lpt7"),
+        QStringLiteral("lpt8"), QStringLiteral("lpt9")};
+    return !reserved.contains(name.toLower());
 }
 
 // python Path.is_relative_to 的词法等价：入参均已 QDir::cleanPath 归一（正斜杠、无冗余段）。

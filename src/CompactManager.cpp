@@ -451,7 +451,12 @@ void CompactManager::snipCompact(QVector<QJsonObject> &conversation, bool tokenG
         return;
     qsizetype headEnd = kSnipHeadEnd;
     qsizetype tailStart = conversation.size() - (kSnipKeepMessages - kSnipHeadEnd - 1);
-    if (headEnd < conversation.size() && hasToolUse(conversation[headEnd - 1])) {
+    // 头部切点落在 tool 结果批中间即整批并入头部——判定须同时看「切点前是 tool_use」与
+    // 「切点处是 tool 结果」：宿主 assistant 更靠前（如 [1] 带 a,b,c 三个 tool_calls，头部保留
+    // 3 条只盖住 tool(a)）时 headEnd-1 不是 tool_use，旧判定漏扩展 → 头部留下 b/c 无结果，
+    // 之后每轮请求被上游 400 拒（配对不变量，见 ContextTrim.h）。
+    if (headEnd < conversation.size()
+        && (hasToolUse(conversation[headEnd - 1]) || isToolResult(conversation[headEnd]))) {
         while (headEnd < tailStart && isToolResult(conversation[headEnd]))
             ++headEnd; // 头部结束点切进结果批 → 结果批整体并入头部
     }

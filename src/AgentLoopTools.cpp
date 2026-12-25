@@ -186,6 +186,13 @@ void AgentLoop::executeTool(const QJsonObject &toolCall,
     // 特判：仅置位并手动推进队列，压缩替换在批尾执行（见 runNextTool 的 flush 分支）
     if (toolName == ToolNames::COMPACT)
     {
+        // 配对兜底：先回填一条 tool 结果进本批结果队列。成功路径整段历史被摘要替换、它随之消失
+        // （与 lcc「不追加 tool_result」殊途同归）；摘要失败/超时走 done(原样) 时历史仍含本
+        // tool_call——没有这条结果，下一请求即上游 400，且批尾已 persistHistory 落盘、之后每轮
+        // 同样 400 直到重启回填。不发卡片、不计 used_todo 的口径不变。
+        m_toolResultsReady.append(AgentLoopDetail::makeToolResult(
+            toolCall.value(QStringLiteral("id")).toString(),
+            QStringLiteral("(compact requested)")));
         m_compactRequested = true;
         runNextTool();
         return;

@@ -35,6 +35,17 @@ int tst_agentssplit()
 {
     const int failBefore = TestHarness::failCount();
 
+    // ---- ⓪ 模块正文只剪首尾空行、不剪行内缩进（trimmed() 曾把缩进代码削成裸文本）----
+    {
+        const AgentsSplit::Result indented = AgentsSplit::split(QStringLiteral(
+            "# T\n\nintro\n\n## A\n\n    code\n\n\n"));
+        check(indented.modules.size() == 1, "split: indented module split");
+        if (indented.modules.size() == 1)
+            // 模块文件自描述：所属节标题行本身进 body（首行即其节）；缩进代码行保真、尾空行剪掉
+            check(indented.modules.at(0).body == QStringLiteral("## A\n\n    code"),
+                  "split: module body keeps code indentation, drops leading/trailing blank lines only");
+    }
+
     // ---- ① 基本切分：H1 作标题、导语进索引、每个 H2 一个模块、H3 留在模块内 ----
     const QString doc = QStringLiteral(
         "# Project Rules\n"

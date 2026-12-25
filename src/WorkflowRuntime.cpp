@@ -9,6 +9,7 @@
 
 #include <QJsonDocument>
 #include <QSet>
+#include <limits>
 #include <QStringList>
 #include <QTimer>
 
@@ -1024,7 +1025,12 @@ void WorkflowRuntime::run(WorkflowManager &manager, const QString &name, const Q
         const double d = budgetVal.toDouble();
         // 负数 budget 钳 0（拒支）：-1 是「不限」哨兵（None 转译），负数输入不得静默落入不限
         // （lcc Budget(-5) 立即拒绝，lite 对齐拒支语义；修复 A4，原偏差16 只登记非数值→不限）。
-        budgetTotal = d < 0 ? 0 : static_cast<qint64>(d);
+        // double ≥ 2^63 的 static_cast 是 UB（MSVC 实测折成 INT64_MIN → 落「不限」，与拒支意图
+        // 相反）：超出 qint64 可表示范围一律显式钳到上限（等同不限，但走的是钳位不是 UB 副产品）。
+        constexpr double kMaxRepresentable = double(std::numeric_limits<qint64>::max() / 2);
+        budgetTotal = d < 0 ? 0
+                            : (d > kMaxRepresentable ? std::numeric_limits<qint64>::max() / 2
+                                                     : static_cast<qint64>(d));
     }
     runState->budget = std::make_unique<WfBudget>(budgetTotal);
 

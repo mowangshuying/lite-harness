@@ -258,6 +258,27 @@ void testDecodePriority()
 
 } // namespace
 
+// meta charset 只认两种合法形态：`<meta charset=…>` 与 http-equiv=Content-Type；
+// name/keywords/description 等属性值里的 `charset=` 是散文，不是声明（曾致整页静默乱码）
+void testCharsetFromHtmlHeadProse()
+{
+    check(WebEncoding::charsetFromHtmlHead(QByteArray(
+              "<head><meta name=\"description\" content=\"learn charset=iso-8859-1 basics\">"
+              "<meta charset=\"utf-8\"></head>")) == QStringLiteral("utf-8"),
+          "charsetFromHtmlHead: prose 'charset=' in another attribute is not a declaration");
+    check(WebEncoding::charsetFromHtmlHead(QByteArray("<meta name=\"keywords\" content=\"charset=latin1\">")).isEmpty(),
+          "charsetFromHtmlHead: keywords prose yields no declaration");
+    check(WebEncoding::charsetFromHtmlHead(
+              QByteArray("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=gbk\">"))
+              == QStringLiteral("gbk"),
+          "charsetFromHtmlHead: http-equiv form still parsed");
+    check(WebEncoding::charsetFromHtmlHead(QByteArray("<meta charset=\"Shift_JIS\">")) == QStringLiteral("shift_jis"),
+          "charsetFromHtmlHead: bare charset form still parsed");
+    check(WebEncoding::charsetFromHtmlHead(
+              QByteArray("<META HTTP-EQUIV='content-type' content='text/html;charset=big5'>")) == QStringLiteral("big5"),
+          "charsetFromHtmlHead: single-quoted http-equiv form parsed");
+}
+
 int tst_webencoding()
 {
     const int before = TestHarness::failCount();
@@ -266,6 +287,7 @@ int tst_webencoding()
     testDecodeUtf16();
     testCharsetFromContentType();
     testCharsetFromHtmlHead();
+    testCharsetFromHtmlHeadProse();
     testCodePages();
     testTranscode();
     testDecodePriority();

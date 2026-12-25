@@ -362,6 +362,24 @@ void ChatStream::processFrame(const QByteArray &frame)
     }
     const QJsonObject root = doc.object();
 
+    // 流中错误对象（OpenAI 兼容端点在过载/鉴权失败时常以 data:{"error":{...}} 下发并正常关流）：
+    // 它是合法 JSON、无 choices——不识别则被下方 isEmpty 分支静默吞掉，随后 finished 走成功收尾，
+    // 空 assistant 入账、重试预算与 529 换模全部旁路。按协议错误同款终局（done→停哨→cleanup→emit）。
+    if (root.contains(QStringLiteral("error")))
+    {
+        const QJsonValue err = root.value(QStringLiteral("error"));
+        const QString detail = err.isObject()
+                                   ? err.toObject().value(QStringLiteral("message")).toString()
+                                   : err.toString();
+        d->done = true;
+        d->totalTimer->stop();
+        cleanupReply();
+        emit error(detail.isEmpty()
+                       ? tr("SSE 帧携带错误对象: %1").arg(QString::fromUtf8(payload).left(200))
+                       : detail);
+        return;
+    }
+
     // s15（lcc s15 af26862 recovery.py）：收到有效帧即证明服务端存活——过载连续计数清零（成功即清零）
     d->consecutive529 = 0;
 

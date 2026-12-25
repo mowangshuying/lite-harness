@@ -53,6 +53,23 @@ int tst_updaterules()
     // 而进程退出码非零（本仓 main.cpp 的一致性门禁正是为此而设）。
     const int failBefore = TestHarness::failCount();
 
+    // ---- ⓪ 形态校验兑现注释承诺：非 64 位 hex 两侧都不得相等；空版本段即拒 ----
+    const QString h64(64, QLatin1Char('a'));
+    check(UpdateRules::digestMatches(h64, QString(64, QLatin1Char('A'))),
+          "digestMatches: 64-hex pair equal case-insensitively");
+    check(!UpdateRules::digestMatches(QStringLiteral("abc"), QStringLiteral("ABC")),
+          "digestMatches: short non-hex pair not equal (fail-closed)");
+    check(!UpdateRules::digestMatches(h64, h64 + QLatin1Char('\n')),
+          "digestMatches: trailing newline is not 64 hex");
+    check(!UpdateRules::digestMatches(h64.left(63), h64.left(63)), "digestMatches: 63 chars rejected");
+    int mm = 0, pp = 0, cc = 0;
+    check(!UpdateRules::parseVersion(QStringLiteral("s17..13"), &mm, &pp),
+          "parseVersion: empty middle segment rejected");
+    check(!UpdateRules::parseVersion(QStringLiteral("17."), &mm, &pp), "parseVersion: trailing dot rejected");
+    check(!UpdateRules::parseVersion(QStringLiteral(".17"), &mm, &pp), "parseVersion: leading dot rejected");
+    check(!UpdateRules::parseVersion(QStringLiteral("s17.13."), &mm, &pp, &cc),
+          "parseVersion: trailing dot (three-segment) rejected");
+
     // ---- ① 版本解析：认一段（s18 起）/「主.补丁」两段/「主.补丁.修订」三段，形态不符一律拒 ----
     int major = 0, patch = 0, micro = 0;
     check(UpdateRules::parseVersion(QStringLiteral("s17.11"), &major, &patch),

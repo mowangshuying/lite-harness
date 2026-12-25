@@ -14,6 +14,14 @@ int tst_modelprefs()
 {
     const int failBefore = TestHarness::failCount();
 
+    // ---- ⓪ window 走 longlong 钳位：≥2^31 的 JSON 数值曾 toInt 归零 = 静默回落全局 ----
+    check(ModelPrefs::parsePrefs(QVariant(QVariantMap{{QStringLiteral("window"), QVariant(qlonglong(2500000000LL))}})).window == 1000000,
+          "parsePrefs: beyond-int window clamps to 1M (not zero)");
+    check(ModelPrefs::parsePrefs(QVariant(QVariantMap{{QStringLiteral("window"), QVariant(qlonglong(-5))}})).window == 0,
+          "parsePrefs: negative window clamps to 0");
+    check(ModelPrefs::parsePrefs(QVariant(QVariantMap{{QStringLiteral("window"), QVariant(123456)}})).window == 123456,
+          "parsePrefs: in-range window unchanged");
+
     // ---- ① 强度四档：wire 值与序 ----
     check(ModelPrefs::effortWireValues() == QStringList({"low", "medium", "high", "xhigh"}),
           "effortWireValues: four wire values in UI order");

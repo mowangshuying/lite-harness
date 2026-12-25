@@ -300,10 +300,13 @@ inline QString configurationProblem(const QString &providerStored, const QString
 inline int maxResultsFromArg(const QJsonValue &arg)
 {
     if (arg.isDouble()) {
-        const int requested = static_cast<int>(arg.toDouble());
-        if (requested <= 0)
+        // 同 WebRules::maxCharsFromArg：double 域先钳位，超 int 范围的 static_cast 是 UB。
+        const double d = arg.toDouble();
+        if (d <= 0)
             return AgentConst::kWebSearchMaxResultsDefault;
-        return qBound(1, requested, AgentConst::kWebSearchMaxResultsMax);
+        if (d >= AgentConst::kWebSearchMaxResultsMax)
+            return AgentConst::kWebSearchMaxResultsMax;
+        return qBound(1, static_cast<int>(d), AgentConst::kWebSearchMaxResultsMax);
     }
     if (arg.isString()) {
         bool ok = false;
@@ -557,8 +560,12 @@ inline bool parseResponse(Provider provider, const QByteArray &body, QVector<Sea
         // verbatim for the same reason the other dates are - rewriting it would be guessing.
         const QJsonObject data = root.value(QLatin1String("data")).toObject();
         if (!data.value(QLatin1String("results")).isArray()) {
-            const QJsonObject error = root.value(QLatin1String("error")).toObject();
-            const QString message = error.value(QLatin1String("message")).toString().trimmed();
+            // error 既可能是 {message} 对象，也可能直接是字符串（守护进程/版本差异）——
+            // 只按对象取会让原话被丢、退回泛化子句，模型拿不到真实原因。
+            const QJsonValue err = root.value(QLatin1String("error"));
+            const QString message = (err.isString() ? err.toString()
+                                                    : err.toObject().value(QLatin1String("message")).toString())
+                                       .trimmed();
             if (clause) {
                 if (!message.isEmpty())
                     *clause = QStringLiteral("the daemon reported an error: %1")

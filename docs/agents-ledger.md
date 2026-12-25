@@ -2496,3 +2496,20 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **已排查、未修（待裁决）**：`CompactManager.cpp` snipCompact 头切点可切开 tool_calls 批（配对断裂→400，高）；`compact` 工具摘要失败无 tool_result 原样重发（高，静态）；`QOpenAi.cpp` 流中 `data:{"error":…}` 帧被吞走成功收尾（中）；idle 超时重试后气泡正文重复（中）；后台 bash 被挂 120s kill（中）；权限门与工具围栏根不同源（低-中）；`ToolCallAccum` 巨大 index 按位分配（低）；`SessionStore::migrateLegacyIndex` 分支②对旧表独有 dataId 整体孤儿化（中，**与「四分支顺序不可颠倒」裁决相抵，需用户裁决**）；`UpdateManager` `isWritable` 不反映 ACL（中）；`ProviderSpec::isValidBaseUrl` 放行无 host（中）；`read_file` 50000 字符硬切与分页 `offset=N` 脱节（中）；混合行尾文件歧义门按域计数不一致（中）；`WebMarkdown::finish` 围栏长度/`selectContent` 未闭合 main 时 article 抢占（中）；队友名 Windows 保留设备名（中）；UI 滚轮 range==0 卡旗（中）；`createSession` 键撞车无守卫（低）；另 10 余条低置信纵深项见会话 `.temp/report_*.md`。
 - **工具故障登记**：本批 `edit_file` 在两次成功后对任意 old_string 恒回「拒绝访问」（快照台账路径不存在），文件本身可写（`[IO.File]::Open` 读写独占成功）；改走 `.temp/repl.ps1`（old/new 经文件传入、恰一命中、UTF-8 无 BOM + 按文件主导行尾写回）完成后续编辑。
 - **本批未发布、未提交**（提交等授权）。
+
+
+## 全库缺陷调研修复第二批（剩余中低置信项，2026-12-25）
+
+- **授权**：用户「提交并修剩下的」——第一批（`15f9b97`）已提交；本批承接上一批「已排查、未修」清单，除需裁决项外全部修完。
+- **压缩链**：① `CompactManager::snipCompact` 头切点判定补「切点处是 tool 结果」分支（宿主 assistant 更靠前时 headEnd-1 不是 tool_use，旧判定漏扩展 → 头部留下 b/c 无结果、之后恒 400）；② `compact` 工具特判先回填一条 `(compact requested)` tool 结果进本批结果队列——成功路径整段历史被摘要替换、它随之消失（与 lcc「不追加 tool_result」殊途同归），摘要失败/超时走 done(原样) 时不再把未配对的 compact tool_call 发往上游。
+- **QOpenAi**：流中 `data:{"error":…}` 帧（合法 JSON、无 choices）此前被 isEmpty 分支吞掉走成功收尾（空 assistant 入账、重试与 529 换模全旁路）→ 按协议错误同款终局（done→停哨→cleanup→emit error）。
+- **BashRunner**：拆 `startWithTimeout` 共用壳，新增 `startBackground`（timeoutMs=0 不挂 kill 表）；后台分支改调它——此前后台命令也被前台 120s 表杀掉记成 Timeout 失败。
+- **权限门**：`AgentLoopHooks` 围栏根 `sandboxRoots(m_workDir)` → `sandboxRoots(leadToolCwd())`，与文件四件套同根（Lead 持租约时门放行、工具拒的错位消失）。
+- **ToolCallAccum**：index 上界 256 自保（2e9 按位分配槽位即 bad_alloc）；**WorkflowRuntime** budget double ≥2^63 的 UB 改显式钳位（补 `<limits>`）；**Cron** `runDelivery` 入口加 `m_inFlight` 非空守卫（旧批被覆盖后 pendingDelivery 永不翻转，宿主侧不可达、防御性）。
+- **纯头**：`isValidBaseUrl` 须有 host；`replaceLimited` 混合行尾文件两域计数取大（歧义门按行尾形式漏报）；`digestMatches` 两侧 64-hex 形态校验（补 `<QRegularExpression>`）；`parseVersion` 改 KeepEmptyParts（`s17..13`/`17.`/`.17` 即拒）；`ModelPrefs` window 走 longlong 钳位（≥2^31 曾 toInt 归零回落全局）；`maxCharsFromArg`/`maxResultsFromArg` double 域先钳位（超 int 的 static_cast 是 UB）；`WebEncoding` meta charset 正则收窄为两种合法形态（description 等属性值里的 `charset=` 不再当声明）；`WebSearchRules` openwebsearch 信封 error 为字符串时保原话；`WebMarkdown::finish` 围栏判定按 CommonMark（≥3 同字符、其后不得再含该字符、闭合须 ≥ 开围栏长度且其后仅空白）、`selectContent` 未闭合 `<main>` 时整页回落不再抢 `<article>`；`AgentsSplit::split` 改用 `trimBlankLines`（原 trimmed() 削掉缩进代码的前导空格，该函数此前零调用）；`isValidAgentName` 拒 Windows 保留设备名（CON/NUL/AUX/PRN/COM1-9/LPT1-9：`CON.jsonl` 是设备，spawn 成功却永远收不到信）。
+- **UI/宿主**：`UpdateManager::probeLayout` 用真实建临时文件探测替代 `isWritable()`（Windows 不反映 ACL，只读安装曾到 applySwap 才 rename_failed）；`ChatSessionPage` 滚轮上翻仅在 `maximum()>0` 时置离开旗（range==0 置旗后无 valueChanged 可重算、永久卡住跟随）；`LiteHarness::createSession` 键撞车 `while(contains)` 守卫。
+- **测试**：11 套件 +49 条——`updaterules` +8、`webrules` +5、`webencoding` +5、`webmarkdown` +8、`pathguard` +8、`lineending` +2、`providerspec` +4、`modelprefs` +3、`websearchrules` +3、`agentssplit` +2、`toolcallacc` +1。写断言时两处被实测定正：模块体首行是所属节标题（`"## A\n\n    code"`）、`replaceOnce` 在 lineending 套件须用限定 `TestHarness::check`。
+- **未修（需用户裁决）**：`SessionStore::migrateLegacyIndex` 分支②对旧表独有 dataId 整体孤儿化（与「四分支顺序不可颠倒、绝不回写」裁决相抵）；`WebRules` SSRF 字面 IP 门未覆盖 100.64/10、198.18/15、组播/保留段与 IPv6 site-local/NAT64（纵深项，Windows-only 无可达路径）；`read_file` 50000 字符硬切与分页 `offset=N` 脱节（需重做分页预算设计）；idle 超时重试后气泡正文重复（需新增「流已重置」UI 信号）；`removeWorktree` 门④租约 cwd 词法比对（需 canonical 复校）。
+- **验证**：测试目标与全量目标零 error；`build/bin/lite-harness.exe` 09:16:22 本轮时间戳；日志中 `McpManager.cpp:438`（`procConst` 未使用）与 `WebMarkdown.h:989`（`QLatin1Char(0x00A0)` 截断）两条告警均为存量行（本批 diff 未触及，上一轮增量构建未重编两 TU 故未显示）。带夹具实跑 `pass=4785 fail=0 skip=1`（第一批后 4736 → +49）；`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed`，退出码 0。
+- **下界**：逐套件下界表与 CI `LITE_TEST_MIN_PASS` 3949 均不动（4785×0.9≈4307 > 3949）。
+- **本批未发布、未提交**（提交等授权）。

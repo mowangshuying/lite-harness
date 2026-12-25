@@ -321,7 +321,9 @@ inline Result split(const QString &text)
             slug = base + QLatin1Char('-') + QString::number(dup++);
         taken.append(slug);
         m.fileName = fileNameFor(slug);
-        m.body = rawModules.at(i).body.join(QLatin1Char('\n')).trimmed();
+        // 只剪首尾空行（trimBlankLines），不用 trimmed()：后者会把缩进代码行的前导空格一并削掉，
+        // 末尾缩进代码块失去「代码」形态——trimBlankLines 正为此而写，此前零调用点。
+        m.body = trimBlankLines(rawModules.at(i).body.join(QLatin1Char('\n')));
         out.modules.append(m);
     }
     return out;

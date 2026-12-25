@@ -329,8 +329,16 @@ inline QString selectContent(const QString &html)
     const QString stripped = dropSubtrees(html, dropNames().split(QLatin1Char(' ')));
     bool found = false;
     QString selected = subtreesOf(stripped, QStringLiteral("main"), &found);
-    if (!found)
+    if (!found) {
+        // 未闭合的 <main> 配不上平衡子树：此时再去选别处平衡的 <article>（侧栏「相关文章」卡片）
+        // 会把真正的正文整段丢掉——正文丢了不可恢复，与上方「配不上闭合就不丢不选」铁律同向。
+        // 有 opener 却选不出即视为「不可安全选择」，整页回落，不尝试 article。
+        static const QRegularExpression mainOpen(QStringLiteral("<main\\b"),
+                                                 QRegularExpression::CaseInsensitiveOption);
+        if (mainOpen.match(stripped).hasMatch())
+            return stripped;
         selected = subtreesOf(stripped, QStringLiteral("article"), &found);
+    }
     if (found && !selected.trimmed().isEmpty())
         return selected;
     return stripped;
@@ -1492,6 +1500,7 @@ struct Writer
         QVector<bool> fenced(lines.size(), false);
         bool inFence = false;
         QChar fenceChar;
+        int fenceLen = 0; // 开围栏长度：闭合须 ≥ 它（CommonMark）
         for (int i = 0; i < lines.size(); ++i) {
             const QString &raw = lines.at(i);
             // A fence inside a blockquote is written "> ```": skip the markers before
@@ -1501,18 +1510,28 @@ struct Writer
                    && (raw.at(stemAt) == QLatin1Char('>') || raw.at(stemAt) == QLatin1Char(' ')))
                 ++stemAt;
             const QString stem = raw.mid(stemAt);
-            const bool fenceLine = stem.startsWith(QLatin1String("```"))
-                || stem.startsWith(QLatin1String("~~~"));
+            // 围栏判定按 CommonMark：≥3 个同字符、其后**不得再含**该字符（行首内联代码
+            // "``` ``x`` ```" 因此不算围栏）；闭合还须 ≥ 开围栏长度且其后仅空白（转换器把围栏
+            // 加长到内容最长串+1，较短的同字符行在围栏内只是正文）。旧判定只看前三字符，
+            // 围栏内外归一整体翻转（围栏内行尾空白被改、围栏外空行不再折叠）。
+            int lead = 0;
+            while (lead < stem.size() && stem.at(lead) == stem.at(0))
+                ++lead;
+            const bool fenceChars = !stem.isEmpty()
+                                    && (stem.at(0) == QLatin1Char('`') || stem.at(0) == QLatin1Char('~'));
+            const QString rest = stem.mid(lead);
+            const bool fenceLine = fenceChars && lead >= 3 && !rest.contains(stem.at(0));
             if (inFence) {
                 cleaned[i] = raw;
                 fenced[i] = true;
-                if (fenceLine && stem.at(0) == fenceChar)
+                if (fenceLine && stem.at(0) == fenceChar && lead >= fenceLen && rest.trimmed().isEmpty())
                     inFence = false;
                 continue;
             }
             if (fenceLine) {
                 inFence = true;
                 fenceChar = stem.at(0);
+                fenceLen = lead;
                 cleaned[i] = raw;
                 fenced[i] = true;
                 continue;
