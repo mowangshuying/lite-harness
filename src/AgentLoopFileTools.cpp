@@ -261,7 +261,12 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
 
     QStringList lines;
     qint64 firstLine = 1;
-    QString note; // 截断措辞后置追加：先拼进正文会被 50000 字符展示线吃掉，警告必须可见
+    // 三类尾注分开装：`note` 是带 next 指针的截断说明（字符预算裁窗时整体替换），`tailNote`
+    // 是 past-end 说明、`warn` 是编码警告——后两者与 next 无关，裁窗不得把它们冲掉。
+    // 全部后置追加在 truncateOutput 之后：先拼进正文会被 50000 字符展示线吃掉，警告必须可见。
+    QString note;
+    QString tailNote;
+    QString warn;
     // 非 UTF-8 警告（判据单源 EncodingGuard.h）：**只警告不拒绝**——read 是只读操作无
     // 破坏性，拒绝会让「99% 合法 + 1 处坏字节」的日志文件完全不可读；但模型必须知道
     // 看到的是受损文本（U+FFFD），不得引用乱码、不得对它发起编辑。同一函数两路
@@ -276,13 +281,13 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
         // （口径同旧 QTextStream 逐行读：末尾换行不产生空行），行尾归一交 LineEnding::toLf。
         const QByteArray raw = file.readAll();
         if (!EncodingGuard::isWholeFileUtf8(raw))
-            note += garbledNote;
+            warn += garbledNote;
         const QStringList all = GrepSearch::splitLines(LineEnding::toLf(QString::fromUtf8(raw)));
         const ReadPaging::Window w = ReadPaging::resolveWindow(offset, limit, int(all.size()));
         firstLine = w.firstLine;
         lines = all.mid(w.firstLine - 1, w.lineCount);
         if (w.pastEnd)
-            note += ReadPaging::pastEndNote(offset, int(all.size()));
+            tailNote += ReadPaging::pastEndNote(offset, int(all.size()));
         const int shownEnd = w.firstLine + w.lineCount - 1;
         if (shownEnd < all.size())
             note += ReadPaging::moreLinesNote(int(all.size()) - shownEnd, qint64(shownEnd) + 1);
@@ -319,7 +324,7 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
         file.seek(startByte);
         const QByteArray raw = file.read(AgentConst::kReadFileMaxBytes);
         if (!EncodingGuard::isWindowUtf8(raw))
-            note += garbledNote; // 窗口内含非法字节：剥截断尾后仍往返不等才是真非法
+            warn += garbledNote; // 窗口内含非法字节：剥截断尾后仍往返不等才是真非法
         const bool reachedEof = file.atEnd();
         QStringList all = GrepSearch::splitLines(LineEnding::toLf(QString::fromUtf8(raw)));
         // 窗口末尾的半行不是完整行（opencode 同款取舍）：整窗就这一行时交摘录而不是空页
@@ -336,7 +341,7 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
         const int kept = int(qMin<qint64>(all.size(), limit));
         lines = all.mid(0, kept);
         if (pastEnd)
-            note += ReadPaging::pastEndNote(offset, totalLines);
+            tailNote += ReadPaging::pastEndNote(offset, totalLines);
         if (kept < all.size())
             note += ReadPaging::limitNote(target + kept);
         else if (!reachedEof || partialTail)
@@ -348,8 +353,19 @@ QString AgentLoop::runReadFileIn(const QStringList &roots, const QJsonObject &ar
         lines[i] = ReadPaging::clipOversizedLine(lines.at(i), int(firstLine) + i,
                                                  AgentConst::kReadLineExcerptChars);
 
+    // 字符预算裁窗（判据单源 ReadPaging::fitLinesToCharBudget）：truncateOutput 按 kOutputCharLimit
+    // 硬切且无标记，此前与分页 next 指针脱节——2000 行 × 66 字符被砍到 893 行，note 却按 2000 行算：
+    // 第 894~2000 行要么静默消失（窗口=全文时零 note）要么被 next 跳过。按行累加到预算前缀，
+    // 裁了就用裁后行数重算 next（替换掉按未裁窗口算的 moreLines/limit/byteCap 说明）。
+    const int budgeted = ReadPaging::fitLinesToCharBudget(
+        lines, int(AgentConst::kOutputCharLimit - AgentConst::kReadPageNoteReserveChars));
+    if (budgeted < lines.size()) {
+        note = ReadPaging::charBudgetNote(firstLine + budgeted);
+        lines = lines.mid(0, budgeted);
+    }
+
     // 截断与空输出兜底与 bash 同口径（lcc [:50000] + 空则默认文案），单源于 BashRunner
-    return BashRunner::truncateOutput(lines.join(QLatin1Char('\n'))) + note;
+    return BashRunner::truncateOutput(lines.join(QLatin1Char('\n'))) + warn + tailNote + note;
 }
 
 QString AgentLoop::runWriteFileIn(const QStringList &roots, const QJsonObject &args,

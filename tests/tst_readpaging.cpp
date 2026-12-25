@@ -182,6 +182,11 @@ void testWiring()
     check(body.contains(QStringLiteral("ReadPaging::resolveWindow")), "wiring: 小文件窗口走纯判据");
     check(body.contains(QStringLiteral("seekLineStart")), "wiring: 大文件按行定位");
     check(body.contains(QStringLiteral("ReadPaging::clipOversizedLine")), "wiring: 超长行摘录接线");
+    check(body.contains(QStringLiteral("ReadPaging::fitLinesToCharBudget"))
+              && body.indexOf(QStringLiteral("ReadPaging::fitLinesToCharBudget"))
+                  > body.indexOf(QStringLiteral("ReadPaging::clipOversizedLine"))
+              && body.contains(QStringLiteral("ReadPaging::charBudgetNote")),
+          "wiring: 字符预算裁窗接线，且在超长行摘录之后、裁后重算 next");
     check(body.contains(QStringLiteral("ReadPaging::limitNote"))
               && body.contains(QStringLiteral("ReadPaging::byteCapNote")),
           "wiring: 两类截断措辞各就各位");
@@ -206,6 +211,31 @@ void testWiring()
     }
 }
 
+// 字符预算裁窗：按行累加（每行 +1 换行）取不超过预算的最大前缀；至少 1 行；note 带 next 指针。
+void testCharBudgetFit()
+{
+    check(ReadPaging::fitLinesToCharBudget({}, 100) == 0, "budget: empty window fits zero lines");
+    QStringList ten;
+    for (int i = 0; i < 10; ++i)
+        ten.append(QString(10, QLatin1Char('x')));
+    check(ReadPaging::fitLinesToCharBudget(ten, 35) == 3, "budget: 11 chars/line, 35 -> 3 lines");
+    check(ReadPaging::fitLinesToCharBudget(ten, 33) == 3, "budget: exact fit counts (33 -> 3)");
+    check(ReadPaging::fitLinesToCharBudget(ten, 32) == 2, "budget: one short of exact fit (32 -> 2)");
+    check(ReadPaging::fitLinesToCharBudget(ten, 44) == 4, "budget: 44 -> 4 lines");
+    check(ReadPaging::fitLinesToCharBudget(ten, 1000) == 10, "budget: everything fits");
+    check(ReadPaging::fitLinesToCharBudget(ten, 0) == 1, "budget: zero budget still keeps the first line");
+    check(ReadPaging::fitLinesToCharBudget(QStringList{QString(500, QLatin1Char('y'))}, 10) == 1,
+          "budget: oversized first line is kept (excerpt handles it)");
+    // 组合承诺：裁窗后 join 的长度 ≤ 预算（首行超预算的例外除外）
+    const int fit = ReadPaging::fitLinesToCharBudget(ten, 35);
+    check(ten.mid(0, fit).join(QLatin1Char('\n')).size() <= 35, "budget: joined prefix within budget");
+    const QString note = ReadPaging::charBudgetNote(894);
+    check(note.startsWith(QLatin1Char('\n')) && note.contains(QStringLiteral("offset=894")),
+          "budget: note is appended after the body and carries the next pointer");
+    // 与 limit/byteCap 两族措辞互不含混：预算说明不得谎报剩余行数
+    check(!note.contains(QStringLiteral("还有")), "budget: note does not claim a remaining line count");
+}
+
 } // namespace
 
 int tst_readpaging()
@@ -214,6 +244,7 @@ int tst_readpaging()
     testClampLimit();
     testResolveWindow();
     testClipOversized();
+    testCharBudgetFit();
     testNotes();
     testWiring();
     return TestHarness::failCount() - before;

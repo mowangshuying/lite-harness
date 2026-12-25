@@ -114,4 +114,28 @@ inline QString binaryNote(const QString &path)
     return QStringLiteral("Error: 二进制文件不可读: %1").arg(path);
 }
 
+// ---- 字符预算裁窗 ----
+// 展示层 truncateOutput 按 kOutputCharLimit 硬切且无标记，与分页协议脱节：2000 行 × 66 字符
+// 的窗口会被砍到 893 行，而 note 按 2000 行算——第 894~2000 行要么静默消失（窗口=全文时零
+// 提示），要么被 next 指针跳过（next=2001）。裁窗在**超长行摘录之后**按行累加（每行计
+// length+1 换行），取不超过预算的最大前缀，next 指针由裁后行数算——展示内容与续读指针恒衔接。
+// 至少保留 1 行：首行本身超预算的情形已由 clipOversizedLine 摘录兜底，返回 0 行等于交白页。
+inline int fitLinesToCharBudget(const QStringList &lines, int charBudget)
+{
+    qsizetype used = 0;
+    for (int i = 0; i < lines.size(); ++i) {
+        const qsizetype need = lines.at(i).size() + 1;
+        if (i > 0 && used + need > charBudget)
+            return i;
+        used += need;
+    }
+    return lines.size();
+}
+
+// 预算裁窗的「本页已满」：剩余行数按路径可能已知也可能未知，统一只给 next 指针。
+inline QString charBudgetNote(qint64 nextOffset)
+{
+    return QStringLiteral("\n... [本页已达字符预算，续读用 offset=%1]").arg(nextOffset);
+}
+
 } // namespace ReadPaging

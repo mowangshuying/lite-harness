@@ -261,6 +261,10 @@ inline const QString kBashTimeoutError =
 // 工具输出字符截断上限（bash 前台/后台、read_file 共用；lcc [:50000] 语义）
 constexpr qsizetype kOutputCharLimit = 50000;
 
+// read_file 分页的字符预算 = kOutputCharLimit 减去本预留：截断说明后置追加在正文之后，
+// 预算必须给 note 留出位置，否则裁窗后的正文 + note 仍会越过展示线（ReadPaging::fitLinesToCharBudget）。
+constexpr int kReadPageNoteReserveChars = 2000;
+
 // read_file 读入字节上限（挂起审计防御加固：约 4×kOutputCharLimit 的字节口径）：
 // runReadFileIn 原为同步 readAll，LLM 指到数百 MB 文件时主线程冻结秒级（零线程纪律下
 // 只能限量读）。超限只读开头 kReadFileMaxBytes 字节并在返回文本尾部附截断说明；

@@ -2513,3 +2513,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **验证**：测试目标与全量目标零 error；`build/bin/lite-harness.exe` 09:16:22 本轮时间戳；日志中 `McpManager.cpp:438`（`procConst` 未使用）与 `WebMarkdown.h:989`（`QLatin1Char(0x00A0)` 截断）两条告警均为存量行（本批 diff 未触及，上一轮增量构建未重编两 TU 故未显示）。带夹具实跑 `pass=4785 fail=0 skip=1`（第一批后 4736 → +49）；`ctest --test-dir build -C Release` 见 `1/1 Test #1: lite-harness-tests ... Passed`、`100% tests passed`，退出码 0。
 - **下界**：逐套件下界表与 CI `LITE_TEST_MIN_PASS` 3949 均不动（4785×0.9≈4307 > 3949）。
 - **本批未发布、未提交**（提交等授权）。
+
+
+## read_file 分页字符预算裁窗（2026-12-25）
+
+- **授权**：用户「依次修复，依次提交」——承接全库调研两批后「需裁决」清单的第 2 项（原判「要重做分页预算设计」）。第 1 项（`migrateLegacyIndex` 分支②）触及既有裁决，留待用户确认方案后单独处理。
+- **缺陷**：`runReadFileIn` 正文经 `BashRunner::truncateOutput` 按 `kOutputCharLimit`(50000) 硬切且无标记，而 note 的 next 指针按未裁窗口的行数算——2000 行 × 66 字符的小文件窗口被砍到 893 行：窗口=全文时第 894~2000 行**静默消失、零提示**；3000 行文件时 note 说「还有 1000 行，续读 offset=2001」，第 894~2000 行被指针跳过。违背 `ReadPaging.h` 头注「每条截断都能带可操作的 offset=N next 指针」。
+- **修法**：纯头新增 `ReadPaging::fitLinesToCharBudget(lines, budget)`（按行累加 length+1，取不超过预算的最大前缀，至少 1 行——首行超预算由 `clipOversizedLine` 摘录兜底）与 `charBudgetNote(next)`（只给指针、不谎报剩余数）。接线在超长行摘录**之后**裁窗，裁了就用裁后行数重算 next，替换掉按未裁窗口算的 moreLines/limit/byteCap 三族说明。预算 = `kOutputCharLimit − kReadPageNoteReserveChars`(2000，新增常量进 `AgentConstants.h`)，给后置 note 留位。尾注拆三类：`note`（带 next，裁窗时整体替换）/ `tailNote`（past-end）/ `warn`（编码警告），后两者不被裁窗冲掉。
+- **测试**：`tst_readpaging` +12——`fitLinesToCharBudget` 边界（空窗/恰等/差一/全装下/零预算保首行/超长首行/前缀 join ≤ 预算）、`charBudgetNote` 后置且带 `offset=`、不谎报剩余数；接线断言「裁窗在摘录之后、裁后重算 next」。
+- **验证**：测试目标零 error；带夹具 `pass=4797 fail=0 skip=1`（`SUITE readpaging 54/0`）；全量构建与 ctest 结果见提交前核验。
+- **本批未发布**（已按授权提交）。
