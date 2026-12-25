@@ -210,7 +210,8 @@ enum class HostGuard
     PrivateRange,
     LinkLocal,
     Unspecified,
-    UniqueLocal
+    UniqueLocal,
+    Reserved
 };
 
 inline QString hostGuardClause(HostGuard guard)
@@ -222,6 +223,8 @@ inline QString hostGuardClause(HostGuard guard)
                                                      "is where cloud instance-metadata services live");
     case HostGuard::Unspecified: return QStringLiteral("it points at the unspecified address");
     case HostGuard::UniqueLocal: return QStringLiteral("it points at an IPv6 unique-local address");
+    case HostGuard::Reserved: return QStringLiteral("it points at a reserved address range "
+                                                    "(multicast / unassigned)");
     case HostGuard::Allowed: break;
     }
     return QString();
@@ -291,6 +294,14 @@ inline HostGuard ipv4Guard(quint32 address)
         return HostGuard::PrivateRange;          // 192.168.0.0/16
     if (first == 169 && second == 254)
         return HostGuard::LinkLocal;             // 169.254.169.254 metadata endpoint
+    if (first == 100 && second >= 64 && second <= 127)
+        return HostGuard::PrivateRange;          // 100.64.0.0/10 shared address space (CGNAT)
+    if (first == 198 && second >= 18 && second <= 19)
+        return HostGuard::PrivateRange;          // 198.18.0.0/15 benchmarking
+    if (first >= 224 && first <= 239)
+        return HostGuard::Reserved;              // 224.0.0.0/4 multicast
+    if (first >= 240)
+        return HostGuard::Reserved;              // 240.0.0.0/4 reserved + 255.255.255.255 broadcast
     if (address == 0)
         return HostGuard::Unspecified;           // 0.0.0.0, and the bare "0" form
     return HostGuard::Allowed;
@@ -417,6 +428,16 @@ inline HostGuard hostGuard(const QString &hostIn)
                 return HostGuard::UniqueLocal;               // fc00::/7
             if ((top & 0xFFC0u) == 0xFE80u)
                 return HostGuard::LinkLocal;                 // fe80::/10
+            if ((top & 0xFFC0u) == 0xFEC0u)
+                return HostGuard::PrivateRange;              // fec0::/10 site-local (deprecated, still private)
+            if ((top & 0xFF00u) == 0xFF00u)
+                return HostGuard::Reserved;                 // ff00::/8 multicast
+            // NAT64 64:ff9b::/96 与 6to4 2002::/16 都把 IPv4 嵌在固定组里：按内嵌地址过同一张 v4 门
+            // （64:ff9b::7f00:1 就是 127.0.0.1；只按前缀放行会让整个 v4 私网经转义进入）。
+            if (groups[0] == 0x0064u && groups[1] == 0xFF9Bu)
+                return ipv4Guard((static_cast<quint32>(groups[6]) << 16) | groups[7]);
+            if (top == 0x2002u)
+                return ipv4Guard((static_cast<quint32>(groups[1]) << 16) | groups[2]);
             // v4-mapped (::ffff:a.b.c.d) and v4-compatible (::a.b.c.d) both put the address in
             // the last two groups; parseIpv6Groups filled them from the literal tail.
             if (top == 0 && (groups[5] == 0xFFFFu || groups[5] == 0))

@@ -244,6 +244,47 @@ void testHostGuard()
     check(WebRules::hostGuard(QStringLiteral("fd12:3456::1")) == HostGuard::UniqueLocal,
           "webrules: IPv6 ULA second value blocked");
 
+    // 纵深网段（字面 IP 门补齐）：CGNAT 100.64/10、基准测试 198.18/15 归私网；组播/保留/广播
+    // 归 Reserved；边界对钉住掩码差一。
+    check(WebRules::hostGuard(QStringLiteral("100.64.0.1")) == HostGuard::PrivateRange,
+          "webrules: 100.64/10 lower bound private");
+    check(WebRules::hostGuard(QStringLiteral("100.127.255.255")) == HostGuard::PrivateRange,
+          "webrules: 100.64/10 upper bound private");
+    check(WebRules::hostGuard(QStringLiteral("100.63.255.255")) == HostGuard::Allowed,
+          "webrules: 100.63 is not CGNAT");
+    check(WebRules::hostGuard(QStringLiteral("100.128.0.1")) == HostGuard::Allowed,
+          "webrules: 100.128 is not CGNAT");
+    check(WebRules::hostGuard(QStringLiteral("198.18.0.1")) == HostGuard::PrivateRange
+              && WebRules::hostGuard(QStringLiteral("198.19.255.255")) == HostGuard::PrivateRange,
+          "webrules: 198.18/15 benchmarking private");
+    check(WebRules::hostGuard(QStringLiteral("198.20.0.1")) == HostGuard::Allowed,
+          "webrules: 198.20 is not benchmarking");
+    check(WebRules::hostGuard(QStringLiteral("224.0.0.1")) == HostGuard::Reserved
+              && WebRules::hostGuard(QStringLiteral("239.255.255.255")) == HostGuard::Reserved,
+          "webrules: 224/4 multicast reserved");
+    check(WebRules::hostGuard(QStringLiteral("240.0.0.1")) == HostGuard::Reserved
+              && WebRules::hostGuard(QStringLiteral("255.255.255.255")) == HostGuard::Reserved,
+          "webrules: 240/4 reserved and broadcast reserved");
+    check(WebRules::hostGuard(QStringLiteral("223.255.255.255")) == HostGuard::Allowed,
+          "webrules: just below multicast still allowed");
+    check(WebRules::hostGuard(QStringLiteral("fec0::1")) == HostGuard::PrivateRange
+              && WebRules::hostGuard(QStringLiteral("feff::1")) == HostGuard::PrivateRange,
+          "webrules: fec0::/10 site-local private");
+    check(WebRules::hostGuard(QStringLiteral("ff02::1")) == HostGuard::Reserved,
+          "webrules: ff00::/8 multicast reserved");
+    check(WebRules::hostGuard(QStringLiteral("64:ff9b::7f00:1")) == HostGuard::Loopback,
+          "webrules: NAT64 embedded 127.0.0.1 blocked via v4 gate");
+    check(WebRules::hostGuard(QStringLiteral("64:ff9b::a00:1")) == HostGuard::PrivateRange,
+          "webrules: NAT64 embedded 10.0.0.1 blocked via v4 gate");
+    check(WebRules::hostGuard(QStringLiteral("64:ff9b::808:808")) == HostGuard::Allowed,
+          "webrules: NAT64 embedded public address allowed");
+    check(WebRules::hostGuard(QStringLiteral("2002:7f00:1::")) == HostGuard::Loopback,
+          "webrules: 6to4 embedded 127.0.0.1 blocked via v4 gate");
+    check(WebRules::hostGuard(QStringLiteral("2002:808:808::")) == HostGuard::Allowed,
+          "webrules: 6to4 embedded public address allowed");
+    check(!WebRules::hostGuardTextFor(QStringLiteral("http://224.0.0.1/")).isEmpty(),
+          "webrules: reserved range gets refusal text");
+
     // "Unspecified" as a destination means "this host" on several stacks.
     check(WebRules::hostGuard(QStringLiteral("0.0.0.0")) == HostGuard::Unspecified,
           "webrules: 0.0.0.0 unspecified");

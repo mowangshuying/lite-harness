@@ -2532,3 +2532,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **修法**：`MessageBubbleWidget::resetLiveStream()` 只撤**当前请求**已到达的产物：思考块按归属旗 `m_liveThinkingCurrentRequest` 决定撤不撤（`appendThinkingText` 新建块时置位；`appendToolExecution`/`appendToolStart` 是请求边界、清旗——当前请求无思考时 `m_liveThinking` 指向上一个请求的块，撤了就是抹掉用户看过的思考）；正文段「视图清空 + `m_liveText` 清零」在同一处成对完成（三条 durable 之三），视图保留不隐藏（`ensureLiveView` 复用非空指针，隐藏后新增量会写进看不见的视图）；`m_textRuns` 冻结段与时间线里的 ToolBlock/权限卡一律不动。页面在 `streamRetryScheduled` 槽先复位再弹提示。不新增信号：现有 `streamRetryScheduled` 已是传输层单源的「从零重收」通知。
 - **验证**：静态推理（Widgets TU 不可单测）；全量构建零 error、ctest 1/1 Passed 见提交前核验。退避期气泡短暂留白属可接受观感。
 - **本批未发布**（已按授权提交）。
+
+
+## SSRF 字面 IP 门补网段（2026-12-25）
+
+- **授权**：用户「依次修复，依次提交」——「需裁决」清单第 4 项（原登记为纵深项、Windows-only 无可达路径）。
+- **缺口**：`WebRules::ipv4Guard`/IPv6 判定只覆盖回环/三段私网/链路本地/未指定/ULA；CGNAT `100.64/10`、基准测试 `198.18/15`、组播 `224/4`、保留与广播 `240/4`、IPv6 site-local `fec0::/10`、组播 `ff00::/8`，以及把 IPv4 嵌在固定组里的 NAT64 `64:ff9b::/96` 与 6to4 `2002::/16` 均放行——后两者只按前缀放行等于让整个 v4 私网经转义进入。
+- **修法**：新枚举 `HostGuard::Reserved`（组播/保留/广播，文案「reserved address range (multicast / unassigned)」）；`100.64/10`、`198.18/15` 归 PrivateRange；`fec0::/10` 归 PrivateRange（site-local 已废弃但仍是私网）；NAT64/6to4 取内嵌 v4 过**同一张** `ipv4Guard`。`0.0.0.0/8` 仍按原注释只拒精确 0（Windows 不可路由，裁决不动）。
+- **测试**：`tst_webrules` +17——各段上下界与「差一」对照（100.63/100.128、198.20、223.255.255.255 放行）、NAT64/6to4 内嵌 127.0.0.1 与 10.0.0.1 拒、内嵌公网放行、Reserved 有拒绝文案。
+- **验证**：测试目标零 error；带夹具 `pass=4814 fail=0 skip=1`；全量构建与 ctest 见提交前核验。
+- **本批未发布**（已按授权提交）。
