@@ -2692,3 +2692,15 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **stash 基线对照的 GLOB 坑**：stash 收走 untracked 新文件后直接 `--build` 会因 CONFIGURE_DEPENDS 构建期重配置与 vcxproj 状态脱节而 BUILD_EXIT=1（C1083 找不到已消失的 tst 文件），必须先 `cmake -S . -B build` 重配置对齐 GLOB 再编——否则「基线复跑」实际跑的还是旧 exe，对照结论无效（本批首轮对照即因此作废重做）。
 - **本批未发布**。
 
+
+
+## 登记：长会话「每轮反应式压缩风暴」排查结论（用户已现场止损，2026-12-26）
+
+- **现象**：FluentUI@优化 会话（端点 `p-713cafef/glm-5.3-flash`）每轮请求弹「反应式压缩（上下文超限）」Error 卡，`.transcripts/` 每轮新增一个 ~1.9MB 全量转写（14:26–14:33 七分钟 7 个），大小逐个递增（1840→1898KB）。
+- **根因链**：声明窗口 `contextCharLimit=512000` 大于端点实际窗口 → 会话体 conv≈308k+ 每轮被上游 400 拒 → `isContextOverflowError` 命中 → `reactiveCompactAsync`（`MAX_REACTIVE_RETRIES=1` 为每轮预算）→ 摘要输入裁剪 `kSummaryInputCharLimit=320000` **是字符域独立常量、与窗口解耦**，中文为主时 ≈30 万 token **仍超端点实际窗口** → 摘要请求同样失败 → `rawSummary` 空 → 放弃替换 → conv 不降 → 跨轮死循环。主动压缩全程零触发：prepare 入口门槛 `conv > T'`（≈507k）未满足，日志 conv 单调上涨无回落即实证——**prepare 入口 DEBUG 行是每请求无条件打的直通观测点，不等于压缩发生**。
+- **「历史从未被替换」的实证**：history.json 第一条仍是 `[Compacted]`（更早主动压缩产物）而非 `Reactive compact`；若某次反应式压缩成功替换，下一个 transcript 应骤降而非逐个递增。
+- **次生发现**：`kSummaryMaxTokens=2000` 截断摘要——11:21 那次成功的主动压缩摘要在「（用户认为」处戛然而止（assistant reasoning 自述「总结被截断了」），长会话 handoff 质量受损。
+- **现场止损（用户已做）**：风暴已止（transcripts 14:33 后零新增，最新 conv≈244k 直通）；**`contextCharLimit` 未调（仍 512000）**——conv 再涨回 ~300k+ 且端点窗口小于声明时会复发，复发形态与本次完全同象。
+- **候选修复（未实施，防重复排查）**：A 摘要输入失败后收缩重试（320k→80k→20k 字符档位，不依赖探知实际窗口）；B 反应式压缩跨轮熔断（连续 ≥3 次失败透传 400 + 指引文案，止住 transcript 堆积与卡刷屏）；C `kSummaryMaxTokens` 提高档位。三者都不碰 prepareAsync 红线（红线只锁五段顺序/阈值/done 语义）。
+- **取证教训**：13:48 实例日志首段 0KB（FluLogUtils 写入未生效），风暴时段（14:26–14:33）无日志——只能靠盘上 `.transcripts` 时间戳 + history.json 首条形态取证，排障勿只盯日志；`Select-String -Path` 会把日志文件名里的 `[...]` 当通配符，必须 `-LiteralPath`。
+
