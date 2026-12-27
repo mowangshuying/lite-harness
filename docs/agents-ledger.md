@@ -2833,3 +2833,15 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **验证**：全目标 Release 构建零错误（BUILD_EXIT=0）；基线 ctest pass=4060 fail=0 skip=36（TESTS_EXIT=0）与基线一致。dev 实测（light、启动默认页，UIA 定位 <SendMsgButton> 屏 (1331,1250) 30x30）：hover 态按钮 rect 内 **PURE-WHITE(≥240)=164 像素、bbox 覆盖全钮 (1161,1208)-(1190,1237)**、NEAR-WHITE(≥180)=228——修复前同位置纯蓝零白像素（用户截图形态）。截图存 .temp/probe-sendbtn-icon4.png。
 - **取证插曲（免重蹈）**：首两轮 CopyFromScreen 按钮区全 (40,40,40)——后台进程调 SetForegroundWindow 被前台锁定拒绝、窗口未真正显示，截到的是桌面深色区域；鼠标移入客户区（hover）后窗口完成合成数据才真实。**教训：CopyFromScreen 前必须确认目标窗口真实可见（鼠标移入 + 页面底色抽查），UIA rect ≠ 屏幕真实内容。**
 - **本批未发布**。
+
+## 发布登记：s19——noqss 迁移与性能实测（2026-12-27）
+
+- **授权**：用户本轮明确要求「准备发布版本 s19，着重描述并验证性能的提升，更新完文档再发布最新版本 s19」，发布流程整条启动。
+- **段数闸门**：\s19\ 一段阶段形态；\parseVersion\ 自 s18 起认一/二/三段（缺段按 0 计），本次 bump 无需放宽判据（tst_updaterules 一段断言沿用，ctest 全绿旁证）。
+- **性能实测（发布重点，用户着重要求）**：基线 = tag s18.8.5（QSS 版构建，noqss 迁移在其后）——archive 法解包到独立树 E:/code/lite-harness-s1885（app 6728 + fork 58902dd1 6400 文件，不动主仓/子模块工作树；字体走 fork qrc \USE_QRC\ 默认 TRUE 内嵌，与磁盘 ttf 无关——考古：FluIconUtils 磁盘相对路径 \../res/\ 在 cwd=build/bin 下不存在、实际渲染靠 qrc），独立 configure+build BUILD_EXIT=0（EXE 36,500,992 字节）。同机同口径对比（UIA 点击标题栏主题钮 → CopyFromScreen 页面底色三主题最近邻分类翻转，基线/本版各 10 次）：**主题切换端到端 218ms → 77ms（-65%，约 2.8 倍）**；启动到主窗口 629ms → 609ms（持平，3 次中位）；工作集 137MB → 124MB（-9.5%）。**协议坑（登记免重蹈）**：标题栏主题钮为 dark→aod→light 三态循环——固定 target 判据会漏 aod（底色 R 仍 40）、被旧色帧假命中（毫秒级假成功），改三主题最近邻分类判据后 10/10 干净。
+- **bump 面（行为一行、文档 grep）**：\CMakeLists.txt\ 5 处（头注 当前 s19/数字段 19、历史链追加 → s19、新增 s19 说明块含性能数字、project VERSION 19、LITE_VERSION 注释）、\README.md\ ×3（版本 s19、zip 名 s19、版本单源段）、\docs/doc.md\ ×3（示例、事实源表、P0 清单项）、\src/App.cpp\/\src/SettingsPage.cpp\ 注释示例各 1。\git grep 18.8.5\ 余量仅在 CMake 历史链旧段说明块与台账历史登记（不改历史只登记）。
+- **noqss 文档残留补同步（迁移批漏改，本次发布前补账）**：README ×3（三主题行改代码配色、uiFontScale 三面改两面、\stylesheet/\ 目录行删除）+ doc.md ×6（ToolTagKind、ThemeAware 样板、事实源两行、资源清单、ContributionHeatmap、UiScale 两段与字号两面化）——bind/stylesheet 结构性引用全部清理；历史叙事（s09 先例、批次记录）按「不改历史只登记」保留。
+- **验证**：全量 Release 构建 BUILD_EXIT=0（EXE 36,455,936 字节，含 re-configure）；基线 ctest \pass=4060 fail=0 skip=36\（TESTS_EXIT=0）与 ctest \1/1 Passed\；cpack 出 \lite-harness-s19-win64.zip\（56,741,184 字节 19:37:34，CPACK_EXIT=0）；**exe UTF-16 探针 \s19\ 命中 1、\18.8.5\ 零残留（ASCII 亦零）**。
+- **P0（先例口径 + 改动面）**：\ALIVE_AFTER_12S=True\、标题 \lite-harness\、\CloseMainWindow\ 干净退出 \EXITCODE=0\；设置页「关于」版本标签 UIA 命中 \[s19]\；主题切换/滚动条/发送钮/关于卡各修复批均已在各自批次真机实测（见台账 entry9-12 同族登记）。改动面 5 文件 31+/22-。
+- **文档残留考古教训**：noqss 迁移批改了 AGENTS 索引但漏了 README/doc.md 结构性描述（bind/stylesheet 引用 9 处）——**发版前文档 grep 不能只搜版本串，还要搜被退役机制的符号名**（QSS/bind/stylesheet）。
+- **发布动作**：\chore(release)\ 提交 → push main → main CI 绿 → 附注 tag \s19\（\--cleanup=verbatim\，读回字符数校验）→ push tag（tag CI 构建上传 Release 资产）。

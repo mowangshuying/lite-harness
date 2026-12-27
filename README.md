@@ -17,7 +17,7 @@
 - **后台 bash**：`run_in_background` 异步执行，结果以 `<task_notification>`（`<summary>` 摘要）注入后续回合；完成后 ≤1s 级 tick 自动开空回合收割（第 4 事件源）
 - **错误恢复**：429/5xx/idle 超时指数退避，连续 529 过载可换 `fallbackModelId` 兜底模型；max_tokens 两拍（升档重打 + 续打提示）；流错误以 `[Error]` 降级入历史（UI 报错照旧可见）
 - **工作流编排（s16）**：`workflow` 工具启动宿主预注册编排流程（当前唯一条目 `review-changes` 审查工作流）；六原语 agent/parallel/pipeline/phase/log/workflow 零线程异步状态机，journal 落盘、`resume_from_run_id` 续跑未变步骤直接命中缓存；宿主单飞卫兵 + 异步延迟回填；策略三态门 deny 硬拒 / confirm 弹卡（异步回合 fail-closed）/ allow 放行
-- **三主题**：light / dark / atomOneDark，QSS 资源打包、运行时热切换
+- **三主题**：light / dark / atomOneDark，代码配色（noqss：色板单源 `ThemeColors.h` + `followTheme`），运行时热切换
 - **中英文界面**：中文源文本 + Qt Linguist 英文译文（`i18n/`），设置页切换、重启生效；译文内嵌单 exe，FluentUI 官方中文随库资源
 - **模型选择**：下拉切换（生效清单与缺省项由 `config.json` 键 `app/providers` / `app/modelOptions` / `app/defaultModel` 决定；**s18.5 起未配置即空清单**——内置默认项 `kBuiltinModelOptions` 已删，不再回退，由用户自行添加），API 经设置页「模型管理」弹窗配置（服务商选择/新增/删除、服务地址与 API Key、每模型思考/强度/显示/上下文窗口偏好）
 
@@ -42,7 +42,7 @@
 | `fallbackModelId` | 连续 529 过载后换用的兜底模型（空=禁用换模，仅退避；设置页无编辑卡，手改配置文件） | 空 |
 | `language` | 界面语言（`zh-CN` / `en-US`，切换需重启） | `zh-CN` |
 | `sidebarVisible` | 会话侧栏显隐偏好 | 显示 |
-| `uiFontScale` | 界面字号倍率（整数百分比，校验界 80~200；**改后需重启**，与 `language` 同语义；设置页无编辑卡，手改配置文件）。生效三面：应用字体、本仓 QSS 的 `font-size`、以及代码里 `setPixelSize` 的组件（三面同读**启动快照**，故不会半生效）；刻意不改 FluentUI 自有 QSS，导航项等保留原字号 | 100 |
+| `uiFontScale` | 界面字号倍率（整数百分比，校验界 80~200；**改后需重启**，与 `language` 同语义；设置页无编辑卡，手改配置文件）。生效两面：应用字体、代码里 `setPixelSize` 的组件（两面同读**启动快照**，故不会半生效）；原「QSS font-size 改写」面随 QSS 链退役删除（判据保留于 `UiScale`，恢复 QSS 缩放面须复用）；FluentUI 自有控件字号不被缩放，导航项等保留原字号 | 100 |
 | `dpiRounding` | 高 DPI 缩放取整策略（`Round`/`Ceil`/`Floor`/`RoundPreferFloor`/`PassThrough`，大小写与首尾空白不敏感；缺失或非法回退 `PassThrough`）。**必须在 `QApplication` 构造前落定**，故读值走 `AppSettings::bootstrapValue(argv[0], …)`——这是「读一律 `value()`」的唯一例外 | `PassThrough` |
 | `windowGeometry` | 主窗口几何（`saveGeometry()` 的 base64 串，编解码单源 `UiScale::encodeGeometry`/`decodeGeometry`）。写点在 `LiteHarness::closeEvent` 且仅退出被接受时覆盖，读点在构造函数末尾 `show()` 之前；串被手改坏则回退默认尺寸，绝不猜一个尺寸 | 无（首启用默认尺寸） |
 
@@ -61,7 +61,7 @@ cmake -B build -S . -DCMAKE_PREFIX_PATH=C:\Qt\6.9.0\msvc2022_64
 cmake --build build --config Release
 ```
 
-输出：`build/bin/lite-harness.exe`（版本 s18.8.5）。源文件与 QSS 由 CMake `GLOB CONFIGURE_DEPENDS` 自动收集，新增文件重跑 configure 即可。
+输出：`build/bin/lite-harness.exe`（版本 s19）。源文件由 CMake `GLOB CONFIGURE_DEPENDS` 自动收集，新增文件重跑 configure 即可（QSS 链已随 noqss 迁移整体退役，仓内无样式表文件）。
 
 构建**必须全目标**（勿加 `--target lite-harness`）：FluentUI 子项目的 install 规则在 configure 期即注册进全树安装清单，单目标构建缺 `Gallery.exe`/`cmark.exe` 会让后续 cpack 硬错误中止。
 
@@ -91,7 +91,7 @@ ctest --test-dir build -C Release --output-on-failure
 cpack --config build/CPackConfig.cmake -B build
 ```
 
-产物：`build/lite-harness-s18.8.5-win64.zip`（约 54MB），解压后运行 `lite-harness-s18.8.5-win64/bin/lite-harness.exe` 即可。
+产物：`build/lite-harness-s19-win64.zip`（约 54MB），解压后运行 `lite-harness-s19-win64/bin/lite-harness.exe` 即可。
 
 ## 仓库结构
 
@@ -99,7 +99,6 @@ cpack --config build/CPackConfig.cmake -B build
 | --- | --- |
 | `src/` | 全部 C++ 源码（扁平目录、无子目录，分层靠 include 纪律）：Agent 核心（AgentLoop 家族 17 个 TU / QOpenAi / TaskStore / CompactManager / MemoryManager / CronScheduler / MessageBus / WorktreeManager / AgentTeamsManager / TeammateRuntime / WorkflowManager / WorkflowRuntime / GoalManager（s17 引擎群）…）+ FluentUI 页面与控件 |
 | `tests/` | ctest 纯函数单测（`TestHarness.h` 极简断言骨架 + `tst_<模块>.cpp`），产物 `build/tests/`，不进发布包 |
-| `stylesheet/` | 三主题 QSS（light / dark / atomOneDark），经 qrc 打包 |
 | `i18n/` | 翻译源 `lite-harness_en_US.ts`（中文源→英文译文）与 `lite-harness_zh_CN.ts`（同文镜像，供 Linguist 审计），构建期 lrelease 内嵌 |
 | `scripts/` | 仓库维护脚本：`update-i18n.ps1`（成对刷新两份 `.ts`，勿跑 `lupdate` 目标） |
 | `.github/workflows/` | CI `Windows-Qt6.9.0.yml`：干净环境全量 Release 构建 + ctest + cpack 验收；`v*`/`s*` tag 末尾把 zip 上传为该 tag 的 GitHub Release |
@@ -121,7 +120,7 @@ cpack --config build/CPackConfig.cmake -B build
 
 ## 发布
 
-版本单源 = CMake `project VERSION`（数字段 `18.8.5`）；展示名、zip 名、tag 名统一加 `s` 前缀（`s18.8.5`）自动同名。补丁位 `.13` 沿用 `s13.1`/`s16.1`/`s17.1`/`s17.2` 先例（`s17.13.1` 是阶段 s17 内第十三个发布版、带第三段修订位）；`s18` 起版本主段是 lite-harness 自有发布阶段（lcc 参照阶段到 `s17` 为止）；s18 为单段形态，s18.1 起启用第二段补丁位（阶段内第一个补丁发布版）。补丁位只表发布次序、不要求连号：`s17.4` 经用户裁决跳过且后续不再启用。升版本必须 `git grep` 同步文档里写死的示例版本号；打 tag 即公开发布、实质不可撤回；**附注 tag 的正文就是 GitHub Release 简介的单源**。完整规矩见 [AGENTS.md](AGENTS.md)「发布（tag 与 Release）」节。
+版本单源 = CMake `project VERSION`（数字段 `19`）；展示名、zip 名、tag 名统一加 `s` 前缀（`s19`）自动同名。补丁位 `.13` 沿用 `s13.1`/`s16.1`/`s17.1`/`s17.2` 先例（`s17.13.1` 是阶段 s17 内第十三个发布版、带第三段修订位）；`s18` 起版本主段是 lite-harness 自有发布阶段（lcc 参照阶段到 `s17` 为止）；s18 为单段形态，s18.1 起启用第二段补丁位（阶段内第一个补丁发布版）。补丁位只表发布次序、不要求连号：`s17.4` 经用户裁决跳过且后续不再启用。升版本必须 `git grep` 同步文档里写死的示例版本号；打 tag 即公开发布、实质不可撤回；**附注 tag 的正文就是 GitHub Release 简介的单源**。完整规矩见 [AGENTS.md](AGENTS.md)「发布（tag 与 Release）」节。
 
 ## 致谢
 
