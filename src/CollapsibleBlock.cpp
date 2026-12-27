@@ -1,5 +1,6 @@
 #include "CollapsibleBlock.h"
 #include "ThemeAware.h"
+#include <FluScrollBar.h> // FluentUI 浮动滚动条代理：工具输出/思考内容/待办列表的原生条替换（构造即隐藏原生条并接管）
 
 #include <QEvent>
 #include <QFocusEvent>
@@ -158,6 +159,12 @@ void CollapsibleBlock::initContent(const QString &objectName)
     m_content->setOpenExternalLinks(true);
     m_content->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_content->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // FluentUI 浮动滚动条代理：QSS 时代本区从未有过滚动条规则（ToolBlock.qss/ThinkingBlock.qss
+    // 均无 QScrollBar 组），原生白滑块在 dark 下突兀；代理构造即把纵向政策改 AlwaysOff 隐藏原生条，
+    // 右缘 12px 浮层接管显示/拖拽/滚轮并自随主题。值模型仍是原生 QScrollBar——ToolBlock 流式贴底
+    // 与 measureContent 的 verticalScrollBar() 读数不受影响；scrollbarExtentWidth() 恒走
+    // PM_ScrollBarExtent 兜底，正好为浮层手柄保留右侧空槽。
+    new FluScrollBar(Qt::Vertical, m_content);
     m_content->setLineWrapMode(QTextEdit::WidgetWidth);
     // 只读展示，撤销栈纯属浪费（内存 P1）：思考块/工具块的内容是流式追加的，
     // 每次 appendLiveText 都是一次文档编辑，undo 栈会为每一步保存中间状态。
@@ -179,6 +186,8 @@ QScrollArea *CollapsibleBlock::initScrollContent(const QString &objectName)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // 与 initContent 同口径：FluentUI 浮动滚动条代理接管纵向条（代理构造即隐藏原生条）
+    new FluScrollBar(Qt::Vertical, scroll);
     attachContentArea(scroll);
     return scroll;
 }

@@ -2813,3 +2813,13 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **同病排查**：fork 内其余 `onThemeChanged` 覆盖者（`FluToggleSwitch`/`FluCommandBarItem`）色板均为自有非遮蔽成员、自身 paintEvent 自刷，无此病；本盒是唯一「paint 分裂在基类 eventFilter + 派生 paintEvent」双取数源的组件。
 - **教训**：① 派生类重声明基类「绘制取数成员」时，`onThemeChanged` 必须先调基类实现；paint 分裂多处的组件取数成员必须同一套。② 子模块 detached HEAD 上提交后 push 须 `HEAD:refs/heads/<branch>`（裸 `HEAD` 会推成 `refs/heads/HEAD` 被拒）；**主仓 pin 必须与验证过的构建内容一致**——远端 master 若已前进（本次 e8dfbdd0→7a610575 有两个外来提交：gallery icon 嵌入、frameless 标题栏窗口图标，未经验证），不 cherry-pick 到 master、不替外来提交背书，修复走专用分支 pin 之。
 - **交付**：fork 分支 `fix/version-box-theme-sync`（`c6b3b9af`），主仓子模块指针 pin 之；重打包沿用旧版本串。**本批未发布**。
+
+## 修复登记：工具输出/思考内容/待办列表装回 FluentUI 浮动滚动条代理（2026-12-27）
+
+- **触发**：用户截图 dark 下 read_file 工具输出卡右缘出现原生白滑块：「为啥没有使用 FluentUI 的滚动条呢，之前都是使用了 FluentUI 的滚动条代理呀」。
+- **取证（历史考古，非 noqss 回归）**：三条滚动区（ToolBlock/ThinkingBlock 共用的 InsetBrowser、TodoCard 列表 QScrollArea）在 src 全历史从未安装过 FluScrollBar；app QSS 从未写过这三处的 QScrollBar 规则（旧 ToolBlock.qss 全文无 QScrollBar 组；stylesheet/ 仅有 SessionSidebar #sbScroll 一处，noqss 批已换 SlimScrollBar）；旧 fork 也无全局 qss（FluStyleSheetUtils 仅按控件逐个应用）。用户记忆中的 FluentUI 滚动条来自 FluVScrollView 三面（聊天列表/设置页/模型弹窗）与导航列——**这三处是长期裸原生，dark 下原生白滑块尤其突兀**。
+- **修复（app 侧单点，fork 未动）**：CollapsibleBlock initContent/initScrollContent 安装 
+ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(AlwaysOff) 隐藏原生条，右缘 12px 浮层接管显示/拖拽/滚轮并自随主题（dark trunk 44 / handle 159）；值模型仍是原生 QScrollBar——ToolBlock 流式贴底与 measureContent 的 verticalScrollBar() 读数不变；scrollbarExtentWidth() 因此恒走 PM_ScrollBarExtent 兜底，正好为浮层手柄保留右侧空槽。
+- **验证**：全目标 Release 构建零错误（BUILD_EXIT=0）；基线 ctest pass=4060 fail=0 skip=36（TESTS_EXIT=0）与基线一致。dev 实测（夹具：build/config 造 dev5fix1 会话 + 220 行工具输出，kMaxOutputHeight 限高必溢出）：UIA 结构证据——ClassName="FluScrollBar"/"FluScrollBarTrunk"/"FluScrollBarHandle" 三控件位于 inset 右缘（窗口本地 1049,166 12×158，与限高 inset 矩形完全吻合），handle 3×30 于 (1055,280)；像素证据——inset 区域 maxBright=200（无 ≥220 原生白条），handle 中心 (78,78,78) = handle 色 (159) 淡入中帧合成值（159×0.3+44×0.7≈78）。夹具已清理：config.json 由备份恢复（sessions 回 5 条）、dev5fix1 目录删除。
+- **范围外登记**：ChatMsgEdit 输入框刻意未装——可编辑语义下浮层会挡右缘点击定位，如需另行设计。
+- **本批未发布**。
