@@ -293,11 +293,13 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
     // —— 滚动区：FluentUI 纵向滚动控件（自带 FluScrollBar），仅自定义模型 ——
     m_scroll = new FluVScrollView(m_card);
     // noqss 对齐批：原 ModelManageDialog QScrollArea{background transparent} 的 QSS
-    // 退役——QScrollArea 的 viewport 默认按 palette Base 填白底，须显式关闭透出卡片；
-    // modelPage（QWidget 默认不 autofill）本就透明，无需处理
+    // 退役——QScrollArea 的 viewport 默认按 palette Base 填白底，须显式关闭透出卡片
     m_scroll->viewport()->setAutoFillBackground(false);
     m_modelPage = m_scroll->widget();
     m_modelPage->setObjectName("modelPage");
+    // FluVScrollView::setWidget 强制 content widget autofill（背景 = palette Window
+    // 色），不关会在卡片底色上叠一层色差（同侧栏 inner 的真机回归根因）
+    m_modelPage->setAutoFillBackground(false);
     m_modelLayout = m_scroll->getMainLayout();
     m_modelLayout->setContentsMargins(24, 0, 24, 8);
     m_modelLayout->setSpacing(4);

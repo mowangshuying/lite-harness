@@ -2795,3 +2795,12 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **编辑失误登记（同轮自纠）**：插 HideButton 时 old_string 选了 SlimScrollBar 类声明头而 new_string 未带回原文——SlimScrollBar 类体悬空，下一轮回读当场发现并补回声明头（构建零 error 复核）。
 - **验证**：全目标增量构建 `BUILD_EXIT=0` 零 error；无夹具 ctest `pass=4060 fail=0 skip=36` 与基线一致；重新 cpack 覆盖交付包（含红框①修复）。
 - **本批未发布**。
+
+## 修复登记：侧栏「上下文」节区域底色浅一档——QScrollArea::setWidget 的隐藏 autofill（2026-12-27）
+
+- **触发**：用户真机截图续报（dark 主题侧栏，红框框住「上下文」节整节区域）「为啥背景色不一致呢」——该区域底色比面板其他区域浅一档。
+- **根因（像素级实证）**：`QScrollArea::setWidget()` 有一个 Qt 隐藏行为——**强制 content widget `setAutoFillBackground(true)`**，背景色 = palette Window 色（dark ≈ 40,40,40）。侧栏 `inner` 在 `scroll->setWidget(inner)` 时被点亮 autofill，整条滚动区（197x1116）被 Window 色叠在面板 `paintEvent` 的 panelBg(32,32,32) 之上——「上下文」「状态」「任务清单」都在滚动区内，全部被罩浅一档；面板 margin 区（左/右 14px、上下）不受影响仍是 32。此前红框位置在两轮截图中移动（头部→状态行→上下文节），正是用户在不同位置框同一块「滚动区浅底」。
+- **定位方法（实测驱动，登记以免重犯）**：dev 实例（手工造 `app/sessions` 条目 + 空 history.json）+ UIA 坐标点击进会话页 + `CopyFromScreen` 像素量化——面板 margin 区 32 / 滚动区 40 的分界恰在 `sbScroll` 左缘（UIA 父链 rect：`SessionSidebar` 225 宽 ✓、`sbScroll` 197 宽起点=面板 margin 14）。静态推演多轮未中（autofill 全文件 grep 只有 separator），教训：**QScrollArea/QAbstractScrollArea 族去 QSS 的排查清单再加一条——`setWidget` 的 autofill 强制是 Qt 层行为，必须在 `setWidget` 之后对 content widget 显式关闭**（viewport autofill 与 content autofill 是两个独立开关，关前者不覆盖后者）。
+- **修复（全仓 `setWidget` content widget 同族盘点）**：① `SessionSidebar` inner（滚动区，红框根源）——autofill false 移到 `setWidget` 之后；② `TodoCard` m_list（TintedPanel，淡染画在 paintEvent、autofill 关掉后透出页面底再叠淡染 = 原观感）；③ `ModelManageDialog` m_modelPage（同口径，并修正前批错误注释「modelPage 默认不 autofill 无需处理」——`FluVScrollView::setWidget` 同样强制点亮）。中途一次编辑失误（autofill false 放在 `setWidget` 之前 + 重复 `setWidget` 提前调用——第二次 setWidget 会重新点亮 autofill）当场发现修正：**autofill false 必须在 setWidget 之后**。
+- **验证（dev 实例像素量化，修复前后对照）**：修复前 probe2——面板 margin 32 / 滚动区 40（分界恰为 sbScroll 左缘）；修复后 probe4——**全侧栏统一 32**（含此前 40 的滚动区全区域），y55-y1150 全采样行 R=G=B=32。全目标构建零 error；无夹具 ctest `pass=4060 fail=0 skip=36` 与基线一致。dev 测试数据（config/config.json + sessions/a1b2c3d4）已清理。
+- **本批未发布**。

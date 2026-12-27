@@ -169,6 +169,9 @@ TodoCard::TodoCard(QWidget *parent) : CollapsibleBlock(parent)
     m_listLayout->setContentsMargins(0, kListVerticalMargin, 0, kListVerticalMargin);
     m_listLayout->setSpacing(kListSpacing);
     m_scroll->setWidget(m_list);
+    // QScrollArea::setWidget 强制 content widget autofill（背景 = palette Window 色），
+    // 不关会在淡染面板底上叠一层 Window 色差（同侧栏 inner 的真机回归根因）
+    m_list->setAutoFillBackground(false);
     m_scroll->setWidgetResizable(true); // 行容器随视口取宽，自然高度超出视口时纵向滚动
 
     // 限高走基类默认策略（expandedHeightCap 返回此值），单源引用常量
