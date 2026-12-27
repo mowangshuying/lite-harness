@@ -2823,3 +2823,13 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **验证**：全目标 Release 构建零错误（BUILD_EXIT=0）；基线 ctest pass=4060 fail=0 skip=36（TESTS_EXIT=0）与基线一致。dev 实测（夹具：build/config 造 dev5fix1 会话 + 220 行工具输出，kMaxOutputHeight 限高必溢出）：UIA 结构证据——ClassName="FluScrollBar"/"FluScrollBarTrunk"/"FluScrollBarHandle" 三控件位于 inset 右缘（窗口本地 1049,166 12×158，与限高 inset 矩形完全吻合），handle 3×30 于 (1055,280)；像素证据——inset 区域 maxBright=200（无 ≥220 原生白条），handle 中心 (78,78,78) = handle 色 (159) 淡入中帧合成值（159×0.3+44×0.7≈78）。夹具已清理：config.json 由备份恢复（sessions 回 5 条）、dev5fix1 目录删除。
 - **范围外登记**：ChatMsgEdit 输入框刻意未装——可编辑语义下浮层会挡右缘点击定位，如需另行设计。
 - **本批未发布**。
+
+## 修复登记：发送按钮图标首刷缺失——构造尾 updateIcon() 补字形（2026-12-27）
+
+- **触发**：用户截图 light 下发送钮是一块纯蓝圆底、无箭头字形：「为啥这里的图标没有了」。
+- **根因**：setIcon 的唯一入口 updateIcon 此前仅 setStopMode 形态变化才跑；初始 m_stopMode=false 下，唯一调用口 ChatMsgEdit::applyBusyState 的首次 setStopMode(false) **同值早退**，图标自始至终不存在——直到跑完第一回合（false→true→false 形态往返）才补上字形，钮上长期只剩纯色圆底。与 P1-B 的 tooltip 缺失同款「同值早退」病灶。
+- **历史查证（非 noqss 回归）**：git -S 全历史构造期从未有过图标首刷；旧 SendMsgButton.qss 全文仅底/边框/圆角 + stopMode 分支，无 qproperty-icon——QSS 时代同样无字形，属首刷缺失的长期缺陷。
+- **修复（app 侧单点）**：构造尾补 updateIcon() 首刷（按当前形态取 Send/Stop 字形，画笔恒白不随主题；updateIcon 非虚函数，无 BasePage 构造期虚调用陷阱）；setStopMode 形态切换路径不变。
+- **验证**：全目标 Release 构建零错误（BUILD_EXIT=0）；基线 ctest pass=4060 fail=0 skip=36（TESTS_EXIT=0）与基线一致。dev 实测（light、启动默认页，UIA 定位 <SendMsgButton> 屏 (1331,1250) 30x30）：hover 态按钮 rect 内 **PURE-WHITE(≥240)=164 像素、bbox 覆盖全钮 (1161,1208)-(1190,1237)**、NEAR-WHITE(≥180)=228——修复前同位置纯蓝零白像素（用户截图形态）。截图存 .temp/probe-sendbtn-icon4.png。
+- **取证插曲（免重蹈）**：首两轮 CopyFromScreen 按钮区全 (40,40,40)——后台进程调 SetForegroundWindow 被前台锁定拒绝、窗口未真正显示，截到的是桌面深色区域；鼠标移入客户区（hover）后窗口完成合成数据才真实。**教训：CopyFromScreen 前必须确认目标窗口真实可见（鼠标移入 + 页面底色抽查），UIA rect ≠ 屏幕真实内容。**
+- **本批未发布**。

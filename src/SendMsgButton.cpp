@@ -21,6 +21,13 @@ SendMsgButton::SendMsgButton(QWidget *parent) : QPushButton(parent)
     // noqss 对齐批：QSS 链退役，三态色板迁 ThemeColors::sendButtonLook，
     // paintEvent 自绘；主题切换只需重绘（图标恒白不随主题，updateIcon 保留供无障碍）
     ThemeAware::followTheme(this, [this] { update(); });
+    // 图标首刷：setIcon 的唯一入口是 updateIcon，而它此前仅 setStopMode 形态变化才跑——
+    // 初始 m_stopMode=false 下，唯一调用口 ChatMsgEdit::applyBusyState 的首次
+    // setStopMode(false) 同值早退，图标自始至终不存在，钮上只剩一块纯色圆底（QSS 时代
+    // 同样如此：旧 SendMsgButton.qss 仅底/边框/圆角，无 qproperty-icon，非 noqss 回归，
+    // 是首刷缺失的长期缺陷，直到跑完第一回合形态往返才补上字形）。构造期按当前形态
+    // 补一次首刷；updateIcon 非虚函数，无 BasePage 构造期虚调用陷阱。
+    updateIcon();
 }
 
 SendMsgButton::~SendMsgButton()
