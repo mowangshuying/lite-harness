@@ -61,6 +61,7 @@ private:
     // 事后按 Y 会对一张已定局的卡再发一次 userResolved。
     void setDecisionShortcutsEnabled(bool enabled);
     void refreshTexts();                   // 按当前宽度重算摘要/留痕省略
+    void applyColors();                    // noqss 对齐批：全卡配色（QLabel palette + 字体面③；自绘件经 update 读色组现取）
     static QString singleLineText(const QString &text); // 换行/制表压平 + 折叠空白
 
 private:

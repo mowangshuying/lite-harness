@@ -15,10 +15,12 @@
 #include <QMouseEvent>
 #include <QKeyEvent> // 侧栏节头键盘可达（P1-6）：Space/Enter 等价点击
 #include <QLocale>
+#include <QPainter>
+#include <QPalette>
 #include <QPropertyAnimation>
 #include <QResizeEvent>
 #include <QScrollArea>
-#include <QStyle>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -26,9 +28,212 @@
 #include <FluUtils.h>
 
 // ============================================================================
-// 文件内辅助控件（无自定义信号槽，故不带 Q_OBJECT；所有 tr() 文案由
-// SessionSidebar 组好后注入，保证翻译上下文统一挂在本类名下）
+// noqss 对齐批：侧栏全部配色（stylesheet/<theme>/SessionSidebar.qss 的 1:1 翻译）
+// 与自绘件——面板底+顶线走主类 paintEvent；节头 hover/focus、占用条、状态行、
+// TODO 行的圆角淡染由各自 paintEvent 承担；QLabel 文字走 palette。
+// 滚动条为 SlimScrollBar（原 #sbScroll QScrollBar 组 QSS 规则的自绘等价）。
 // ============================================================================
+
+struct SidebarPalette
+{
+    QColor panelBg, panelTopLine;
+    QColor panelTitle;
+    QColor btnHoverBg, btnPressedBg;
+    QColor sessTitle, sessModel;
+    QColor separator;
+    QColor scrollHandle;
+    QColor headHoverBg, headFocusBg, headFocusBorder;
+    QColor sectionTitle, sectionCount;
+    QColor trackBg, fill, fillWarn;
+    QColor numbers;
+    QColor statusRunningBg, statusWaitingBg;
+    QColor statusDot, statusText, statusRunningText, statusWaitingText;
+    QColor rowMark, rowText;
+    QColor rowActiveBg, rowActiveMark, rowActiveText;
+    QColor rowDoneMark, rowDoneText;
+    QColor rowFailedMark;
+    QColor emptyHint;
+    QColor footerDir, footerVersion;
+};
+
+SidebarPalette sidebarPalette(FluTheme theme)
+{
+    SidebarPalette c;
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        c.panelBg = QColor(32, 32, 32);      c.panelTopLine = QColor(69, 69, 69);
+        c.panelTitle = QColor(153, 153, 153);
+        c.btnHoverBg = QColor(255, 255, 255, 16);  c.btnPressedBg = QColor(255, 255, 255, 28);
+        c.sessTitle = QColor(220, 220, 220); c.sessModel = QColor(163, 163, 163);
+        c.separator = QColor(255, 255, 255, 35);
+        c.scrollHandle = QColor(255, 255, 255, 50);
+        c.headHoverBg = QColor(255, 255, 255, 8);
+        c.headFocusBg = QColor(118, 185, 237, 24); c.headFocusBorder = QColor(118, 185, 237);
+        c.sectionTitle = QColor(153, 153, 153); c.sectionCount = QColor(163, 163, 163);
+        c.trackBg = QColor(255, 255, 255, 18);
+        c.fill = QColor(118, 185, 237);      c.fillWarn = QColor(255, 196, 10);
+        c.numbers = QColor(153, 153, 153);
+        c.statusRunningBg = QColor(118, 185, 237, 16); c.statusWaitingBg = QColor(255, 196, 10, 16);
+        c.statusDot = QColor(163, 163, 163);
+        c.statusText = QColor(153, 153, 153);
+        c.statusRunningText = QColor(118, 185, 237); c.statusWaitingText = QColor(255, 214, 122);
+        c.rowMark = QColor(163, 163, 163);   c.rowText = QColor(153, 153, 153);
+        c.rowActiveBg = QColor(255, 196, 10, 14);
+        c.rowActiveMark = QColor(255, 214, 122); c.rowActiveText = QColor(220, 220, 220);
+        c.rowDoneMark = QColor(108, 203, 91); c.rowDoneText = QColor(163, 163, 163);
+        c.rowFailedMark = QColor(255, 117, 117);
+        c.emptyHint = QColor(153, 153, 153);
+        c.footerDir = QColor(169, 169, 169); c.footerVersion = QColor(153, 153, 153);
+        break;
+    case FluTheme::AtomOneDark:
+        c.panelBg = QColor(33, 37, 43);      c.panelTopLine = QColor(71, 74, 79);
+        c.panelTitle = QColor(171, 178, 191);
+        c.btnHoverBg = QColor(255, 255, 255, 14);  c.btnPressedBg = QColor(255, 255, 255, 24);
+        c.sessTitle = QColor(210, 214, 222); c.sessModel = QColor(147, 157, 167);
+        c.separator = QColor(71, 74, 79);
+        c.scrollHandle = QColor(255, 255, 255, 40);
+        c.headHoverBg = QColor(255, 255, 255, 8);
+        c.headFocusBg = QColor(82, 139, 255, 24);  c.headFocusBorder = QColor(82, 139, 255);
+        c.sectionTitle = QColor(171, 178, 191); c.sectionCount = QColor(147, 157, 167);
+        c.trackBg = QColor(255, 255, 255, 16);
+        c.fill = QColor(82, 139, 255);       c.fillWarn = QColor(229, 192, 123);
+        c.numbers = QColor(171, 178, 191);
+        c.statusRunningBg = QColor(82, 139, 255, 18); c.statusWaitingBg = QColor(229, 192, 123, 16);
+        c.statusDot = QColor(147, 157, 167);
+        c.statusText = QColor(171, 178, 191);
+        c.statusRunningText = QColor(92, 156, 255); c.statusWaitingText = QColor(229, 192, 123);
+        c.rowMark = QColor(147, 157, 167);   c.rowText = QColor(171, 178, 191);
+        c.rowActiveBg = QColor(229, 192, 123, 14);
+        c.rowActiveMark = QColor(229, 192, 123); c.rowActiveText = QColor(212, 216, 224);
+        c.rowDoneMark = QColor(152, 195, 121); c.rowDoneText = QColor(147, 157, 167);
+        c.rowFailedMark = QColor(242, 117, 126);
+        c.emptyHint = QColor(147, 157, 167);
+        c.footerDir = QColor(147, 157, 167); c.footerVersion = QColor(147, 157, 167);
+        break;
+    case FluTheme::Light:
+    default:
+        c.panelBg = QColor(243, 243, 243);   c.panelTopLine = QColor(229, 229, 229);
+        c.panelTitle = QColor(96, 96, 96);
+        c.btnHoverBg = QColor(0, 0, 0, 18);  c.btnPressedBg = QColor(0, 0, 0, 32);
+        c.sessTitle = QColor(60, 60, 60);    c.sessModel = QColor(92, 92, 92);
+        c.separator = QColor(0, 0, 0, 40);
+        c.scrollHandle = QColor(0, 0, 0, 42);
+        c.headHoverBg = QColor(0, 0, 0, 8);
+        c.headFocusBg = QColor(0, 90, 158, 18);  c.headFocusBorder = QColor(0, 90, 158);
+        c.sectionTitle = QColor(96, 96, 96);  c.sectionCount = QColor(92, 92, 92);
+        c.trackBg = QColor(0, 0, 0, 20);
+        c.fill = QColor(0, 90, 158);         c.fillWarn = QColor(194, 127, 0);
+        c.numbers = QColor(96, 96, 96);
+        c.statusRunningBg = QColor(0, 90, 158, 14); c.statusWaitingBg = QColor(194, 127, 0, 16);
+        c.statusDot = QColor(92, 92, 92);
+        c.statusText = QColor(96, 96, 96);
+        c.statusRunningText = QColor(0, 90, 158); c.statusWaitingText = QColor(157, 93, 0);
+        c.rowMark = QColor(92, 92, 92);      c.rowText = QColor(96, 96, 96);
+        c.rowActiveBg = QColor(194, 127, 0, 14);
+        c.rowActiveMark = QColor(157, 93, 0); c.rowActiveText = QColor(60, 60, 60);
+        c.rowDoneMark = QColor(16, 124, 16); c.rowDoneText = QColor(92, 92, 92);
+        c.rowFailedMark = QColor(196, 43, 44);
+        c.emptyHint = QColor(104, 104, 104);
+        c.footerDir = QColor(110, 110, 110); c.footerVersion = QColor(104, 104, 104);
+        break;
+    }
+    return c;
+}
+
+// 滚动条（#sbScroll QScrollBar:vertical 组的自绘等价）：track 透明、handle 6px
+// 圆角 3、min-height 28、上下 margin 2。交互（拖动/翻页）沿用 QScrollBar 原生
+// 状态机，本类只接管绘制。
+class SlimScrollBar : public QScrollBar
+{
+public:
+    explicit SlimScrollBar(QWidget* parent = nullptr)
+        : QScrollBar(Qt::Vertical, parent)
+    {
+        setFixedWidth(8); // 原 QSS width 6 + 左右 margin 各 1
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        Q_UNUSED(event);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        if (maximum() <= minimum())
+            return;
+        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+        const int margin = 2;
+        const int avail = height() - margin * 2;
+        if (avail <= 0)
+            return;
+        const double range = double(maximum() - minimum());
+        const double page = double(pageStep());
+        const double handleLen = qMax(28.0, avail * page / (range + page));
+        const double y = margin + (range > 0 ? double(value() - minimum()) / range * (avail - handleLen) : 0.0);
+        p.setPen(Qt::NoPen);
+        p.setBrush(pal.scrollHandle);
+        p.drawRoundedRect(QRectF(width() - 7.0, y, 6.0, handleLen), 3, 3);
+    }
+};
+
+// 可折叠节头面板（#sbSectionHead）：hover 淡染、focus 强调描边+淡染（圆角 5）——
+// 仅 clickable 时绘制（恒展开节的基础规则只有透明+无边框，默认形态即等价）。
+// click/Space/Enter 的折叠交互仍由 SidebarSection 的 eventFilter 承担。
+class SectionHeaderPanel : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        Q_UNUSED(event);
+        if (!property("clickable").toBool())
+            return;
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+        if (hasFocus())
+        {
+            p.setPen(QPen(pal.headFocusBorder, 1));
+            p.setBrush(pal.headFocusBg);
+            p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 5, 5);
+            return;
+        }
+        p.setPen(Qt::NoPen);
+        p.setBrush(hovered ? pal.headHoverBg : QColor(Qt::transparent));
+        p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 5, 5);
+    }
+
+    void enterEvent(QEnterEvent* event) override
+    {
+        QWidget::enterEvent(event);
+        hovered = true;
+        update();
+    }
+
+    void leaveEvent(QEvent* event) override
+    {
+        QWidget::leaveEvent(event);
+        hovered = false;
+        update();
+    }
+
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QWidget::focusInEvent(event);
+        update();
+    }
+
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        QWidget::focusOutEvent(event);
+        update();
+    }
+
+private:
+    bool hovered = false;
+};
 
 /// 侧栏轻量折叠节壳：28px 头部行（标题 + 等宽计数 + 箭头）+ 内容 maximumHeight 动画。
 /// 折叠策略（≤2 恒展开、>2 才可折叠）由属主判定后经 setCollapsible 下发。
@@ -40,7 +245,7 @@ public:
         v->setContentsMargins(0, 0, 0, 0);
         v->setSpacing(0);
 
-        m_header = new QWidget(this);
+        m_header = new SectionHeaderPanel(this);
         m_header->setObjectName(QStringLiteral("sbSectionHead"));
         // P0 字号缩放：节头 28px 是承载标题字号的从属量——QSS 的 #sbSectionTitle 字号会随
         // uiFontScale 放大，写死行高会在 200% 时把中文上下削掉
@@ -100,6 +305,29 @@ public:
         if (!on && !m_expanded) setExpanded(true, false); // 失去折叠资格 → 恒展开
     }
     void setCount(const QString& text) { m_countLabel->setText(text); }
+
+    /// noqss 对齐批：节头标题/计数的 palette + 字体（色出自 sidebarPalette；
+    /// 原 QSS #sbSectionTitle bold 12px Segoe UI 与 #sbSectionCount 12px Consolas）
+    void applyThemeColors(FluTheme theme) {
+        const auto pal = sidebarPalette(theme);
+        auto setLabel = [](QLabel* label, const QColor& text) {
+            QPalette p = label->palette();
+            p.setColor(QPalette::WindowText, text);
+            label->setPalette(p);
+        };
+        setLabel(m_titleLabel, pal.sectionTitle);
+        setLabel(m_countLabel, pal.sectionCount);
+        QFont titleF;
+        titleF.setPixelSize(UiScale::scaled(12));
+        titleF.setBold(true);
+        titleF.setFamily(QStringLiteral("Segoe UI"));
+        m_titleLabel->setFont(titleF);
+        QFont countF;
+        countF.setPixelSize(UiScale::scaled(12));
+        countF.setFamily(QStringLiteral("Consolas"));
+        m_countLabel->setFont(countF);
+        m_header->update();
+    }
     void setSummary(const QString& text) { m_summary = text; applyTitle(); }
     bool isExpanded() const { return m_expanded; }
 
@@ -197,48 +425,38 @@ class ContextMeter : public QWidget {
 public:
     explicit ContextMeter(QWidget* parent = nullptr) : QWidget(parent) {
         setObjectName(QStringLiteral("ctxTrack"));
-        setAttribute(Qt::WA_StyledBackground, true);
         setFixedHeight(kBarHeight);
-        m_fill = new QWidget(this);
-        m_fill->setObjectName(QStringLiteral("ctxFill"));
-        m_fill->setFixedHeight(kBarHeight);
     }
 
     void setRatio(double ratio) {
+        if (qFuzzyCompare(m_ratio, ratio))
+            return;
         m_ratio = ratio;
-        applyLevel();
-        relayoutFill();
+        // noqss 对齐批：原 level 属性 + unpolish/polish 喂 QSS 的链路退役——
+        // 警示色（ratio≥0.8 换警示金）在 paintEvent 现判
+        update();
     }
 
 protected:
-    void resizeEvent(QResizeEvent* event) override {
-        QWidget::resizeEvent(event);
-        relayoutFill();
+    void paintEvent(QPaintEvent* event) override {
+        Q_UNUSED(event);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+        p.setPen(Qt::NoPen);
+        p.setBrush(pal.trackBg);
+        p.drawRoundedRect(rect(), 3, 3);
+        if (m_ratio <= 0)
+            return;
+        p.setBrush(m_ratio >= kWarnRatio ? pal.fillWarn : pal.fill);
+        p.drawRoundedRect(QRectF(0, 0, m_ratio * double(width()), double(height())), 3, 3);
     }
 
 private:
     static constexpr int kBarHeight = 6;
     static constexpr double kWarnRatio = 0.8;
 
-    void applyLevel() {
-        const QString level = m_ratio >= kWarnRatio ? QStringLiteral("warn") : QStringLiteral("normal");
-        if (m_level == level)
-            return;
-        m_level = level;
-        m_fill->setProperty("level", level);
-        m_fill->style()->unpolish(m_fill);
-        m_fill->style()->polish(m_fill);
-    }
-
-    void relayoutFill() {
-        if (width() <= 0)
-            return;
-        m_fill->setGeometry(0, 0, int(m_ratio * double(width())), height());
-    }
-
-    double   m_ratio = 0.0;
-    QString  m_level;
-    QWidget* m_fill = nullptr;
+    double m_ratio = 0.0;
 };
 
 // ============================================================================
@@ -275,14 +493,54 @@ public:
         h->addStretch();
     }
 
-    /// 三态切换：state 变了才重 polish（属性驱动 QSS），文案每次直写
+    /// 三态切换：state 变了才重配色（noqss 对齐批：原属性 + unpolish/polish 喂 QSS
+    /// 的链路退役，行底淡染与 dot/text 色在 applyColors/paintEvent 现算），文案每次直写
     void setState(const QString& state, const QString& text) {
         if (property("state").toString() != state) {
-            style()->unpolish(this);
             setProperty("state", state);
-            style()->polish(this);
+            applyColors();
         }
         m_text->setText(text);
+    }
+
+    /// noqss 对齐批：dot/text palette 与字体（色按 state 分支；idle 用基础灰、不加粗）
+    void applyColors() {
+        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+        const QString state = property("state").toString();
+        const bool running = state == QLatin1String("running");
+        const bool waiting = state == QLatin1String("waiting");
+        const QColor tone = running ? pal.statusRunningText
+                            : waiting ? pal.statusWaitingText
+                            : pal.statusDot;
+        for (QLabel* label : {m_dot, m_text}) {
+            QPalette p = label->palette();
+            p.setColor(QPalette::WindowText, tone);
+            label->setPalette(p);
+        }
+        QFont dotF;
+        dotF.setPixelSize(UiScale::scaled(11));
+        dotF.setFamily(QStringLiteral("Segoe UI"));
+        m_dot->setFont(dotF);
+        QFont textF;
+        textF.setPixelSize(UiScale::scaled(12));
+        textF.setFamily(QStringLiteral("Segoe UI"));
+        textF.setBold(running || waiting);
+        m_text->setFont(textF);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        Q_UNUSED(event);
+        const QString state = property("state").toString();
+        if (state != QLatin1String("running") && state != QLatin1String("waiting"))
+            return; // idle 行底透明（原 QSS 基础规则）
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+        p.setPen(Qt::NoPen);
+        p.setBrush(state == QLatin1String("running") ? pal.statusRunningBg : pal.statusWaitingBg);
+        p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 5, 5);
     }
 
 private:
@@ -307,29 +565,100 @@ int markWidth() { return UiScale::scaled(kMarkWidth); }
 // 只会让改边距时其中一份静默失效。
 constexpr int kBodyHPadding = 4;     // 节体左右缘修正
 
+// 任务/队友/goal/后台/cron 行面板（#sbRow）：仅 active 态有淡染底（圆角 5，paintEvent
+// 承担）；mark/text 色按 status（active/done/failed/其余=基础）经 applyColors 重设。
+// 行内字体（12px Segoe UI，active 的 text 加粗）与文字色随主题经 applyColors。
+class RowPanel : public QWidget {
+public:
+    RowPanel(const char* propName, const QString& propValue) : QWidget(nullptr) {
+        setObjectName(QStringLiteral("sbRow"));
+        setProperty(propName, propValue);
+        setFixedHeight(rowHeight());
+        auto* h = new QHBoxLayout(this);
+        h->setContentsMargins(8, 0, 8, 0);
+        h->setSpacing(6);
+        // noqss 对齐批：主题联动自治（首刷在 m_mark/m_text 就位前安全——applyColors
+        // 有空指针卫兵；makeRow 落完子件后会再显式调一次 applyColors 收敛）
+        ThemeAware::followTheme(this, [this] { applyColors(); });
+    }
+
+    QLabel* addMark(const QString& markText) {
+        auto* mark = new QLabel(markText, this);
+        mark->setObjectName(QStringLiteral("sbMark"));
+        mark->setFixedWidth(markWidth());
+        mark->setAlignment(Qt::AlignCenter);
+        m_mark = mark;
+        return mark;
+    }
+
+    QLabel* addText(const QString& text) {
+        auto* textLabel = new QLabel(this);
+        textLabel->setObjectName(QStringLiteral("sbText"));
+        textLabel->setTextFormat(Qt::PlainText);
+        textLabel->setText(text);
+        m_text = textLabel;
+        return textLabel;
+    }
+
+    /// noqss 对齐批：mark/text palette + active 加粗（原 #sbRow[status=...] 选择器组）
+    void applyColors() {
+        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+        const QString status = property("status").toString();
+        const bool active = status == QLatin1String("active");
+        const bool done = status == QLatin1String("done");
+        const bool failed = status == QLatin1String("failed");
+        const QColor mark = failed ? pal.rowFailedMark
+                            : done  ? pal.rowDoneMark
+                            : active ? pal.rowActiveMark
+                            : pal.rowMark;
+        const QColor text = active ? pal.rowActiveText
+                            : (done || failed) ? pal.rowDoneText
+                            : pal.rowText;
+        auto setLabel = [](QLabel* label, const QColor& color, bool bold) {
+            QPalette p = label->palette();
+            p.setColor(QPalette::WindowText, color);
+            label->setPalette(p);
+            QFont f = label->font();
+            f.setBold(bold);
+            f.setPixelSize(UiScale::scaled(12));
+            f.setFamily(QStringLiteral("Segoe UI"));
+            label->setFont(f);
+        };
+        if (m_mark) setLabel(m_mark, mark, false);
+        if (m_text) setLabel(m_text, text, active);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        Q_UNUSED(event);
+        if (property("status").toString() != QLatin1String("active"))
+            return; // 基础/done/failed 行无底色（原 QSS 基础规则 transparent）
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(sidebarPalette(FluThemeUtils::getUtils()->getTheme()).rowActiveBg);
+        p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 5, 5);
+    }
+
+private:
+    QLabel* m_mark = nullptr;
+    QLabel* m_text = nullptr;
+};
+
 /// 生成一行「状态点 + 文本」：propName/propValue 决定 QSS 属性着色（如 status=…），
 /// 文本按 avail 宽度截断省略，tooltip 保留全文
 QWidget* makeRow(const char* propName, const QString& propValue,
                  const QString& markText, const QString& fullText,
                  int availWidth, Qt::TextElideMode mode) {
-    auto* row = new QWidget;
-    row->setObjectName(QStringLiteral("sbRow"));
-    row->setProperty(propName, propValue);
-    row->setFixedHeight(rowHeight());
-    auto* h = new QHBoxLayout(row);
-    h->setContentsMargins(8, 0, 8, 0);
-    h->setSpacing(6);
-    auto* mark = new QLabel(markText, row);
-    mark->setObjectName(QStringLiteral("sbMark"));
-    mark->setFixedWidth(markWidth());
-    mark->setAlignment(Qt::AlignCenter);
-    auto* text = new QLabel(row);
-    text->setObjectName(QStringLiteral("sbText"));
-    text->setTextFormat(Qt::PlainText);
-    text->setText(QFontMetrics(text->font()).elidedText(fullText, mode, qMax(availWidth, 60)));
+    auto* row = new RowPanel(propName, propValue);
+    auto* mark = row->addMark(markText);
+    auto* text = row->addText(QFontMetrics(mark->font()).elidedText(fullText, mode, qMax(availWidth, 60)));
     text->setToolTip(fullText);
+    auto* h = static_cast<QBoxLayout*>(row->layout());
     h->addWidget(mark);
     h->addWidget(text, 1);
+    row->applyColors();
     return row;
 }
 
@@ -352,8 +681,8 @@ void clearRows(QVBoxLayout* list) {
 
 SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("SessionSidebar"));
-    // 自定义 QWidget 子类默认不渲染 QSS 盒模型（背景/边框），必须显式开启
-    setAttribute(Qt::WA_StyledBackground, true);
+    // noqss 对齐批：面板底 rgb 与顶边 1px 描边由 paintEvent 承担（原 WA_StyledBackground
+    // + QSS 盒模型链路退役）
     setFixedWidth(LayoutConst::kSidebarWidth);
 
     auto* root = new QVBoxLayout(this);
@@ -400,6 +729,9 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // noqss 对齐批：垂直滚动条换 SlimScrollBar（原 #sbScroll QScrollBar 组 QSS 规则的
+    // 自绘等价：track 透明、handle 6px 圆角 3）
+    scroll->setVerticalScrollBar(new SlimScrollBar(scroll));
     auto* inner = new QWidget;
     inner->setObjectName(QStringLiteral("sbScrollInner"));
     auto* iv = new QVBoxLayout(inner);
@@ -475,8 +807,10 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     // 状态灯初值：构造期就落到「空闲」态并写好文案，否则面板首帧是一行没有文字的空灯行
     applyRunState();
 
-    // 主题挂接惯例：构造函数末尾 bind；extraRefresh 重取按主题着色的 chevron 图标
-    ThemeAware::bind(QStringLiteral("SessionSidebar.qss"), this, [this] {
+    // noqss 对齐批：主题联动经 followTheme——全卡配色 applyAllColors + 按主题着色的
+    // chevron 图标重取
+    ThemeAware::followTheme(this, [this] {
+        applyAllColors();
         refreshIcons();
     });
 }
@@ -792,6 +1126,71 @@ void SessionSidebar::applyRunState() {
     } else {
         m_statusRow->setState(QStringLiteral("idle"), tr("空闲"));
     }
+}
+
+// noqss 对齐批：面板底 rgb + 顶边 1px 描边（原 QSS #SessionSidebar 的 background/border-top；
+// 分层设计依据——「左导航带 / 中内容列 / 右侧栏 243」三道分层靠色差而非线——逐字保留）
+void SessionSidebar::paintEvent(QPaintEvent* event)
+{
+    Q_UNUSED(event);
+    QPainter p(this);
+    const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+    p.fillRect(rect(), pal.panelBg);
+    p.setPen(pal.panelTopLine);
+    p.drawLine(rect().topLeft(), rect().topRight());
+}
+
+// noqss 对齐批：全侧栏配色（原 SessionSidebar.qss 的 color/font 全部代码化）。
+// 结构分四层：① 静态 QLabel palette + 字体（Segoe UI 12/15、Consolas 11/12、italic 空态）；
+// ② separator/palTitle 两构造局部件经 findChild 补；③ 各内部类 applyThemeColors；
+// ④ 五个动态行列表逐行 RowPanel::applyColors。
+void SessionSidebar::applyAllColors()
+{
+    const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
+    auto setLabel = [](QLabel* label, const QColor& color, QFont font) {
+        QPalette p = label->palette();
+        p.setColor(QPalette::WindowText, color);
+        label->setPalette(p);
+        label->setFont(font);
+    };
+    auto segoe = [this](int px, bool bold = false, bool italic = false) {
+        QFont f;
+        f.setPixelSize(UiScale::scaled(px));
+        f.setBold(bold);
+        f.setItalic(italic);
+        f.setFamily(QStringLiteral("Segoe UI"));
+        return f;
+    };
+    auto consolas = [this](int px) {
+        QFont f;
+        f.setPixelSize(UiScale::scaled(px));
+        f.setFamily(QStringLiteral("Consolas"));
+        return f;
+    };
+
+    if (auto* panelTitle = findChild<QLabel*>(QStringLiteral("sbPanelTitle")))
+        setLabel(panelTitle, pal.panelTitle, segoe(12, true));
+    setLabel(m_titleLabel, pal.sessTitle, segoe(15, true));        // sbSessTitle
+    setLabel(m_modelLabel, pal.sessModel, consolas(12));           // sbSessModel
+    if (auto* separator = findChild<QWidget*>(QStringLiteral("sbSeparator"))) {
+        QPalette p = separator->palette();
+        p.setColor(QPalette::Window, pal.separator);
+        separator->setPalette(p);
+        separator->setAutoFillBackground(true);
+    }
+    setLabel(m_contextNumbers, pal.numbers, consolas(11));         // ctxNumbers
+    setLabel(m_todoEmpty, pal.emptyHint, segoe(12, false, true));  // sbEmptyHint
+    // 空态提示的 padding-left: 8px（原 QSS）由 contentsMargins 承担
+    m_todoEmpty->setContentsMargins(8, 0, 0, 0);
+    setLabel(m_footerDir, pal.footerDir, consolas(11));            // sbFooterDir
+    setLabel(m_footerVersion, pal.footerVersion, consolas(11));    // sbFooterVersion
+
+    for (SidebarSection* section : {m_contextSection, m_statusSection, m_todoSection,
+                                    m_teammateSection, m_goalSection, m_bgSection, m_cronSection})
+        section->applyThemeColors(FluThemeUtils::getUtils()->getTheme());
+    m_statusRow->applyColors();
+    // 动态行（RowPanel）已各自挂 followTheme 自治重配色——此处无需遍历
+    //（qobject_cast 要求目标带 Q_OBJECT，文件内辅助类刻意不带，勿改回遍历方案）。
 }
 
 void SessionSidebar::refreshIcons() {
