@@ -2787,3 +2787,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **工作区改动收录**：会话中发现折叠卡 4 文件的未提交改动（m_content 成员 \QTextBrowser* → InsetBrowser*\ 收紧，Thinking/Tool 的 refreshTheme 去 static_cast 向下转型）——非本代理产出，经构建零 error + 无夹具 ctest \pass=4060 fail=0 skip=36\ 与基线一致验证完整可用后如实收录提交。
 - **打包重记**：\cpack --config build/CPackConfig.cmake -B build\（CPACK_EXIT=0）→ \uild/lite-harness-s18.8.5-win64.zip\ **56,741,197 字节、74 条目**、顶层单目录、config 条目 0、qm 30、zip 内 exe 与 \uild/bin\ 等大（**36,454,912 字节**，含类型收紧重构）。
 - **本批未发布**。
+## 修复登记：侧栏收起钮原生样式浅底（2026-12-27）
+
+- **触发**：用户真机截图续报右侧面板「颜色不一致」，红框标注两处：① 面板头部行右侧（收起钮区域）浅色圆角块；② 「状态」节空闲行右侧浅色圆角块。
+- **红框①根因（已修）**：`m_hideBtn`（QToolButton）在原 `#sidebarHideBtn { background: transparent; border: none; border-radius: 4px; padding: 2px }` 退役后**裸奔走原生 QStyle 绘制**（Win11 style 给 QToolButton 静止态画圆角浅底，与面板底 32,32,32 形成色差）。批 1 色板备了 `btnHoverBg/btnPressedBg` 三态但**消费点为零**（漏接）。修复：文件内 `HideButton` 自绘辅助类（常态透明、hover/pressed 圆角 4 淡染、图标 drawPixmap 居中），构造处替换并去 `setAutoRaise`。
+- **红框②（待定位）**：静态推演穷尽未定位——StatusRow paintEvent idle 态不画（透明）、构造无 autofill、内部全 QLabel；全文件 autofill 仅 separator 一处（1px 线正常）；body/inner/viewport 透明链在批 5 修复（viewport autofill false）后成立；色板 `sidebarPalette` 逐值对照原 QSS 无偏差。**候选仅剩运行态来源**（focus 淡染/状态残留/用户侧因素），需要用户提供浅色块在 hover/点击下的行为或放大截图再定位。
+- **编辑失误登记（同轮自纠）**：插 HideButton 时 old_string 选了 SlimScrollBar 类声明头而 new_string 未带回原文——SlimScrollBar 类体悬空，下一轮回读当场发现并补回声明头（构建零 error 复核）。
+- **验证**：全目标增量构建 `BUILD_EXIT=0` 零 error；无夹具 ctest `pass=4060 fail=0 skip=36` 与基线一致；重新 cpack 覆盖交付包（含红框①修复）。
+- **本批未发布**。
