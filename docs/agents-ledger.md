@@ -2764,3 +2764,11 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **验证**：重配置 `RECONF_EXIT=0`（GLOB 变化：StyleSheetUtils.h 删除 + QSS 资源清空）+ 全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——修复守护断言后两口径与基线逐字一致（fail=1 为 worktree 门④ 8.3 短名环境既有失败，前批 stash 对照已实证）。
 - **观感回归风险（待真机冒烟）**：导航带/滚动条 trunk 色（代码化后零色值变化，风险在时序——主题切换瞬间 FluentUI 先按原生色重设 trunk、下一拍主仓归一，理论上有单帧闪色窗口）；SettingsPage 页面底（BasePage paintEvent 与原 QSS 同值同绘）。
 - **本批未发布**。
+
+## 登记：noqss 全链迁移后本地打包（2026-12-27）
+
+- **授权口径**：用户本轮要求「打包下」——仅本地打包，**未授权发布**（agents-release.md：批次完成/cpack 出包不构成授权），`project VERSION` 不动（当前 18.8.5）、包名沿用旧串、不打 tag。
+- **产物**：`cpack --config build/CPackConfig.cmake -B build`（CPACK_EXIT=0）→ `build/lite-harness-s18.8.5-win64.zip` **56,740,510 字节、74 条目**、顶层仅 `lite-harness-s18.8.5-win64/`、**config 条目 0**、qm 30、zip 内 exe 与 `build/bin` 等大（**36,453,888 字节**，本轮批 5 构建产物 MTIME 2026-12-27 13:27:43）。**条目数实测重记：74**（上一次本地登记 s18.8.2 为 75，差 1 条来源未逐条定位——两次打包间 FluentUI 子模块已换到 noqss 对齐版（58902dd1→e8dfbdd0）且主仓删了 QSS 资源，包内容物集合有变属预期；本地包与 CI 资产两产物分开登记口径不变）。
+- **构建树**：打包前全目标增量构建 `BUILD_EXIT=0`（全部 up-to-date，exe 为批 5 提交 3ab73ea 的构建产物）；工作区干净（打包登记随本笔 docs 提交）。
+- **待办遗留**：3ab73ea（QSS 链退役）+ 本笔登记因 github.com:443 网络中断未推送（TCP443=False 反复实测），网络恢复后 `git push` 即可（远端当前 7dc2d19）。真机冒烟未做——noqss 全仓迁移的观感回归风险清单见前批登记（气泡圆角对齐/补全弹窗 hover/导航 trunk 时序单帧闪色窗口）。
+- **本批未发布**。
