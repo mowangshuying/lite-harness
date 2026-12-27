@@ -2718,3 +2718,14 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **可选后续（未实施）**：主仓自有组件去 QSS 走 FluStylePainter 路线（`standardButtonColors(theme)` 工厂公开可调、utils 在 include 路径）——但色板值是 fork gallery 原生观感（非主仓定制语义色），观感变化需用户裁决；17 个自有组件 QSS 继续有效，不构成必须迁移。
 - **本批未发布**。
 
+
+## 登记：主仓自有组件去 QSS 迁移——输入框/补全弹窗/对话框/发起页/工作目录条/页面基类（2026-12-26）
+
+- **范围**（承 FluentUI 子模块 noqss 对齐批的后续，组件cpp 匿名区三主题色组范式）：`BasePage`（页面底/1px 边框/左上圆角 8 迁 `paintEvent` 自绘，`ThemeColors.h` 新增 `pageBg`/`pageBorder` 单源 token）、`LiteHarness`（窗口底经 palette+autofill，`#titleBar color:white` 与 chromePalette 前景真值源重复后退役，NavAlign 双拍重放保留在 followTheme）、`ChatMsgEdit`（外壳自绘圆角 10+2px 边框+焦点态，`#textEdit` 底/字/placeholder/禁用四态迁 palette）、`SlashCommandPopup`（面板圆角 8 自绘，行选中底迁文件内 `CompletionRow` 辅助类 paintEvent，两段文字 palette+代码字号）、`InputDialog`（遮罩 autofill palette，`CenterCard`/`BottomBar` 文件内辅助类自绘圆角，两段 label palette+字号）、`WorkDirPathBar`（`workDir*` 配色自挂 followTheme 自治——原 NewChatPage.qss/ChatSessionPage.qss 后代选择器两页同值，收口本组件；浏览钮迁 `BrowseButton` 自绘三态）、`NewChatPage`（首块与 BasePage 同值故由基类 paintEvent 承担，英雄区两段文字 palette+代码字号）。三主题色值全部 1:1 翻译 `stylesheet/<theme>/*.qss` 现值，出处注释留档。
+- **范式要点**：`ThemeAware::followTheme`（bind 去形态）首刷+themeChanged 重放；paintEvent 侧主题现取（`FluThemeUtils::getUtils()->getTheme()`）；代码字号走第三生效面——`UiScale::scaledSize(base, UiScale::runtimeFontScalePercent())` 启动快照（登记范式 `WorkDirPathBar::secondaryPixelSize`），原 QSS `font-size` 不再经 bind 改写。
+- **用户红线落地**：ChatMsgEdit 禁用态（turn busy）只降一档字色、底色沿用正常态——`QPalette::Disabled` 组 `Base` 显式设同正常底（Qt 否则会自动把 Disabled Base 合成灰色），placeholder 禁用下不变；placeholder 色自本批起走 `QPalette::PlaceholderText` 角色（原 QSS 注释「palette 会被 re-polish 覆盖故只能 QSS 着色」的障碍随 QSS 退役消失）。
+- **坑登记**：① `edit_file` 在构造函数中段插入新函数体（把 `}` 与 paintEvent 插在构造尾 connect 之前）造成函数截断——大段替换前先确认锚点之后的残余代码归属，插入位置错误当场被构造尾回读核验拦下并修正；② 文件内辅助类（`CompletionRow`/`CenterCard`/`BottomBar`/`BrowseButton`）刻意不带 Q_OBJECT，`qobject_cast` 只有「辅助类 → Qt 基类」方向合法（目标类须带 Q_OBJECT），反向即编译失败——事件过滤器的 watched 匹配全部 cast 到 `QWidget*`；③ `QPainterPath` 须显式 include（InputDialog BottomBar 圆角路径，BasePage 首轮构建失败同因）。
+- **测试**：`tst_slashcompletion` 守护断言随链路更新——「the popup loads its QSS through ThemeAware」（钉 `bind("SlashCommandPopup.qss"`) 改为「the popup follows theme changes without QSS」（钉 `followTheme`），断言总数不变。
+- **验证**：全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——两口径与上一批（判据抽头批）登记基线**逐字一致**，判据面零回归（带夹具 fail=1 为 worktree「门④ canonical: 8.3 短名」环境既有失败，该批已以 stash 基线重编同形复现实证，非本批回归）。CI `LITE_TEST_MIN_PASS` 不动。
+- **观感回归风险（待真机冒烟）**：自绘圆角/边框与 QSS 盒模型的半像素差、补全弹窗 hover 选中手感、路径条浏览钮 hover 淡染——色值逐项同源，几何参数（圆角 8/10/4、边框 1/2px）照抄 QSS 现值。
+- **本批未发布**。

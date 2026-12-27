@@ -42,6 +42,7 @@
 #include "ThemeAware.h"
 #include <FluScrollBar.h>        // 导航列内浮动滚动条（底色对齐追加块的目标控件）
 #include "StyleSheetUtils.h"     // getStyleSheetDir/getQssByFileName：按 dir/theme/文件名 读追加块原文
+#include "ThemeColors.h"         // noqss 对齐批：窗口底色单源（pageBg）
 #include <QTimer>   // singleShot(0) 延一拍执行磁盘数据目录递归删除
 #include <QDebug>   // qWarning：目录删除失败仅告警容忍（外部编辑器占用等）
 #include <algorithm> // std::stable_sort（Qt6 已移除 qStableSort）
@@ -189,13 +190,22 @@ void LiteHarness::setupConnections()
     // 标题栏着色非 QSS 可表达（chromePalette API），保留在本槽；窗口 QSS 样板收敛到 ThemeAware::bind
     onThemeChanged();
     connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [this](FluTheme) { onThemeChanged(); });
-    // extraRefresh = 导航底色对齐追加块（窗口级 QSS 压不过 FluentUI 控件自身表，见 applyNavAlignOverrides 注释）。
-    // 时序双保险：
-    //  - bind 首次 apply 时同步执行一次——此刻各控件构造期自加载的自身表已就位，直接追加，首帧即正确底色；
-    //  - 每次 apply（含 themeChanged）再排一个 singleShot(0)——FluThemeUtils::setTheme 把「emit themeChanged +
-    //    代理批处理 flush（用纯文件内容重写控件自身表）」打包在同一个 queued lambda 里，本回调在该 lambda
-    //    执行中排队，必然落在 flush 之后重放追加，抵消代理重写、且晚于 nav/滚动条各自的连接（构造更早）。
-    ThemeAware::bind("LiteHarness.qss", this, [this] {
+    // noqss 对齐批：LiteHarness.qss 退役——窗口本体底色（= 内容页基准）经 palette 承担；
+    // 原 dark/aod 的 #titleBar color:white 与 onThemeChanged 里 chromePalette 前景色
+    //（light=black/dark=white）重复，安全退役。导航底色对齐追加块（窗口级 QSS 压不过
+    // FluentUI 控件自身表，见 applyNavAlignOverrides 注释）保留，时序双保险：
+    //  - followTheme 首刷 refresh 时同步执行一次——此刻各控件构造期自加载的自身表已就位，直接追加，首帧即正确底色；
+    //  - 每次 themeChanged 再排一个 singleShot(0)——FluThemeUtils::setTheme 把「emit themeChanged +
+    //    flush」打包在同一个 queued lambda 里，本回调在该 lambda 执行中排队，必然落在 flush 之后
+    //    重放追加，抵消代理重写、且晚于 nav/滚动条各自的连接（构造更早）。
+    QPalette windowPal = palette();
+    windowPal.setColor(QPalette::Window, ThemeColors::pageBg(FluThemeUtils::getUtils()->getTheme()));
+    setPalette(windowPal);
+    setAutoFillBackground(true);
+    ThemeAware::followTheme(this, [this] {
+        QPalette windowPal = palette();
+        windowPal.setColor(QPalette::Window, ThemeColors::pageBg(FluThemeUtils::getUtils()->getTheme()));
+        setPalette(windowPal);
         applyNavAlignOverrides();
         QTimer::singleShot(0, this, [this] { applyNavAlignOverrides(); });
     });

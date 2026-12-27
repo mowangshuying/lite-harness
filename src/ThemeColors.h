@@ -85,4 +85,28 @@ inline QColor statusStripText(FluTheme theme)
     }
 }
 
+// ---- 内容页基准底/描边（出处 stylesheet/<theme>/BasePage.qss；多组件注释引用的
+// 「页底 249 / 40 / 33,37,43」与描边基准 229/69/71,74,79 均为此处同源 token）----
+inline QColor pageBg(FluTheme theme)
+{
+    switch (theme)
+    {
+    case FluTheme::Dark:        return QColor(40, 40, 40);
+    case FluTheme::AtomOneDark: return QColor(40, 44, 52);
+    case FluTheme::Light:
+    default:                    return QColor(249, 249, 249);
+    }
+}
+
+inline QColor pageBorder(FluTheme theme)
+{
+    switch (theme)
+    {
+    case FluTheme::Dark:        return QColor(69, 69, 69);
+    case FluTheme::AtomOneDark: return QColor(71, 74, 79);
+    case FluTheme::Light:
+    default:                    return QColor(229, 229, 229);
+    }
+}
+
 } // namespace ThemeColors

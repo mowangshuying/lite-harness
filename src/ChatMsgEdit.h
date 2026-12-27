@@ -14,6 +14,7 @@ class FluComboBox;
 class SlashCommandPopup;
 class QHBoxLayout;
 class QHideEvent;
+class QPaintEvent;
 class QPushButton;
 
 class ChatMsgEdit : public FluWidget
@@ -51,6 +52,9 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    /// noqss 对齐批：外壳底色/2px 边框/圆角 10 + 焦点态边框色由本函数自绘
+    /// （原 ChatMsgEdit.qss 退役；焦点态经 m_focused 标志驱动重绘）
+    void paintEvent(QPaintEvent *event) override;
 
 signals:
     // s18.6 图片输入批：签名多了一个待发图片清单。空清单时下游行为与改造前逐字相同
@@ -114,6 +118,9 @@ private:
     // 由 eventFilter 里的 QEvent::InputMethod 按 preeditString 是否非空写入，
     // FocusOut 复位；Enter 分支只读不写（见 .cpp 口径说明）
     bool m_imeComposing = false;
+    // 输入框焦点态（noqss 对齐批，原 QSS focused 属性退役）：eventFilter 的
+    // FocusIn/FocusOut 写入并 update()，paintEvent 据此选边框色（焦点色/常态色）
+    bool m_focused = false;
 
     // ---- s18.10 输入框 `/` 补全弹窗 ----
     // 懒创建（首次需要时才 new）：构造期窗口祖先链还没成形，弹窗要在 showAbove 里挂到

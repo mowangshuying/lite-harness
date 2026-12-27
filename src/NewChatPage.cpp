@@ -16,6 +16,49 @@
 #include "LayoutConstants.h"
 #include "ThemeAware.h"
 #include "WorkDirPathBar.h"
+#include "UiScale.h" // noqss 对齐批：代码字号自接启动快照（第三生效面）
+#include <FluThemeUtils.h> // noqss 对齐批：refresh 现取主题
+
+// ---- noqss 对齐批：英雄区两段文字三主题色板（1:1 翻译 stylesheet/<theme>/NewChatPage.qss
+// 的 QLabel#welcomeLabel / #subtitleLabel；QSS 文件随迁移退役，出处在此留档）----
+namespace {
+
+struct HeroLook
+{
+    QColor welcome;  // #welcomeLabel color（26px 600）
+    QColor subtitle; // #subtitleLabel color（15px，比问候语低一档）
+};
+
+inline HeroLook heroLook(FluTheme theme)
+{
+    HeroLook l;
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        l.welcome = QColor(200, 200, 200); l.subtitle = QColor(185, 185, 185);
+        break;
+    case FluTheme::AtomOneDark:
+        l.welcome = QColor(171, 178, 191); l.subtitle = QColor(158, 166, 180);
+        break;
+    case FluTheme::Light:
+    default:
+        l.welcome = QColor(50, 50, 50);   l.subtitle = QColor(96, 96, 96);
+        break;
+    }
+    return l;
+}
+
+// 原 QSS font-size（三主题同值）；代码字号第三生效面：setFont 不经 bind 的 QSS
+// 字号改写，必须自接启动快照（登记范式 WorkDirPathBar::secondaryPixelSize）
+constexpr int kWelcomeBasePx = 26;
+constexpr int kSubtitleBasePx = 15;
+
+inline int scaledHeroPx(int basePx)
+{
+    return UiScale::scaledSize(basePx, UiScale::runtimeFontScalePercent());
+}
+
+} // namespace
 
 // 居中行容器：列 widget 以 stretch 1 铺满行，两侧留白由 resizeEvent 手动写入布局
 // 边距，列宽靠 maximumWidth 封顶（宽窗定宽居中、窄窗吃满）。水平 Ignored 策略令
@@ -51,11 +94,11 @@ NewChatPage::NewChatPage(QWidget *parent) : BasePage(parent)
     heroLayout->addWidget(iconLabel, 0, Qt::AlignHCenter);
 
     m_welcomeLabel = new QLabel(tr("开始新对话"), this);
-    m_welcomeLabel->setObjectName("welcomeLabel"); // 颜色/字号见 stylesheet/<theme>/NewChatPage.qss
+    m_welcomeLabel->setObjectName("welcomeLabel"); // 颜色/字号见构造尾 followTheme（noqss 对齐批）
     heroLayout->addWidget(m_welcomeLabel, 0, Qt::AlignHCenter);
 
     m_subtitleLabel = new QLabel(tr("选择一个工作目录，开始与 lite-harness 对话"), this);
-    m_subtitleLabel->setObjectName("subtitleLabel"); // 比问候语低一档的次要灰字
+    m_subtitleLabel->setObjectName("subtitleLabel"); // 比问候语低一档的次要灰字（色板 heroLook）
     heroLayout->addWidget(m_subtitleLabel, 0, Qt::AlignHCenter);
 
     // —— 输入区（贴底）：ChatMsgEdit 在上、工作目录路径条在下，同栏同宽 ——
@@ -110,9 +153,28 @@ NewChatPage::NewChatPage(QWidget *parent) : BasePage(parent)
     vMainLayout->addWidget(makeCenteringRow(m_inputDock, this, &m_dockRowLayout), 0);
     vMainLayout->addSpacing(24);
 
-    // 页面级 QSS：bind 完成首载与 themeChanged 联动（BasePage 构造期不再虚调用，
-    // 见其注释；旧「构造尾 onThemeChanged() + 派生链调 BasePage」由这一行等价取代）
-    ThemeAware::bind("NewChatPage.qss", this);
+    // 页面主题联动（noqss 对齐批）：NewChatPage.qss 退役——页面底/1px 边框/左上圆角 8
+    // 已由 BasePage::paintEvent 自绘（原首块色值与其逐项一致：pageBg/pageBorder），
+    // welcome/subtitle 两段文字的 palette 字色 + 代码字号在此收口（色板 heroLook）；
+    // workDir 路径条配色由 WorkDirPathBar 自挂 followTheme 自治，本页不再过问。
+    // BasePage 构造期不再虚调用（见其注释），首刷由本行承担
+    ThemeAware::followTheme(this, [this] {
+        const HeroLook look = heroLook(FluThemeUtils::getUtils()->getTheme());
+        QPalette pal = m_welcomeLabel->palette();
+        pal.setColor(QPalette::WindowText, look.welcome);
+        m_welcomeLabel->setPalette(pal);
+        QFont font = m_welcomeLabel->font();
+        font.setPixelSize(scaledHeroPx(kWelcomeBasePx));
+        font.setWeight(QFont::DemiBold); // 原 QSS font-weight: 600
+        m_welcomeLabel->setFont(font);
+
+        QPalette subPal = m_subtitleLabel->palette();
+        subPal.setColor(QPalette::WindowText, look.subtitle);
+        m_subtitleLabel->setPalette(subPal);
+        QFont subFont = m_subtitleLabel->font();
+        subFont.setPixelSize(scaledHeroPx(kSubtitleBasePx));
+        m_subtitleLabel->setFont(subFont);
+    });
 }
 
 void NewChatPage::resizeEvent(QResizeEvent *event)

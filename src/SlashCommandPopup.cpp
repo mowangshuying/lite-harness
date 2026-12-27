@@ -5,9 +5,12 @@
 #include "ThemeAware.h"
 #include "UiScale.h"
 
+#include <FluThemeUtils.h> // noqss 对齐批：paintEvent/styleLabels 现取主题
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QVBoxLayout>
 
 namespace {
@@ -15,6 +18,91 @@ namespace {
 // 否则算出来的面板高度和实际行高对不上。UiScale 是启动快照，两处现取同值。
 int popupRowHeight() { return UiScale::scaled(LayoutConst::kCompletionRowHeight); }
 int popupPadding() { return UiScale::scaled(4); }
+
+// ---- noqss 对齐批：SlashCommandPopup 三主题色板（1:1 翻译
+// stylesheet/<theme>/SlashCommandPopup.qss；QSS 文件随迁移退役，出处在此留档）----
+struct PopupLook
+{
+    QColor bg;          // SlashCommandPopup{background-color}
+    QColor border;      // SlashCommandPopup{border: 1px solid …}
+    QColor selectedRow; // #completionRow[selected="true"]{background-color}
+    QColor nameText;    // #completionName{color}
+    QColor descText;    // #completionDesc{color}
+};
+
+inline PopupLook popupLook(FluTheme theme)
+{
+    PopupLook l;
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        l.bg = QColor(58, 58, 58);             l.border = QColor(255, 255, 255, 70);
+        l.selectedRow = QColor(74, 74, 74);    l.nameText = QColor(255, 255, 255);
+        l.descText = QColor(190, 190, 190);
+        break;
+    case FluTheme::AtomOneDark:
+        l.bg = QColor(58, 64, 74);             l.border = QColor(255, 255, 255, 70);
+        l.selectedRow = QColor(76, 84, 98);    l.nameText = QColor(255, 255, 255);
+        l.descText = QColor(196, 204, 214);
+        break;
+    case FluTheme::Light:
+    default:
+        l.bg = QColor(255, 255, 255);          l.border = QColor(0, 0, 0, 42);
+        l.selectedRow = QColor(241, 242, 244); l.nameText = QColor(26, 26, 26);
+        l.descText = QColor(104, 104, 104);
+        break;
+    }
+    return l;
+}
+
+// 原 QSS 几何/字号常量（三主题同值）。dark/aod「面板提亮一档 + 边框加强与消息区
+// 背景拉开对比」的真机修正在上述色值里原样保留
+constexpr int kPopupRadius = 8; // SlashCommandPopup{border-radius}
+constexpr int kRowRadius = 4;   // #completionRow{border-radius}
+constexpr int kNameBasePx = 13; // #completionName{font-size}（600 字重，随行高 30→24 收窄）
+constexpr int kDescBasePx = 12; // #completionDesc{font-size}（边缘文字下限）
+
+// 代码字号第三生效面：setFont 不经 ThemeAware::bind 的 QSS 字号改写，必须自接
+// 启动快照（禁现取 fontScalePercent()，登记范式同 WorkDirPathBar::secondaryPixelSize）
+inline int scaledLabelPx(int basePx)
+{
+    return UiScale::scaledSize(basePx, UiScale::runtimeFontScalePercent());
+}
+
+// 行容器（文件内辅助类，**刻意不带 Q_OBJECT**：无信号槽省 moc；eventFilter 侧
+// qobject_cast 的目标是 QWidget 基类，不受「目标类须带 Q_OBJECT」限制——坑：cast 到
+// 本类才需要它）。noqss 对齐批：原 #completionRow[selected="true"] 的动态属性 +
+// unpolish/polish 链路随 QSS 退役，选中底色（圆角 4）由 paintEvent 按主题现取，
+// setSelected 标志驱动重绘；主题切换由弹窗本体的 followTheme refresh 逐行 update。
+class CompletionRow : public QWidget
+{
+public:
+    explicit CompletionRow(QWidget *parent = nullptr) : QWidget(parent) {}
+
+    void setSelected(bool selected)
+    {
+        if (m_selected == selected)
+            return;
+        m_selected = selected;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        if (!m_selected)
+            return; // 非选中行原 QSS 即 transparent 底，不画
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(popupLook(FluThemeUtils::getUtils()->getTheme()).selectedRow);
+        painter.drawRoundedRect(rect(), kRowRadius, kRowRadius);
+    }
+
+private:
+    bool m_selected = false;
+};
 } // namespace
 
 SlashCommandPopup::SlashCommandPopup(QWidget *parent) : QFrame(parent)
@@ -34,7 +122,15 @@ SlashCommandPopup::SlashCommandPopup(QWidget *parent) : QFrame(parent)
     m_rowsLayout->setSpacing(0);
 
     hide();
-    ThemeAware::bind("SlashCommandPopup.qss", this);
+    // noqss 对齐批：SlashCommandPopup.qss 退役——面板底/1px 边框/圆角 8 与行选中底
+    // 由 paintEvent 自绘（色板 popupLook，主题现取）；行内两段文字的 palette 字色 +
+    // 代码字号在 styleLabels 收口，建行后与主题切换各刷一次
+    ThemeAware::followTheme(this, [this] {
+        styleLabels();
+        for (QWidget *row : m_rows)
+            row->update();
+        update();
+    });
 }
 
 void SlashCommandPopup::setCandidates(const QVector<SlashCompletion::Candidate> &candidates)
@@ -90,11 +186,10 @@ void SlashCommandPopup::rebuildRows()
     for (int i = 0; i < m_candidates.size(); ++i)
     {
         const SlashCompletion::Candidate &candidate = m_candidates.at(i);
-        auto *row = new QWidget(this);
+        auto *row = new CompletionRow(this);
         row->setObjectName("completionRow");
         row->setAttribute(Qt::WA_TransparentForMouseEvents, false);
         row->setFixedHeight(rowHeight);
-        row->setProperty("selected", false);
         auto *rowLayout = new QHBoxLayout(row);
         // 行内左右留白与命令名/说明的间距随行高一起收窄（10 配 30 行高、8 配 24 行高）
         rowLayout->setContentsMargins(UiScale::scaled(8), 0, UiScale::scaled(8), 0);
@@ -113,22 +208,51 @@ void SlashCommandPopup::rebuildRows()
         m_rowsLayout->addWidget(row);
         m_rows.append(row);
     }
+    // 行内文字配色/字号统一收口（建行后首刷；主题切换经构造尾 followTheme 的 refresh 再刷）
+    styleLabels();
 }
 
 void SlashCommandPopup::applySelection()
 {
     for (int i = 0; i < m_rows.size(); ++i)
     {
-        QWidget *row = m_rows.at(i);
-        row->setProperty("selected", i == m_selected);
-        // 动态属性驱动的 QSS 必须重 polish，否则选中高亮不刷新（FluentUI 同款做法）
-        row->style()->unpolish(row);
-        row->style()->polish(row);
+        // noqss 对齐批：原 selected 动态属性 + unpolish/polish 喂 QSS 属性选择器的
+        // 链路随 QSS 退役，改 CompletionRow::setSelected（标志位 + update 重绘）
+        static_cast<CompletionRow *>(m_rows.at(i))->setSelected(i == m_selected);
+    }
+}
+
+void SlashCommandPopup::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const PopupLook look = popupLook(FluThemeUtils::getUtils()->getTheme());
+    // 原样式表：圆角 8 底 + 1px 低对比边框（SlashCommandPopup.qss；dark/aod 面板提亮
+    // 一档、边框加强与消息区背景拉开对比的真机修正已在色值里保留）
+    painter.setPen(QPen(look.border, 1));
+    painter.setBrush(look.bg);
+    painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), kPopupRadius, kPopupRadius);
+}
+
+void SlashCommandPopup::styleLabels()
+{
+    const PopupLook look = popupLook(FluThemeUtils::getUtils()->getTheme());
+    for (QWidget *row : m_rows)
+    {
         const QList<QLabel *> labels = row->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
         for (QLabel *label : labels)
         {
-            label->style()->unpolish(label);
-            label->style()->polish(label);
+            const bool isName = label->objectName() == QLatin1String("completionName");
+            QPalette pal = label->palette();
+            pal.setColor(QPalette::WindowText, isName ? look.nameText : look.descText);
+            label->setPalette(pal);
+            // 代码字号走第三生效面：经 UiScale 启动快照缩放（原 QSS font-size 由 bind 的
+            // scaleQssFontSizes 改写，去 QSS 后必须自接；登记范式 WorkDirPathBar::secondaryPixelSize）
+            QFont font = label->font();
+            font.setPixelSize(scaledLabelPx(isName ? kNameBasePx : kDescBasePx));
+            font.setWeight(isName ? QFont::DemiBold : QFont::Normal);
+            label->setFont(font);
         }
     }
 }
