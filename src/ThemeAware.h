@@ -32,4 +32,11 @@ public:
     /// StyleSheetUtils::setQssByFileName（stylesheet/<theme>/<文件名>.qss）。
     static void bind(const QString &qssFileName, QWidget *widget,
                      const std::function<void()> &extraRefresh = {});
+
+    /// noqss 对齐批新增：主题联动最小样板（bind 的去 QSS 形态）——首刷 refresh +
+    /// themeChanged 重放 refresh（widget 为 context，销毁即自动断开，闭包不悬挂）。
+    /// 组件在 refresh 里自刷色板成员/palette + update()，色值单源 ThemeColors.h
+    ///（1:1 翻译自 stylesheet/<theme> 现值）；不再加载任何 QSS 文件。
+    /// 批 2/3 全量迁移完成后 bind 与 QSS 加载链整体退役。
+    static void followTheme(QWidget *widget, const std::function<void()> &refresh);
 };

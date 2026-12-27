@@ -1,12 +1,12 @@
 #include "SendMsgButton.h"
 #include "LayoutConstants.h"
 #include "ThemeAware.h"
+#include "ThemeColors.h"
 #include <FluUtils.h>
-#include <QFile>
+#include <FluThemeUtils.h>
 #include <QSvgRenderer>
 #include <QPainter>
 #include <QPixmap>
-#include <QStyle>
 
 SendMsgButton::SendMsgButton(QWidget *parent) : QPushButton(parent)
 {
@@ -18,9 +18,9 @@ SendMsgButton::SendMsgButton(QWidget *parent) : QPushButton(parent)
     // 的时间里，钮上连 tooltip 都没有。名称与提示从此由本类按形态单源维护。
     setToolTip(tr("发送"));
     setAccessibleName(tr("发送"));
-    // QSS 加载 + themeChanged 订阅收敛到 ThemeAware::bind；本组件特有行为
-    // （图标按形态取字形）作为 extraRefresh 挂入；首刷全靠 bind 的 apply 无条件调它一次
-    ThemeAware::bind("SendMsgButton.qss", this, [this] { updateIcon(); });
+    // noqss 对齐批：QSS 链退役，三态色板迁 ThemeColors::sendButtonLook，
+    // paintEvent 自绘；主题切换只需重绘（图标恒白不随主题，updateIcon 保留供无障碍）
+    ThemeAware::followTheme(this, [this] { update(); });
 }
 
 SendMsgButton::~SendMsgButton()
@@ -36,13 +36,32 @@ void SendMsgButton::setStopMode(bool stop)
     // （ChatMsgEdit::applyBusyState 曾单独设 tooltip，首次同值早退时漏设）
     setToolTip(stop ? tr("停止") : tr("发送"));
     setAccessibleName(stop ? tr("停止") : tr("发送"));
-    // 形态经动态属性喂 QSS 属性选择器（ToolTagKind/focused 同款惯例）：停止态实心红底
-    // （三主题各一支，见 stylesheet/<theme>/SendMsgButton.qss 的 stopMode 段），传达"可中止运行中回合"；
-    // 首帧不在此设属性（默认发送态无需选择器命中，免多余 polish）
-    setProperty("stopMode", stop);
-    style()->unpolish(this);
-    style()->polish(this);
+    // noqss 对齐批：形态直取色板分支（原动态属性 stopMode + unpolish/polish
+    // 喂 QSS 属性选择器的链路随 QSS 退役删除）；停止态实心红底传达「可中止运行中回合」
     updateIcon();
+    update();
+}
+
+void SendMsgButton::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto look = ThemeColors::sendButtonLook(FluThemeUtils::getUtils()->getTheme(), m_stopMode);
+    // 三态判定：原 QSS 的 :hover/:pressed 由选择器承担，自绘后按鼠标/按下状态手动判
+    const bool pressed = isDown();
+    const bool hovered = underMouse();
+    const QColor bg = pressed ? look.pressedBg : hovered ? look.hoverBg : look.bg;
+    const QColor border = pressed ? look.pressedBorder : hovered ? look.hoverBorder : look.border;
+    painter.setPen(QPen(border, 1));
+    painter.setBrush(bg);
+    painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), ThemeColors::sendButtonRadius(),
+                            ThemeColors::sendButtonRadius());
+    const QPixmap pm = icon().pixmap(iconSize());
+    if (!pm.isNull())
+        painter.drawPixmap(QRect((width() - pm.width()) / 2, (height() - pm.height()) / 2,
+                                 pm.width(), pm.height()),
+                           pm);
 }
 
 void SendMsgButton::updateIcon()
