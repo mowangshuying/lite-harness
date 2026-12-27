@@ -15,7 +15,7 @@
 #include <FluVNavigationIconTextItem.h>
 #include <FluIconUtils.h>      // 导航子项运行态徽标的字形取用（applyNavBadge）
 #include <FluThemeUtils.h>     // 徽标需按当前主题取图标；主题切换后重放（refreshNavBadges）
-#include <FluRoundMenu.h>
+#include <FluIndicatorRoundMenu.h>
 #include <FluAction.h>
 #include <FluMessageBox.h>
 #include <FluPushButton.h>    // 退出确认取「取消」键钉默认键（closeEvent 用，勿删）
@@ -41,7 +41,7 @@
 #include "InputDialog.h"
 #include "ThemeAware.h"
 #include <FluScrollBar.h>        // 导航列内浮动滚动条（底色对齐追加块的目标控件）
-#include <FluStyleSheetUtils.h>  // getStyleSheetDir/getQssByFileName：按 dir/theme/文件名 读追加块原文
+#include "StyleSheetUtils.h"     // getStyleSheetDir/getQssByFileName：按 dir/theme/文件名 读追加块原文
 #include <QTimer>   // singleShot(0) 延一拍执行磁盘数据目录递归删除
 #include <QDebug>   // qWarning：目录删除失败仅告警容忍（外部编辑器占用等）
 #include <algorithm> // std::stable_sort（Qt6 已移除 qStableSort）
@@ -463,17 +463,17 @@ void LiteHarness::showSessionMenu(QWidget *childItem, const QPoint &globalPos)
     const QString key = m_registry.keyForChildItem(childItem);
     if (key.isEmpty())
         return;
-    auto menu = new FluRoundMenu(this);
+    auto menu = new FluIndicatorRoundMenu(this);
     auto renameAction = new FluAction(FluAwesomeType::Edit, tr("重命名"), menu);
     auto deleteAction = new FluAction(FluAwesomeType::Delete, tr("删除会话"), menu);
     connect(renameAction, &QAction::triggered, this, [this, key]() { renameSession(key); });
     connect(deleteAction, &QAction::triggered, this, [this, key]() { deleteSession(key); });
     menu->addAction(renameAction);
     menu->addAction(deleteAction);
-    // 注意：FluRoundMenu::exec 并非 QMenu 的阻塞式 exec，它只是「动画定位 + show()」立即返回。
-    // 若在调用后 deleteLater，菜单会在本轮事件循环刚回到空闲时即被销毁——用户看到的就是
-    // 「右键没反应」。正确用法参照 FluentUI Gallery（FluMenuBarPage）：生命周期交给
-    // Qt::WA_DeleteOnClose，菜单关闭（closeEvent 内已 emit closed()）时自行回收。
+    // FluIndicatorRoundMenu 继承 FluPMenu（= QMenu），exec 是 QMenu 的阻塞式弹出，
+    // 与旧版 FluRoundMenu 的「动画定位 + show() 立即返回」不同。生命周期仍交给
+    // Qt::WA_DeleteOnClose（exec 返回即隐藏 → close → DeleteOnClose 自行回收），
+    // 此处不 deleteLater。
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->exec(globalPos);
 }
@@ -718,20 +718,20 @@ void LiteHarness::applyNavAlignOverrides()
         return;
 
     // 路径与 FluentUI 控件自加载完全同源：dir(=:/stylesheet/) + 小写主题名 + 文件名
-    const QString dir = FluStyleSheetUtils::getUtils()->getStyleSheetDir();
+    const QString dir = StyleSheetUtils::getStyleSheetDir();
     const QString theme = FluThemeUtils::getThemeName();
     constexpr const char *kMarker = "/*lh-nav-align*/";
 
     // 1) 导航本体与 widget1/2/3（追加块见 stylesheet/<theme>/LiteHarnessNavAlign.qss）
     const QString navChunk =
-        FluStyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessNavAlign.qss");
+        StyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessNavAlign.qss");
     if (!navChunk.isEmpty())
         appendOwnSheetOverride(m_navView, kMarker, navChunk);
 
     // 2) 导航列内浮动滚动条 trunk（构造即存在、随导航常驻，findChildren 一次全覆盖；
     //    仅 nav 子树，聊天页等其他滚动条不受影响）
     const QString barChunk =
-        FluStyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessScrollBarAlign.qss");
+        StyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessScrollBarAlign.qss");
     if (!barChunk.isEmpty())
     {
         const auto bars = m_navView->findChildren<FluScrollBar *>();

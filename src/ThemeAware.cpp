@@ -1,7 +1,7 @@
 #include "ThemeAware.h"
 
 #include "UiScale.h" // 只读启动快照，不现取 ini（生效时机与正文面同一条，见 UiScale.h）
-#include <FluStyleSheetUtils.h>
+#include "StyleSheetUtils.h"
 #include <FluThemeUtils.h>
 
 #include <QHash>
@@ -23,17 +23,18 @@ void ThemeAware::bind(const QString &qssFileName, QWidget *widget,
         // 样式表尾部，语义与「整份替换」不同）。**这三份 QSS 实测零条字号声明**
         // （grep font-size|font: 均为 0），故绕开缩放不产生「部分文字不放大」的半生效，
         // 无需为此扩收口点；但若将来有人往这三个文件加字号，就必须同步接进来。
-        // 读原文的路径拼法与 FluStyleSheetUtils 内部完全同源
+        // 读原文的路径拼法与 StyleSheetUtils.h 完全同源
         // （dir + 主题名 + 文件名），doForQrcQssText 也照抄其调用序列：本仓 QSS
         // 现无 ../res/ 引用（grep 核实），留着是为将来有人加图片引用时行为不变。
         //
-        // 仍走 scheduleBatchUpdate 而非 widget->setStyleSheet：主题切换时
-        // FluThemeUtils::setTheme 会开批处理并靠 applyBatchedUpdates 统一 flush，
-        // 直接 setStyleSheet 会绕过批处理与 lastApplied 去重（切换期重复 polish）。
+        // scheduleBatchUpdate 原走 FluStyleSheetUtils 的批处理（FluThemeUtils::setTheme
+        // 开批 + applyBatchedUpdates 统一 flush）；fork noqss 迁移删除了该工具与
+        // setTheme 的 batching 钩子，内联复刻版退化为直接 setStyleSheet（相同串被
+        // Qt 短路，切换期重复 polish 的旧顾虑随批处理机制一并消亡）。
         // theme 形参在缩放路径里用不上（getThemeName 自取当前主题），保留给
         // setQssByFileName 的原有分支语义。
         Q_UNUSED(theme);
-        const QString path = FluStyleSheetUtils::getUtils()->getStyleSheetDir()
+        const QString path = StyleSheetUtils::getStyleSheetDir()
                              + FluThemeUtils::getThemeName() + QLatin1Char('/') + qssFileName;
         // 「读盘 + qrc 改写 + 字号缩放」结果缓存（P2）：此前每次 apply 都重跑一遍，而
         // ChatSessionPage 每个实例各持一份 bind —— 开 10 个会话切一次主题就是 10 次
@@ -46,12 +47,12 @@ void ThemeAware::bind(const QString &qssFileName, QWidget *widget,
         QString qss = qssCache.value(cacheKey);
         if (qss.isEmpty())
         {
-            qss = FluStyleSheetUtils::getQssByFileName(path);
-            FluStyleSheetUtils::doForQrcQssText(qss);
+            qss = StyleSheetUtils::getQssByFileName(path);
+            StyleSheetUtils::doForQrcQssText(qss);
             qss = UiScale::scaleQssFontSizes(qss, percent);
             qssCache.insert(cacheKey, qss);
         }
-        FluStyleSheetUtils::scheduleBatchUpdate(widget, qss);
+        StyleSheetUtils::scheduleBatchUpdate(widget, qss);
         // 组件特有行为放在 QSS 重载之后：依赖新样式级联的子级刷新
         // （如 ChatSessionPage 对气泡按 #msgBrowser[role] 重 polish）必须
         // 等页面级 QSS 就位后再做，否则读到的仍是旧主题级联。

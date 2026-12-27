@@ -652,7 +652,7 @@ GBK 解码，**中文字符的尾字节会把紧随的 `0x0A` 当双字节的第
        最大的一块，但虚拟化会重写回放与滚动跟随的既有契约（气泡高度按需测量、滚动锚点、时间线顺序，
        见交互篇 §12），属结构性改动，须单独设计后再动。
 12. **`FluRoundMenu::removeAction` 不回收 `QAction` 与 `QListWidgetItem`（vendor 缺陷，s18.4 冒烟清单
-    热刷新条目把它从「几乎不可达」变「配置一变即走」，故在此登记）**：`3rdparty/FluentUI/controls/FluRoundMenu.cpp:307-325`
+    热刷新条目把它从「几乎不可达」变「配置一变即走」，故在此登记）**：**〔已消亡〕FluentUI e8dfbdd0（noqss 迁移）删除 FluRoundMenu 类，本条随之失效——新消费点 FluIndicatorRoundMenu 走 QMenu 血统，removeAction 为 QMenu 原生（action parent=menu 由 Qt 父子机制回收），无此泄漏。**历史形态：`3rdparty/FluentUI/controls/FluRoundMenu.cpp:307-325`
     里 `m_actions.erase(itf)` 之后不 `delete action`，而 `FluComboBox::addTextItem`（`FluComboBox.cpp:197`）是裸
     `new FluAction(text)`、`parent=nullptr`（`FluAction.h:14` 默认参数），`addAction` 也不改其父——即该 `QAction`
     无任何所有者；同函数 `QListWidgetItem* item = m_roundMenuView->takeItem(index)` 把所有权从 view 转回调用方后

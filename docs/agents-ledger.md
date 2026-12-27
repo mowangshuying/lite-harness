@@ -2704,3 +2704,17 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **候选修复（未实施，防重复排查）**：A 摘要输入失败后收缩重试（320k→80k→20k 字符档位，不依赖探知实际窗口）；B 反应式压缩跨轮熔断（连续 ≥3 次失败透传 400 + 指引文案，止住 transcript 堆积与卡刷屏）；C `kSummaryMaxTokens` 提高档位。三者都不碰 prepareAsync 红线（红线只锁五段顺序/阈值/done 语义）。
 - **取证教训**：13:48 实例日志首段 0KB（FluLogUtils 写入未生效），风暴时段（14:26–14:33）无日志——只能靠盘上 `.transcripts` 时间戳 + history.json 首条形态取证，排障勿只盯日志；`Select-String -Path` 会把日志文件名里的 `[...]` 当通配符，必须 `-LiteralPath`。
 
+
+
+## 登记：FluentUI 子模块 noqss 迁移对齐批（58902dd1→e8dfbdd0，2026-12-26）
+
+- **子模块更新**：3rdparty/FluentUI 快进 72 提交（`e8dfbdd0 Merge branch 'noqss'`），961 文件 +11328/−22467——fork 侧完成 QSS→paintEvent 自绘迁移：gallery stylesheet 目录整体删除（588 文件 −17250）、`FluStyleSheetUtils` 删除、`FluRoundMenu` 合并进 `FluIndicatorRoundMenu`；新 `utils/FluStylePainter.h` 提供 `FluControlColors`/`FluCheckColors` 色板结构与 `standardButtonColors(theme)` 公开工厂。
+- **主仓影响面评估（实测）**：主仓 19 个自有组件 QSS 中 17 个为纯自有规则（Qt QSS 对任意 QWidget 仍有效）不受影响；受影响面收敛为两处编译错误级依赖——① `FluStyleSheetUtils`（ThemeAware bind 链 / BasePage / LiteHarness NavAlign，3 文件 5 调用点）② `FluRoundMenu`（LiteHarness 会话右键菜单）。fork 根 CMake 结构零变化（BUILD_GALLERY/add_library/链接目标都在）、`FluComboBox.h` 纯加法（`getTextBtn/getIconBtn` 热刷新接口未动）、`FluThemeUtils.h` 枚举未动、`FluConfigUtils` 未触碰（tst_fluconfigutils 依赖安全）。
+- **对齐修复**：
+  - 新增 `src/StyleSheetUtils.h`——被删 5 函数的语义等价内联复刻（getStyleSheetDir / getQssByFileName / doForQrcQssText / scheduleBatchUpdate / setQssByFileName 三参重载），dir 推导 `#ifdef USE_QRC` 逐字保留（主仓全局 `add_definitions(-DUSE_QRC)`，QSS 经 qt_add_resources 打进 `:/stylesheet/`）。**偏差登记**：scheduleBatchUpdate 退化为直接 `widget->setStyleSheet`——旧版批处理依赖 `FluThemeUtils::setTheme` 的 `setBatching(true)→emit→applyBatchedUpdates()` 钩子，新版 setTheme 已整段移除（无「开批」时序来源），批处理语义随之消亡。
+  - FluRoundMenu → FluIndicatorRoundMenu（继承 FluPMenu = QMenu，addAction/exec 血统兼容），exec 语义从「动画定位+show() 非阻塞」变为 QMenu::exec 阻塞式，WA_DeleteOnClose 生命周期语义保持；`FluAction`(: QAction) 用法零改动。§9.12 的 removeAction 泄漏登记随旧类删除而消亡（新类 QMenu 血统无此缺陷，action parent=menu 由 Qt 父子机制回收），doc.md §9.12 已同步标注〔已消亡〕。
+- **验证**：RECONF_EXIT=0、全目标 Release 构建 BUILD_EXIT=0；ctest 无夹具 `pass=4060 fail=0 skip=36`、带夹具 `pass=5095 fail=1 skip=1`——两口径数字与更新前（判据抽头批基线）**逐字一致**，判据面零回归（fail=1 为 worktree canonical 环境性既有失败，基线同形已实证）。
+- **观感回归风险（待真机冒烟）**：fork 控件自绘后主仓 QSS 与自绘绘制的叠加行为（导航列「比内容页暗一档」定制、qproperty-trunkBackgroundColor 覆盖、下拉/按钮观感）只能真机冒烟验证——fork 已保留 FluScrollBar 的 qproperty 口（`Q_PROPERTY QColor trunkBackgroundColor/handleBackgroundColor` 等未删），NavAlign/ScrollBarAlign 覆盖机制预期仍有效。
+- **可选后续（未实施）**：主仓自有组件去 QSS 走 FluStylePainter 路线（`standardButtonColors(theme)` 工厂公开可调、utils 在 include 路径）——但色板值是 fork gallery 原生观感（非主仓定制语义色），观感变化需用户裁决；17 个自有组件 QSS 继续有效，不构成必须迁移。
+- **本批未发布**。
+
