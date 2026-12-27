@@ -729,6 +729,12 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // noqss 对齐批：原 #sbScroll{background: transparent; border: none} 与
+    // #sbScroll > QWidget > QWidget 的透明链随 QSS 退役——QAbstractScrollArea 的
+    // viewport 默认 setBackgroundRole(Base) + autofill（白底），不显式关闭会在
+    // 面板底色上压出一块白区（真机回归实证：右侧会话面板滚动区发白）。inner/
+    // 节体等普通 QWidget 默认不 autofill，透出面板底即可。
+    scroll->viewport()->setAutoFillBackground(false);
     // noqss 对齐批：垂直滚动条换 SlimScrollBar（原 #sbScroll QScrollBar 组 QSS 规则的
     // 自绘等价：track 透明、handle 6px 圆角 3）
     scroll->setVerticalScrollBar(new SlimScrollBar(scroll));

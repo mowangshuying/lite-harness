@@ -2772,3 +2772,12 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **构建树**：打包前全目标增量构建 `BUILD_EXIT=0`（全部 up-to-date，exe 为批 5 提交 3ab73ea 的构建产物）；工作区干净（打包登记随本笔 docs 提交）。
 - **待办遗留**：3ab73ea（QSS 链退役）+ 本笔登记因 github.com:443 网络中断未推送（TCP443=False 反复实测），网络恢复后 `git push` 即可（远端当前 7dc2d19）。真机冒烟未做——noqss 全仓迁移的观感回归风险清单见前批登记（气泡圆角对齐/补全弹窗 hover/导航 trunk 时序单帧闪色窗口）。
 - **本批未发布**。
+
+## 修复登记：右侧会话面板滚动区白底回归（2026-12-27）
+
+- **触发**：用户真机报告「右侧会话面板和之前比不对」。
+- **根因**：`SessionSidebar` 构造的 `sbScroll`（QScrollArea）未关闭 viewport autofill——`QAbstractScrollArea` 构造时给 viewport 设 `setBackgroundRole(QPalette::Base) + setAutoFillBackground(true)`（白底），原 `#sbScroll{background: transparent}` 等 QSS 透明链随批 5 删除后，侧栏中部滚动区压出一块白区（light 白块盖 243 面板、dark 更刺眼）。回归自批 1（SessionSidebar 迁移）即存在，批 5 删 QSS + 打包换新 exe 后真机暴露。
+- **修复**：`scroll->viewport()->setAutoFillBackground(false)` + 注释留档（inner/节体普通 QWidget 默认不 autofill，透出面板底即可）。
+- **同族排查（全仓 QScrollArea/QAbstractScrollArea 盘点）**：fork `FluVScrollView`（消息区）自关 ✓、TodoCard `m_scroll` ✓（批 3 加）、ModelManageDialog `m_scroll` ✓、thinking/tool 内容区走 `InsetBrowser` ✓——全仓仅此一处漏网。色板 `sidebarPalette` 逐值对照原 QSS 无偏差、字体面（Segoe UI 12/15、Consolas 11/12、italic 空态、padding-left 8）完整、面板 paintEvent（底+顶线）正确——其余面无回归。
+- **验证**：全目标增量构建 `BUILD_EXIT=0` 零 error；无夹具 ctest `pass=4060 fail=0 skip=36` 与基线一致（tests 无 SessionSidebar 源码守护断言）；修复后重新 cpack 覆盖交付包。
+- **教训**：QAbstractScrollArea 派生（含 QScrollArea/QTextBrowser 族）去 QSS 时 **viewport autofill 是必查项**——它不随 QSS 退役自动消失，是 Qt 层的默认行为；此前 ModelManageDialog/TodoCard/InsetBrowser 各自修过一次，本条是第四处，同类排查清单已入修复记录。
