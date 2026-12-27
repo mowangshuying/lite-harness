@@ -96,7 +96,8 @@ public:
 
 protected:
     // ---- CollapsibleBlock 钩子 ----
-    void refreshIcons() override;    // 仅箭头（$ 与工具名标签着色由 QSS 控制）
+    void refreshTheme() override;    // noqss 对齐批：头部三态色板 + 全部 label/标签/输出区配色
+    void refreshIcons() override;    // 仅箭头（$ 与工具名标签着色走 refreshTheme 代码配色）
     QString liveText() const override;
     void onGeometryApplied() override;  // 关键参数省略宽度随块宽变化
 
@@ -106,7 +107,8 @@ private:
     bool usesPromptGlyph() const { return m_toolName == QLatin1String("bash"); }
     void renderSubagentLog();         // 进度窗口（含省略提示）整体写入内容区
     QStringList displayedSubagentLines() const;  // 原始行 + 顶部「更早 N 条已省略」提示行
-    // 成败字形位统一打点（B1）：设属性喂 QSS 选择器 + 换字形 + unpolish/polish 重着色
+    // 成败字形位统一打点（B1）：noqss 对齐批——outcome 属性保留为判定源，字形色按属性现取
+    // （原「设属性喂 QSS 选择器 + unpolish/polish 重着色」链路随 QSS 退役）
     // （照 PermissionCard::applyTrace 模式，零新图标资源）；state 取 "ok"/"fail"/"stopped"
     void applyOutcome(const char *state, const QString &glyph);
 

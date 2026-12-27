@@ -1,24 +1,28 @@
 #include "TodoCard.h"
 #include "TodoState.h" // s18.9 渲染收口批：todo 三态归一抽头（tst_todostate 直测）
 
+#include <QColor>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <FluThemeUtils.h> // noqss 对齐批：refreshTheme/行三态现取主题
 #include <FluUtils.h>
 
 #include "UiScale.h" // P0 字号缩放：行高/记号位按启动倍率放大
 
-// 行几何常量与 QSS #todoRow/#todoList 保持耦合：
-//   行高 26px、列表上下边距各 4px、行间距 2px（改动需同步 stylesheet/*/TodoCard.qss 注释）
-// P0：行高与记号位是「字号的从属量」——QSS 的 #todoRow 字号随 uiFontScale 放大，
-// 行高若写死 26px，200% 时中文上下被削；故这两项统一经 UiScale::scaled 取值。
+// 行几何常量与 TodoCard.cpp 行高公式保持耦合：
+//   行高 26px、列表上下边距各 4px、行间距 2px（原 QSS 注释随样式表退役，出处口径在此）
+// P0：行高与记号位是「字号的从属量」——行高若写死 26px，200% 时中文上下被削；
+// 故这两项统一经 UiScale::scaled 取值。
 static constexpr int kRowHeight = 26;
 static constexpr int kListVerticalMargin = 4;
 static constexpr int kListSpacing = 2;
@@ -26,6 +30,112 @@ static constexpr int kMarkSize = 16;
 
 static int rowHeight() { return UiScale::scaled(kRowHeight); }
 static int markSize() { return UiScale::scaled(kMarkSize); }
+
+namespace {
+// ---- noqss 对齐批：TodoCard 三主题色板（1:1 翻译 stylesheet/<theme>/TodoCard.qss；
+// QSS 文件随迁移退役，出处在此留档）。头部基础态无描边（原 #todoHeader 无 border 规则），
+// 焦点态只用实色加深/提亮表达（P1-6 口径：引入 border 会令内容内缩抖动）。
+struct TodoLook
+{
+    BlockHeaderLook headerBase, headerHover, headerFocus;
+    QColor title; // #todoTitle 14px bold
+    QColor count; // #todoCount 12px Consolas
+    QColor listBg; // #todoList 淡染底（与 ToolBlock #toolOutput 同款，状态面板气质）
+    QColor pendingMark, pendingText; // 待办：空心圆 + 常规灰字
+    QColor activeBg, activeMark, activeText; // 进行中：琥珀实心圆 + 淡染底行 + 加粗正文
+    QColor doneMark, doneText; // 已完成：绿勾（留痕绿）+ 留痕灰字
+};
+
+inline TodoLook todoLook(FluTheme theme)
+{
+    TodoLook l;
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        l.headerBase  = {QColor(43, 43, 43), QColor()};
+        l.headerHover = {QColor(47, 47, 47), QColor()};
+        l.headerFocus = {QColor(58, 58, 58), QColor()};
+        l.title = QColor(220, 220, 220);
+        l.count = QColor(153, 153, 153);
+        l.listBg = QColor(255, 255, 255, 5);
+        l.pendingMark = QColor(163, 163, 163); l.pendingText = QColor(153, 153, 153);
+        l.activeBg = QColor(255, 196, 10, 14); l.activeMark = QColor(255, 214, 122);
+        l.activeText = QColor(220, 220, 220);
+        l.doneMark = QColor(108, 203, 91); l.doneText = QColor(163, 163, 163);
+        break;
+    case FluTheme::AtomOneDark:
+        l.headerBase  = {QColor(43, 47, 55), QColor()};
+        l.headerHover = {QColor(47, 51, 58), QColor()};
+        l.headerFocus = {QColor(58, 63, 71), QColor()};
+        l.title = QColor(210, 214, 222);
+        l.count = QColor(171, 178, 191);
+        l.listBg = QColor(255, 255, 255, 8);
+        l.pendingMark = QColor(147, 157, 167); l.pendingText = QColor(171, 178, 191);
+        l.activeBg = QColor(229, 192, 123, 14); l.activeMark = QColor(229, 192, 123);
+        l.activeText = QColor(212, 216, 224);
+        l.doneMark = QColor(152, 195, 121); l.doneText = QColor(147, 157, 167);
+        break;
+    case FluTheme::Light:
+    default:
+        l.headerBase  = {QColor(243, 243, 243), QColor()};
+        l.headerHover = {QColor(236, 236, 236), QColor()};
+        l.headerFocus = {QColor(224, 224, 224), QColor()};
+        l.title = QColor(60, 60, 60);
+        l.count = QColor(96, 96, 96);
+        l.listBg = QColor(0, 0, 0, 8);
+        l.pendingMark = QColor(92, 92, 92); l.pendingText = QColor(96, 96, 96);
+        l.activeBg = QColor(194, 127, 0, 14); l.activeMark = QColor(157, 93, 0);
+        l.activeText = QColor(60, 60, 60);
+        l.doneMark = QColor(16, 124, 16); l.doneText = QColor(92, 92, 92);
+        break;
+    }
+    return l;
+}
+
+// 列表面板底（文件内辅助类，刻意不带 Q_OBJECT）：原 #todoList 的 QSS 淡染底退役，
+// paintEvent 现取（色值经 refreshTheme 的 setTint 注入）。
+class TintedPanel : public QWidget
+{
+public:
+    explicit TintedPanel(QWidget *parent = nullptr) : QWidget(parent) {}
+
+    void setTint(const QColor &c) { m_bg = c; update(); }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        if (!m_bg.isValid())
+            return;
+        QPainter painter(this);
+        painter.fillRect(rect(), m_bg);
+    }
+
+private:
+    QColor m_bg;
+};
+
+// 行容器（文件内辅助类，刻意不带 Q_OBJECT）：原 #todoRow[status="active"] 的 QSS 淡染底
+// 退役，active 态底由 paintEvent 按主题现取；status 动态属性保留为判定源（pending/done
+// 基态即透明）。行本身直角（原 QSS 无 border-radius）。
+class TodoRow : public QWidget
+{
+public:
+    explicit TodoRow(QWidget *parent = nullptr) : QWidget(parent) {}
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        if (property("status").toString() != QLatin1String("active"))
+            return;
+        QPainter painter(this);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(todoLook(FluThemeUtils::getUtils()->getTheme()).activeBg);
+        painter.drawRect(rect());
+    }
+};
+} // namespace
 
 TodoCard::TodoCard(QWidget *parent) : CollapsibleBlock(parent)
 {
@@ -49,9 +159,12 @@ TodoCard::TodoCard(QWidget *parent) : CollapsibleBlock(parent)
     // ---- 列表区：QScrollArea 承载行容器，超上限内部滚动 ----
     // 基类装配：NoFrame / 横条恒关 / 竖条按需 + stackUnder 头部之下 + 点击过滤 + 最小高度
     m_scroll = initScrollContent("todoScroll");
+    // noqss 对齐批：原 #todoScroll{background transparent} QSS 退役——viewport 默认按
+    // palette Base 填白底，须显式关闭透出卡片底
+    m_scroll->viewport()->setAutoFillBackground(false);
 
-    m_list = new QWidget(m_scroll);
-    m_list->setObjectName("todoList");
+    m_list = new TintedPanel(m_scroll);
+    m_list->setObjectName("todoList"); // 淡染底见文件内 TintedPanel（noqss，refreshTheme 注入）
     m_listLayout = new QVBoxLayout(m_list);
     m_listLayout->setContentsMargins(0, kListVerticalMargin, 0, kListVerticalMargin);
     m_listLayout->setSpacing(kListSpacing);
@@ -61,9 +174,11 @@ TodoCard::TodoCard(QWidget *parent) : CollapsibleBlock(parent)
     // 限高走基类默认策略（expandedHeightCap 返回此值），单源引用常量
     m_maxExpandedHeight = kMaxListHeight;
 
-    // 主题装配：基类 initTheme 委托 ThemeAware::bind —— QSS 首刷 + refreshIcons 首刷
-    // （构造尾调用，虚派发安全）+ themeChanged 订阅；三态颜色全部由 QSS 属性选择器控制
-    initTheme("TodoCard.qss");
+    // 主题装配：基类 initTheme 委托 ThemeAware::followTheme —— refreshTheme 首刷（头部
+    // 三态色板 + 列表面板/行三态配色，构造尾调用虚派发安全）+ refreshIcons 首刷 +
+    // themeChanged 订阅重放；noqss 对齐批：原 bind 的 QSS 链路（三态颜色全部由 QSS
+    // 属性选择器控制）退役，色板 todoLook 单源
+    initTheme();
 
     // 快照卡形态：与 Thinking/Tool 同款 initCollapsed——默认折叠 32px 留痕条。
     // 会话页灌入快照后即冻结；头部 done/total 计数传达进度，点击展开回看当时态；
@@ -142,6 +257,50 @@ void TodoCard::rebuildRows(const QJsonArray &todos)
 
     refreshRowTexts();
     updateGeometry();
+    // noqss 对齐批：行是动态重建件，重建尾部补一次配色收口（新行即时着色，与主题切换
+    // 重放共用同一函数）
+    refreshRowsTheme();
+}
+
+void TodoCard::refreshTheme()
+{
+    // noqss 对齐批：TodoCard.qss 退役——头部三态色板（基础态无描边、focus 只用实色加深
+    // 的 P1-6 口径原样保留）+ 标题/计数 + 列表面板底 + 行三态，全部按主题现取（todoLook 单源）
+    const TodoLook look = todoLook(FluThemeUtils::getUtils()->getTheme());
+    m_header->setLookFn([look](BlockHeader::State state) {
+        switch (state)
+        {
+        case BlockHeader::State::Focus: return look.headerFocus;
+        case BlockHeader::State::Hover: return look.headerHover;
+        case BlockHeader::State::Base:  return look.headerBase;
+        }
+        return look.headerBase;
+    });
+    m_header->setCornerRadius(0); // 原 #todoHeader 无 border-radius（直角，与家族另两块不同）
+    styleLabel(m_titleLabel, look.title, 14, true);
+    styleLabel(m_countLabel, look.count, 12, false,
+               {QStringLiteral("Consolas"), QStringLiteral("Courier New")});
+    static_cast<TintedPanel *>(m_list)->setTint(look.listBg);
+    refreshRowsTheme();
+}
+
+void TodoCard::refreshRowsTheme()
+{
+    const TodoLook look = todoLook(FluThemeUtils::getUtils()->getTheme());
+    for (const Row &row : m_rows)
+    {
+        const QString status = row.widget->property("status").toString();
+        const bool active = status == QLatin1String("active");
+        const bool done = status == QLatin1String("done");
+        const QColor markColor = active ? look.activeMark : done ? look.doneMark : look.pendingMark;
+        const QColor textColor = active ? look.activeText : done ? look.doneText : look.pendingText;
+        // 行内记号位经 findChild 取（Row 结构刻意只存文本 label——原实现同样不持它）
+        if (QLabel *mark = row.widget->findChild<QLabel *>(QStringLiteral("todoMark")))
+            styleLabel(mark, markColor, 12, false);
+        // active 态正文加粗（原 QSS font-weight: bold 只上进行中行）
+        styleLabel(row.textLabel, textColor, 13, active);
+        row.widget->update(); // TodoRow 淡染底 paintEvent 现取，触发重绘
+    }
 }
 
 void TodoCard::clearRows()

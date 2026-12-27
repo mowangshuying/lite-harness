@@ -2,21 +2,105 @@
 #include "ThemeAware.h"
 
 #include <QEvent>
+#include <QFocusEvent>
+#include <QEnterEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QKeyEvent> // 折叠头键盘可达（P1-6）：Space/Enter 等价点击
 #include <QMouseEvent>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QPropertyAnimation>
 #include <QEasingCurve>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QStringList>
 #include <QTextDocument>
 #include <QStyle>
 #include <QTimer>
 #include <QtMath>
+
+// ---- noqss 对齐批：折叠卡共用自绘件实现 ----
+
+// 头部三态底/描边：状态判定 hasFocus 优先于 underMouse（焦点态是更强的视觉承诺，
+// 与原 QSS :focus 规则覆盖 :hover 的级联次序一致）。描边 1px 画在控件内侧
+//（adjust 补偿，与 SendMsgButton/HintPanel 同款），TodoCard 无描边口径取 inset 0。
+void BlockHeader::paintEvent(QPaintEvent *event)
+{
+    Q_UNUSED(event);
+    if (!m_fn)
+        return;
+    const State state = hasFocus() ? State::Focus : (underMouse() ? State::Hover : State::Base);
+    const BlockHeaderLook look = m_fn(state);
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const bool hasBorder = look.border.isValid();
+    painter.setPen(hasBorder ? QPen(look.border, 1) : Qt::NoPen);
+    painter.setBrush(look.bg);
+    const int inset = hasBorder ? 1 : 0;
+    painter.drawRoundedRect(rect().adjusted(inset, inset, -inset, -inset), m_radius, m_radius);
+}
+
+void BlockHeader::enterEvent(QEnterEvent *event)
+{
+    QWidget::enterEvent(event);
+    update(); // hover 底切换
+}
+
+void BlockHeader::leaveEvent(QEvent *event)
+{
+    QWidget::leaveEvent(event);
+    update();
+}
+
+void BlockHeader::focusInEvent(QFocusEvent *event)
+{
+    QWidget::focusInEvent(event);
+    update(); // 键盘可达（P1-6）焦点环：描边换色 + 一档底色加深（色板 Focus 态）
+}
+
+void BlockHeader::focusOutEvent(QFocusEvent *event)
+{
+    QWidget::focusOutEvent(event);
+    update();
+}
+
+// 淡染底 + 2px 左侧竖条（原 QSS background/border-left 退役）；文字由基类 paintEvent
+// 画（viewport 刻意不 autofill，构造期已关）。
+void InsetBrowser::paintEvent(QPaintEvent *event)
+{
+    if (m_bg.isValid())
+    {
+        QPainter painter(viewport());
+        painter.fillRect(viewport()->rect(), m_bg);
+        painter.fillRect(0, 0, 2, viewport()->height(), m_border);
+    }
+    QTextBrowser::paintEvent(event);
+}
+
+// label 配色 + 代码字号收口（子类 refreshTheme 共用；字号走启动快照——代码 setFont
+// 不经 ThemeAware::bind 的 QSS 字号改写，登记范式 WorkDirPathBar::secondaryPixelSize）。
+// families 非空时按序设字体族（原 QSS font-family: Consolas, "Courier New", monospace），
+// styleHint 保底落在 monospace 族——逐族指定失败时仍不落衬线。
+void CollapsibleBlock::styleLabel(QLabel *label, const QColor &color, int basePx, bool bold,
+                                  const QStringList &families)
+{
+    QPalette pal = label->palette();
+    pal.setColor(QPalette::WindowText, color);
+    label->setPalette(pal);
+    QFont font = label->font();
+    if (!families.isEmpty())
+    {
+        font.setFamilies(families);
+        font.setStyleHint(QFont::Monospace);
+    }
+    font.setPixelSize(UiScale::scaledSize(basePx, UiScale::runtimeFontScalePercent()));
+    font.setBold(bold);
+    label->setFont(font);
+}
 
 CollapsibleBlock::CollapsibleBlock(QWidget *parent) : FluWidget(parent)
 {
@@ -29,13 +113,14 @@ CollapsibleBlock::~CollapsibleBlock() = default;
 QHBoxLayout *CollapsibleBlock::initHeader(const QString &objectName,
                                           int left, int top, int right, int bottom)
 {
-    m_header = new QWidget(this);
+    m_header = new BlockHeader(this);
     m_header->setObjectName(objectName);
     m_header->setFixedHeight(headerHeight());
     m_header->setCursor(Qt::PointingHandCursor);
     // 键盘可达（P1-6）：折叠头此前只吃鼠标左键，键盘用户完全无法展开工具块/思考块/清单卡。
     // StrongFocus 让头部进 Tab 链，配合 eventFilter 的 Space/Enter 分支等价于点击；
-    // 焦点可见性由各主题 QSS 的 #<objectName>:focus 规则承担（三套均已补）。
+    // 焦点可见性由子类色板的 Focus 态承担（noqss 对齐批：原三主题 QSS :focus 规则退役，
+    // 描边换色 + 一档加深/提亮的口径在各子类色板里原值保留）。
     m_header->setFocusPolicy(Qt::StrongFocus);
 
     auto *headerLayout = new QHBoxLayout(m_header);
@@ -103,12 +188,13 @@ void CollapsibleBlock::attachContentArea(QWidget *area)
     m_header->installEventFilter(this);
 }
 
-void CollapsibleBlock::initTheme(const QString &qssFileName)
+void CollapsibleBlock::initTheme()
 {
-    // 由子类构造尾显式调用：此刻派生成员已就绪，extraRefresh（refreshIcons 虚派发）可安全执行；
-    // 基类构造期做同样的事会在成员未构造时访问空指针（BasePage 同类债务已整改，勿复制）。
-    // QSS 首刷/重载、themeChanged 订阅与 polish 样板收敛到 ThemeAware::bind。
-    ThemeAware::bind(qssFileName, this, [this] { refreshIcons(); });
+    // 由子类构造尾显式调用：此刻派生成员已就绪，refreshTheme/refreshIcons 虚派发可安全
+    // 执行；基类构造期做同样的事会在成员未构造时访问空指针（BasePage 同类债务已整改，
+    // 勿复制）。noqss 对齐批：原 bind（QSS 首刷/重载 + polish 样板）退役——主题首刷与
+    // themeChanged 重放经 followTheme 收口，配色由子类 refreshTheme 虚钩子现取主题。
+    ThemeAware::followTheme(this, [this] { refreshTheme(); refreshIcons(); });
 }
 
 void CollapsibleBlock::initCollapsed()

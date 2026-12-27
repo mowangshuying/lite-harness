@@ -3,8 +3,11 @@
 #include "UiScale.h" // P0 字号缩放：头部高/字形位按启动倍率放大（headerHeight/glyphSize）
 
 #include <FluWidget.h>
+#include <QColor>
 #include <QElapsedTimer>
 #include <QTextBrowser>
+
+#include <functional>
 
 class QLabel;
 class QHBoxLayout;
@@ -12,7 +15,74 @@ class QPropertyAnimation;
 class QScrollArea;
 class QTimer;
 class QEvent;
+class QFocusEvent;
+class QEnterEvent;
+class QPaintEvent;
 class QResizeEvent;
+
+// ---- noqss 对齐批：折叠卡三件套共用自绘件（色板由子类按主题现取，QSS 链退役）----
+
+/// 头部三态色板（子类色板函数按 BlockHeader::State 现取返回；border invalid = 无描边，
+/// 如 TodoCard 头部基础态无 border 的既有口径）
+struct BlockHeaderLook
+{
+    QColor bg;
+    QColor border;
+};
+
+/// 折叠卡头部（三件套共用）：基态/hover/focus 三态底与描边由 paintEvent 现取色板回调
+/// （原各主题 QSS 的 #<objectName>[:hover|:focus] 规则退役）；圆角半径由子类设定
+///（Thinking/Tool 6px、Todo 直角）。hover/focus 状态变化经事件钩子触发重绘。
+class BlockHeader : public QWidget
+{
+public:
+    enum class State { Base, Hover, Focus };
+    using LookFn = std::function<BlockHeaderLook(State)>;
+
+    explicit BlockHeader(QWidget *parent = nullptr) : QWidget(parent) {}
+
+    /// 设置三态色板回调（子类 refreshTheme 里现取主题重设，幂等）
+    void setLookFn(LookFn fn) { m_fn = std::move(fn); update(); }
+    void setCornerRadius(int r) { m_radius = r; update(); }
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
+
+private:
+    LookFn m_fn;
+    int m_radius = 0;
+};
+
+/// 文本形态内容区（ThinkingBlock #thinkingContent / ToolBlock #toolOutput）：淡染底 +
+/// 2px 左侧竖条（原 QSS background/border-left/padding 退役），文字色走 palette Text
+///（子类 refreshTheme 设置）。viewport 刻意不 autofill——底由本类 paintEvent 自绘。
+class InsetBrowser : public QTextBrowser
+{
+public:
+    explicit InsetBrowser(QWidget *parent = nullptr) : QTextBrowser(parent)
+    {
+        viewport()->setAutoFillBackground(false);
+    }
+
+    /// 设置淡染底与左条色（子类 refreshTheme 现取主题调用；bg invalid = 不绘制）
+    void setInsetLook(const QColor &bg, const QColor &border)
+    {
+        m_bg = bg;
+        m_border = border;
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
+private:
+    QColor m_bg;
+    QColor m_border;
+};
 
 // 可折叠块基类：ThinkingBlock / ToolBlock / TodoCard 同族折叠逻辑的下沉。
 // 结构：不透明头部（手动几何、点击切换）+ 内容区，内容以 stackUnder 叠在
@@ -54,7 +124,8 @@ protected:
 
     // ---- 构造装配管线（子类构造函数按序调用）----
 
-    // 头部容器：固定高 kHeaderHeight、手型光标、不透明底色由 QSS 决定；
+    // 头部容器：固定高 kHeaderHeight、手型光标；三态底/描边由子类 refreshTheme 经
+    // BlockHeader::setLookFn 提供（noqss 对齐批：原各主题 QSS 规则退役）；
     // 返回其 QHBoxLayout（spacing 8），子类自行 addWidget 各标签
     QHBoxLayout *initHeader(const QString &objectName,
                             int left, int top, int right, int bottom);
@@ -62,6 +133,12 @@ protected:
     QLabel *createGlyphLabel(const QString &objectName);
     // 标题标签（宽度自适应，文本由子类设置/轮播）
     QLabel *createTitleLabel(const QString &objectName);
+    // label 配色 + 代码字号收口（noqss 对齐批）：palette 字色 + 经 UiScale 启动快照
+    // 缩放的像素字号（第三生效面：代码 setFont 不经 bind 的 QSS 字号改写）；
+    // families 非空时按序设字体族（等宽族 Consolas/Courier New），styleHint 兜底 monospace。
+    // 子类 refreshTheme 共用，避免四份同构副本
+    static void styleLabel(QLabel *label, const QColor &color, int basePx, bool bold,
+                           const QStringList &families = {});
     // 内容区（文本形态）：NoFrame / 外链可开 / 横条恒关 / 竖条按需 / 按控件宽折行，
     // stackUnder 到头部之下；同时安装头部点击过滤与 contentsChanged 延迟测量
     void initContent(const QString &objectName);
@@ -69,13 +146,19 @@ protected:
     // NoFrame / 横条恒关 / 竖条按需，与 initContent 共享叠放与点击过滤装配；
     // 返回指针供子类 setWidget 组装列表，自然高度测量需子类覆写 measureContent
     QScrollArea *initScrollContent(const QString &objectName);
-    // 主题装配：委托 ThemeAware::bind —— 立即加载 QSS 并首刷 refreshIcons，
-    // 再订阅 themeChanged。必须在子类构造函数尾部调用（派生成员已全部就绪）
-    void initTheme(const QString &qssFileName);
+    // 主题装配（noqss 对齐批）：委托 ThemeAware::followTheme —— 首刷 refreshTheme +
+    // refreshIcons，再订阅 themeChanged 重放（原 bind 的 QSS 首刷/重载 + polish 退役，
+    // 配色由子类 refreshTheme 虚钩子按主题现取）。必须在子类构造函数尾部调用
+    //（派生成员已全部就绪，虚派发才安全）
+    void initTheme();
     // 默认折叠：内容直接隐藏，避免末行文字透过头部半透明 border 渗出
     void initCollapsed();
 
     // ---- 子类钩子 ----
+    // noqss 对齐批：主题配色刷新（头部 lookFn、label palette/字号、内容区 inset 色），
+    // followTheme 首刷与 themeChanged 重放各调一次（先于 refreshIcons）。默认空实现
+    // ——尚未迁移的子类暂不配色
+    virtual void refreshTheme() {}
     virtual void refreshIcons() = 0;             // 箭头方向 / 专属图标着色
     // live 轮播标题文案：仅参与圆点轮播的子类需要覆写；
     // 无进行态的子类（TodoCard）落到默认空串实现（轮播定时器仅在 startLiveTimer 后取文案）
@@ -113,7 +196,7 @@ protected:
     int liveElapsedSeconds() const;
 
     // ---- 共享部件与状态 ----
-    QWidget *m_header = nullptr;
+    BlockHeader *m_header = nullptr;
     QLabel *m_titleLabel = nullptr;
     QLabel *m_arrowLabel = nullptr;
     QTextBrowser *m_content = nullptr;  // 文本形态内容（Thinking/Tool），尺寸固定为
