@@ -35,12 +35,190 @@
 #include "LayoutConstants.h"
 #include "ThemeAware.h"
 #include "WorkDirPathBar.h"
+#include "ThemeColors.h" // noqss 对齐批：回底钮底/边框取页面同源 token（pageBg/pageBorder）
+#include "UiScale.h" // noqss 对齐批：代码字号自接启动快照（第三生效面）
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QHash>
 #include <QPair>
+#include <QPaintEvent>
+#include <QPainter>
 #include <QStringList>
+
+// ---- noqss 对齐批：ChatSessionPage 三主题色板（1:1 翻译 stylesheet/<theme>/ChatSessionPage.qss；
+// QSS 随页面迁移退役，出处在此留档）。页面底/边框/左上圆角 8 由 BasePage::paintEvent 自绘
+//（原首块与其逐项一致），workDir* 两行由 WorkDirPathBar 自治承担，此处只剩三块。 ----
+namespace {
+
+// P1-9 空态引导卡：面板底/1px 弱边（圆角 10）+ 标题/正文两档字色
+struct EmptyHintLook
+{
+    QColor bg;    // QWidget#emptyHint background-color
+    QColor border; // QWidget#emptyHint border
+    QColor title; // QLabel#emptyHintTitle color（14px 600）
+    QColor line;  // QLabel#emptyHintLine color（12px）
+};
+
+inline EmptyHintLook emptyHintLook(FluTheme theme)
+{
+    EmptyHintLook l;
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        l.bg = QColor(48, 48, 48);     l.border = QColor(74, 74, 74);
+        l.title = QColor(206, 206, 206); l.line = QColor(160, 160, 160);
+        break;
+    case FluTheme::AtomOneDark:
+        l.bg = QColor(46, 51, 60);     l.border = QColor(78, 85, 96);
+        l.title = QColor(182, 189, 202); l.line = QColor(152, 160, 174);
+        break;
+    case FluTheme::Light:
+    default:
+        l.bg = QColor(243, 246, 249);  l.border = QColor(216, 222, 228);
+        l.title = QColor(72, 80, 90);  l.line = QColor(100, 106, 114);
+        break;
+    }
+    return l;
+}
+
+// 「回到底部」浮动圆钮：底=本页底色同源、描边=页面描边同源；hover/pressed 用合成实色
+//（rgba(0,0,0,a)/rgba(255,255,255,a) 叠页底——本钮浮在气泡之上，半透明底会让气泡文字透出）
+struct JumpLook
+{
+    QColor bg;        // QToolButton#jumpBottomBtn background-color
+    QColor border;    // QToolButton#jumpBottomBtn border
+    QColor hoverBg;   // :hover（light 249?13=236 / dark 40+15=55 / aod 40,44,52+15）
+    QColor pressedBg; // :pressed（light 249?26=223 / dark 40+25=65 / aod +25）
+};
+
+inline JumpLook jumpLook(FluTheme theme)
+{
+    JumpLook l;
+    l.bg = ThemeColors::pageBg(theme);
+    l.border = ThemeColors::pageBorder(theme);
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        l.hoverBg = QColor(55, 55, 55);  l.pressedBg = QColor(65, 65, 65);
+        break;
+    case FluTheme::AtomOneDark:
+        l.hoverBg = QColor(55, 59, 67);  l.pressedBg = QColor(65, 69, 77);
+        break;
+    case FluTheme::Light:
+    default:
+        l.hoverBg = QColor(236, 236, 236); l.pressedBg = QColor(223, 223, 223);
+        break;
+    }
+    return l;
+}
+
+constexpr int kJumpRadius = 16; // 32×32 定正圆（原 QSS border-radius: 16px）
+
+// 侧栏收起后的浮动展开钮三态淡染（原 SessionSidebar.qss 的 #sidebarRestoreBtn；透明底常态）
+struct RestoreLook
+{
+    QColor hoverBg;   // :hover（light rgba(0,0,0,18) / dark rgba(255,255,255,16) / aod rgba(255,255,255,14)）
+    QColor pressedBg; // :pressed（light rgba(0,0,0,32) / dark rgba(255,255,255,28) / aod rgba(255,255,255,24)）
+};
+
+inline RestoreLook restoreLook(FluTheme theme)
+{
+    RestoreLook l;
+    switch (theme)
+    {
+    case FluTheme::Dark:
+        l.hoverBg = QColor(255, 255, 255, 16); l.pressedBg = QColor(255, 255, 255, 28);
+        break;
+    case FluTheme::AtomOneDark:
+        l.hoverBg = QColor(255, 255, 255, 14); l.pressedBg = QColor(255, 255, 255, 24);
+        break;
+    case FluTheme::Light:
+    default:
+        l.hoverBg = QColor(0, 0, 0, 18); l.pressedBg = QColor(0, 0, 0, 32);
+        break;
+    }
+    return l;
+}
+
+constexpr int kRestoreRadius = 4; // 原 QSS border-radius: 4px
+
+// 空态引导卡面板（文件内辅助类，**刻意不带 Q_OBJECT**：无信号槽省 moc；成员声明仍是
+// QWidget*，虚派发走本类 paintEvent）。原 QSS 靠 WA_StyledBackground + 选择器渲染盒模型，
+// 退役后由本类 paintEvent 按主题现取圆角 10 底 + 1px 弱边。
+class HintPanel : public QWidget
+{
+public:
+    explicit HintPanel(QWidget *parent = nullptr) : QWidget(parent) {}
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const EmptyHintLook look = emptyHintLook(FluThemeUtils::getUtils()->getTheme());
+        painter.setPen(QPen(look.border, 1));
+        painter.setBrush(look.bg);
+        painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 10, 10);
+    }
+};
+
+// 「回到底部」浮动圆钮（文件内辅助类）：正圆底 + 1px 页面描边 + hover/pressed 合成实色，
+// 图标由页面 followTheme 重着色后经 icon() 取位图居中绘制（SendMsgButton 同款自绘模式）
+class JumpBottomButton : public QToolButton
+{
+public:
+    explicit JumpBottomButton(QWidget *parent = nullptr) : QToolButton(parent) {}
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        const JumpLook look = jumpLook(FluThemeUtils::getUtils()->getTheme());
+        const QColor bg = isDown() ? look.pressedBg : underMouse() ? look.hoverBg : look.bg;
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(look.border, 1));
+        painter.setBrush(bg);
+        painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), kJumpRadius, kJumpRadius);
+        const QPixmap pm = icon().pixmap(iconSize());
+        if (!pm.isNull())
+            painter.drawPixmap(QRect((width() - pm.width()) / 2, (height() - pm.height()) / 2,
+                                     pm.width(), pm.height()),
+                               pm);
+    }
+};
+
+// 侧栏展开浮动钮（文件内辅助类）：常态透明底，hover/pressed 圆角 4 淡染（合成实色亦可——
+// 原为 rgba 半透明，本钮嵌在工具条里、无气泡文字透底问题，沿用 rgba 现值）
+class RestoreButton : public QToolButton
+{
+public:
+    explicit RestoreButton(QWidget *parent = nullptr) : QToolButton(parent) {}
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        Q_UNUSED(event);
+        const RestoreLook look = restoreLook(FluThemeUtils::getUtils()->getTheme());
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        if (isDown() || underMouse())
+        {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(isDown() ? look.pressedBg : look.hoverBg);
+            painter.drawRoundedRect(rect(), kRestoreRadius, kRestoreRadius);
+        }
+        const QPixmap pm = icon().pixmap(iconSize());
+        if (!pm.isNull())
+            painter.drawPixmap(QRect((width() - pm.width()) / 2, (height() - pm.height()) / 2,
+                                     pm.width(), pm.height()),
+                               pm);
+    }
+};
+
+} // namespace
 
 // 居中行容器：列 widget 以 stretch 1 铺满行，两侧留白由钳制函数手动写入布局边距，
 // 列宽靠 maximumWidth 封顶（宽窗定宽居中、窄窗吃满）。水平 Ignored 策略令本行
@@ -107,11 +285,11 @@ void ChatSessionPage::buildLayout()
     // P1-9 空态引导卡：消息列首个件，空会话时给出三条用法锚点（能问什么 / 怎么停止 /
     // 侧栏有什么），任何内容入列即永久收起。刻意做成布局内件而非浮层：浮层要随滚动区
     // 视口手动摆位（同 m_jumpBottomBtn 那套），而引导文本需要随阅读列宽换行，进布局
-    // 即白拿 applyColumnWidth 的栏宽钳制与三主题 QSS 取色
-    m_emptyHint = new QWidget(m_scrollView);
+    // 即白拿 applyColumnWidth 的栏宽钳制；配色走 applyHintTheme（noqss 对齐批，原 QSS 取色退役）
+    m_emptyHint = new HintPanel(m_scrollView);
     m_emptyHint->setObjectName(QStringLiteral("emptyHint"));
-    // 自定义 QWidget 子类默认不渲染 QSS 盒模型（背景/边框），必须显式开启（同 ChatStatusStrip）
-    m_emptyHint->setAttribute(Qt::WA_StyledBackground, true);
+    // noqss 对齐批：原 WA_StyledBackground + QWidget#emptyHint 选择器渲染盒模型的链路
+    // 随页面 QSS 退役——圆角 10 底/1px 弱边由 HintPanel::paintEvent 按主题现取
     auto hintLayout = new QVBoxLayout(m_emptyHint);
     hintLayout->setContentsMargins(18, 16, 18, 16);
     hintLayout->setSpacing(6);
@@ -171,9 +349,11 @@ void ChatSessionPage::buildLayout()
     connect(m_sidebar, &SessionSidebar::hideRequested, this,
             [this]() { setSidebarVisible(false); });
 
-    // 收起后的浮动展开钮：右上角手动摆位（resizeEvent 跟随），与侧栏共用同一份
-    // SessionSidebar.qss 取色（#sidebarRestoreBtn 选择器，按钮自身 bind 生效）
-    m_restoreBtn = new QToolButton(this);
+    // 收起后的浮动展开钮：右上角手动摆位（resizeEvent 跟随）。noqss 对齐批：原复用
+    // SessionSidebar.qss 的 #sidebarRestoreBtn 选择器（按钮自身 bind）退役——hover/pressed
+    // 淡染由 RestoreButton 自绘现取（色板 restoreLook），箭头图标随主题重着色仍是
+    // 本钮唯一的主题联动面（followTheme 首刷 + themeChanged 重放）
+    m_restoreBtn = new RestoreButton(this);
     m_restoreBtn->setObjectName(QStringLiteral("sidebarRestoreBtn"));
     m_restoreBtn->setFixedSize(LayoutConst::kSidebarRestoreBtnSize, LayoutConst::kSidebarRestoreBtnSize);
     m_restoreBtn->setIconSize(QSize(14, 14));
@@ -183,14 +363,16 @@ void ChatSessionPage::buildLayout()
     m_restoreBtn->setAccessibleName(tr("展开侧边栏"));
     connect(m_restoreBtn, &QToolButton::clicked, this,
             [this]() { setSidebarVisible(true); });
-    ThemeAware::bind("SessionSidebar.qss", m_restoreBtn, [this]() {
+    ThemeAware::followTheme(m_restoreBtn, [this]() {
         m_restoreBtn->setIcon(FluIconUtils::getFluentIconPixmap(
             FluAwesomeType::ChevronLeft, FluThemeUtils::getUtils()->getTheme(), 14, 14));
     });
 
     // 「回到底部」浮动钮（评审 B1）：用户上翻离开底部后常驻滚动区右下角，
-    // 点击=强制贴底并恢复跟随；挂 m_scrollView 本体（非视口），浮于内容之上
-    m_jumpBottomBtn = new QToolButton(m_scrollView);
+    // 点击=强制贴底并恢复跟随；挂 m_scrollView 本体（非视口），浮于内容之上。
+    // noqss 对齐批：原页面级 #jumpBottomBtn 后代选择器退役——正圆底/页面描边/
+    // hover/pressed 合成实色由 JumpBottomButton 自绘现取（色板 jumpLook）
+    m_jumpBottomBtn = new JumpBottomButton(m_scrollView);
     m_jumpBottomBtn->setObjectName(QStringLiteral("jumpBottomBtn"));
     m_jumpBottomBtn->setFixedSize(LayoutConst::kJumpBottomBtnSize, LayoutConst::kJumpBottomBtnSize);
     m_jumpBottomBtn->setIconSize(QSize(14, 14));
@@ -325,26 +507,57 @@ ChatSessionPage::ChatSessionPage(const QString &sessionDataId, const QString &wo
     // 曾致每次主题切换双份刷新）；气泡重 polish 作为 extraRefresh 挂在 QSS 重载后
     // （其 role 样式来自 ChatSessionPage.qss 的 #msgBrowser[role] 后代选择器，
     // 必须先有新主题级联再重 polish，相对时序与旧实现一致）
-    ThemeAware::bind("ChatSessionPage.qss", this, [this]() {
-        // 回底钮箭头随主题重着色（钮本体样式走页面级 #jumpBottomBtn 后代选择器）
+    // 页面主题联动（noqss 对齐批）：ChatSessionPage.qss 退役——页面底/1px 边框/左上
+    // 圆角 8 已由 BasePage::paintEvent 自绘（原首块色值逐项一致）；气泡角色配色由
+    // BubbleBrowser/applyRolePalette 承担（MessageBubbleWidget 文件内单源），空态引导卡
+    // 与回底钮配色收口在本页（色板 emptyHintLook/jumpLook）。气泡重刷：原 unpolish/polish
+    // （QSS role 样式重载后重排）退役，改逐气泡 refreshThemeLinks（含链接前景色——原循环
+    // 顺带执行的链路不变）；FluWidget 基类构造已连接 themeChanged 并虚派发，不重复 connect
+    ThemeAware::followTheme(this, [this]() {
+        applyHintTheme();
+        // 回底钮箭头随主题重着色（钮本体由 JumpBottomButton::paintEvent 现取）
         if (m_jumpBottomBtn)
+        {
             m_jumpBottomBtn->setIcon(FluIconUtils::getFluentIconPixmap(
                 FluAwesomeType::ChevronDown, FluThemeUtils::getUtils()->getTheme(), 14, 14));
+            m_jumpBottomBtn->update();
+        }
         auto mainLayout = m_scrollView->getMainLayout();
         for (int i = 0; i < mainLayout->count(); ++i)
         {
-            auto widget = mainLayout->itemAt(i)->widget();
-            if (widget)
-            {
-                widget->style()->unpolish(widget);
-                widget->style()->polish(widget);
-                // 链接前景色不归 QSS（文档内字符格式，QSS 与 setDefaultStyleSheet 都够不着），
-                // 随主题重刷在本循环顺带执行（色值单源 ThemeLinkColor.h，见 MessageBubbleWidget）
-                if (auto *bubble = qobject_cast<MessageBubbleWidget *>(widget))
-                    bubble->refreshThemeLinks();
-            }
+            // 链接前景色与角色字色不归 QSS（文档内字符格式/palette），随主题在气泡内重刷
+            if (auto *bubble = qobject_cast<MessageBubbleWidget *>(mainLayout->itemAt(i)->widget()))
+                bubble->refreshThemeLinks();
         }
     });
+}
+
+void ChatSessionPage::applyHintTheme()
+{
+    const EmptyHintLook look = emptyHintLook(FluThemeUtils::getUtils()->getTheme());
+    // 两段文字：palette 字色 + 代码字号（第三生效面，经 UiScale 启动快照缩放；
+    // 原 QSS font-size 14px 600 / 12px）。透明背景块无对应——QLabel 默认不 autofill
+    if (auto *title = m_emptyHint->findChild<QLabel *>(QStringLiteral("emptyHintTitle")))
+    {
+        QPalette pal = title->palette();
+        pal.setColor(QPalette::WindowText, look.title);
+        title->setPalette(pal);
+        QFont font = title->font();
+        font.setPixelSize(UiScale::scaledSize(14, UiScale::runtimeFontScalePercent()));
+        font.setWeight(QFont::DemiBold);
+        title->setFont(font);
+    }
+    const QList<QLabel *> lines = m_emptyHint->findChildren<QLabel *>(QStringLiteral("emptyHintLine"));
+    for (QLabel *line : lines)
+    {
+        QPalette pal = line->palette();
+        pal.setColor(QPalette::WindowText, look.line);
+        line->setPalette(pal);
+        QFont font = line->font();
+        font.setPixelSize(UiScale::scaledSize(12, UiScale::runtimeFontScalePercent()));
+        line->setFont(font);
+    }
+    m_emptyHint->update(); // 面板底/边框由 HintPanel::paintEvent 现取，触发重绘
 }
 
 // 构造拆分②：AgentLoop 全部输出信号到 UI 的接线（自原构造函数纯搬移，lambda 逻辑逐句不变）

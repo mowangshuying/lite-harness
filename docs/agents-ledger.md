@@ -2729,3 +2729,12 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **验证**：全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——两口径与上一批（判据抽头批）登记基线**逐字一致**，判据面零回归（带夹具 fail=1 为 worktree「门④ canonical: 8.3 短名」环境既有失败，该批已以 stash 基线重编同形复现实证，非本批回归）。CI `LITE_TEST_MIN_PASS` 不动。
 - **观感回归风险（待真机冒烟）**：自绘圆角/边框与 QSS 盒模型的半像素差、补全弹窗 hover 选中手感、路径条浏览钮 hover 淡染——色值逐项同源，几何参数（圆角 8/10/4、边框 1/2px）照抄 QSS 现值。
 - **本批未发布**。
+
+## 登记：会话页去 QSS 迁移——气泡角色配色/空态引导卡/回底钮/侧栏展开钮（2026-12-26）
+
+- **范围**（承组件去 QSS 迁移线，`ChatSessionPage.qss` 12 块 + `MessageBubbleWidget` 侧跨组件依赖一并清退）：`MessageBubbleWidget`（文段视图迁文件内 `BubbleBrowser` 辅助类——User 态 paintEvent 现取 `ThemeColors::accent` 画圆角 10 底、Assistant 恒透明；角色字色 palette 经 `applyRolePalette` 现取，role 动态属性语义从「QSS 属性选择器匹配」变为「paintEvent 分支 + 字色档位」判定源；原 `setRole`/`ensureLiveView` 的 unpolish/polish 与页面循环里对全部消息行的 unpolish/polish 一并退役）；`ChatSessionPage`（页面 bind→followTheme；`emptyHint` 迁 `HintPanel` 自绘圆角 10 底+1px 弱边、两段文字 palette+代码字号（`applyHintTheme` 收口，UiScale 启动快照第三生效面）；`jumpBottomBtn` 迁 `JumpBottomButton` 自绘正圆（底=pageBg、描边=pageBorder、hover/pressed 合成实色 236/223 与 55/65 与 55,59,67/65,69,77——浮在气泡之上禁半透明底的既有裁决原样保留）；`sidebarRestoreBtn` 对 `SessionSidebar.qss` 的跨组件 bind 退役、迁 `RestoreButton` 自绘 hover/pressed 淡染）。
+- **色值单源**：`ThemeColors::accent(theme)` 新增（SendMsgButton base 底与气泡 User 底为同值档：light rgb(0,90,158)/dark rgb(118,185,237)/aod rgb(82,139,255)，注释互指）；User 气泡字色三主题**方向不同**——dark 是深字 rgb(30,30,30) 配浅蓝底、light/aod 白字，勿统一；Assistant 字色 light rgb(50,50,50)/dark rgb(200,200,200)/aod rgb(171,178,191)。`refreshThemeLinks` 升格为气泡主题刷新唯一入口（角色 palette + 链接前景色 ThemeLinkColor 后处理两件事一个循环）。
+- **连带收益**：`SessionSidebar.qss` 自本批起零消费者（批 1 已迁 SessionSidebar 组件本体 49 块，此前仅剩 sidebarRestoreBtn 一条跨组件引用挂在 ChatSessionPage）——批末删 QSS 文件时该文件零风险。viewport autofill(false) 是 BubbleBrowser 的隐藏必要项：QTextEdit 默认按 palette Base 填 viewport，不关就是白底盖页面。
+- **验证**：全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——两口径与上一批登记基线**逐字一致**（fail=1 为 worktree「门④ canonical: 8.3 短名」环境既有失败，前批 stash 基线对照已实证，非本批回归）。
+- **观感回归风险（待真机冒烟）**：气泡圆角底与 QTextBrowser viewport 的 1px 对齐、滚动条在气泡内的透出、空态引导卡淡染边的观感——色值/几何逐项 1:1 翻译现值。
+- **本批未发布**。

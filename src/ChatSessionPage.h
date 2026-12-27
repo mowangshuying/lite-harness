@@ -119,6 +119,10 @@ private:
     // 构造拆分（纯搬移不改行为）：主布局/滚动区/底部输入组（工作目录条 + ChatMsgEdit +
     // 其下的 ChatStatusStrip 状态条）的创建摆位
     void buildLayout();
+    // noqss 对齐批：空态引导卡配色收口（两段文字 palette 字色 + 代码字号——经 UiScale
+    // 启动快照缩放；面板底/边框由 HintPanel::paintEvent 按主题现取）。
+    // followTheme 首刷与 themeChanged 重放各调一次
+    void applyHintTheme();
     // P1-9 通知条：FluInfoBarMgr 挂在 window() 上的非阻塞浮层，到时自动淡出并自毁
     // （淡出末尾 closeRequested → removeInfoBar + deleteLater），本页不持句柄、也就没有
     // 收口函数。autoDismissMs 直传 Mgr 的 disappearDuration（ms）；<=0 时

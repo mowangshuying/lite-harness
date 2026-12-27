@@ -109,4 +109,19 @@ inline QColor pageBorder(FluTheme theme)
     }
 }
 
+// ---- 主题强调色（语义色单源：SendMsgButton.qss 的 base 底与 ChatSessionPage.qss
+// 的 #msgBrowser[role="User"] 底为同值档——light rgb(0,90,158) / dark rgb(118,185,237) /
+// aod rgb(82,139,255)。sendButtonLook().bg 与气泡 User 底、后续消费点均取此处同源，
+// 注释互指防手抄漂移）----
+inline QColor accent(FluTheme theme)
+{
+    switch (theme)
+    {
+    case FluTheme::Dark:        return QColor(118, 185, 237);
+    case FluTheme::AtomOneDark: return QColor(82, 139, 255);
+    case FluTheme::Light:
+    default:                    return QColor(0, 90, 158);
+    }
+}
+
 } // namespace ThemeColors

@@ -4,9 +4,12 @@
 #include "ThinkingBlock.h"
 #include "ToolBlock.h"
 #include "ThemeLinkColor.h" // 主题链接色单源：markdown 写入后文档后处理着色（见 applyThemeLinkColor）
+#include "ThemeColors.h" // noqss 对齐批：气泡底强调色单源（accent）
 #include <QFrame>
 #include <QEvent>
 #include <QFontMetrics>
+#include <QPalette>
+#include <QPainter>
 #include <QPixmap>
 #include <QResizeEvent>
 #include <QUrl>
@@ -124,6 +127,76 @@ MessageBubbleWidget::MessageBubbleWidget(Role role, QWidget *parent) : FluWidget
     setRole(role);
 }
 
+// ---- noqss 对齐批：气泡三主题字色（1:1 翻译 stylesheet/<theme>/ChatSessionPage.qss 的
+// #msgBrowser[role] color；QSS 随页面迁移退役，出处在此留档）----
+// User 气泡字色：dark 是**深字配浅蓝底**（118,185,237 上 30,30,30），三主题方向不同，勿统一
+inline QColor bubbleUserText(FluTheme theme)
+{
+    switch (theme)
+    {
+    case FluTheme::Dark:        return QColor(30, 30, 30);
+    case FluTheme::AtomOneDark: return QColor(255, 255, 255);
+    case FluTheme::Light:
+    default:                    return QColor(255, 255, 255);
+    }
+}
+
+inline QColor bubbleAssistantText(FluTheme theme)
+{
+    switch (theme)
+    {
+    case FluTheme::Dark:        return QColor(200, 200, 200);
+    case FluTheme::AtomOneDark: return QColor(171, 178, 191);
+    case FluTheme::Light:
+    default:                    return QColor(50, 50, 50);
+    }
+}
+
+// 原 #msgBrowser[role="User"]{border-radius: 10px}（三主题同值）
+constexpr int kBubbleRadius = 10;
+
+// 角色字色 palette 收口。role 动态属性保留——语义从「QSS 属性选择器匹配」变为
+// 「paintEvent 自绘分支 + 字色档位」的判定源；Assistant 底恒透明（透出页面底），
+// User 底为圆角 10 强调色（ThemeColors::accent），由 BubbleBrowser::paintEvent 现取。
+void applyRolePalette(QTextBrowser *view)
+{
+    const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
+    const bool isUser = view->property("role").toString() == QLatin1String("User");
+    QPalette pal = view->palette();
+    pal.setColor(QPalette::Text, isUser ? bubbleUserText(theme)
+                                        : bubbleAssistantText(theme));
+    pal.setColor(QPalette::Base, Qt::transparent); // viewport autofill 已在构造期关掉，此为双保险
+    view->setPalette(pal);
+    view->update();
+}
+
+// 文段视图（文件内辅助类，**刻意不带 Q_OBJECT**：无信号槽省 moc；成员声明仍是
+// QTextBrowser*，虚派发走本类 paintEvent）。User 态画圆角 10 强调底，Assistant 态
+// 不画（原 QSS 即 transparent 底）。
+class BubbleBrowser : public QTextBrowser
+{
+public:
+    explicit BubbleBrowser(QWidget *parent = nullptr) : QTextBrowser(parent)
+    {
+        // QTextEdit 默认按 palette Base 填 viewport（白底），会盖住页面底与自绘圆角
+        viewport()->setAutoFillBackground(false);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        if (property("role").toString() == QLatin1String("User"))
+        {
+            QPainter painter(viewport());
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(ThemeColors::accent(FluThemeUtils::getUtils()->getTheme()));
+            painter.drawRoundedRect(viewport()->rect(), kBubbleRadius, kBubbleRadius);
+        }
+        QTextBrowser::paintEvent(event);
+    }
+};
+
 // 主题链接色后处理（色值单源 ThemeLinkColor.h）：setMarkdown 生成的链接字符格式只带
 // anchor 属性、无显式前景色，渲染落 Qt 调色板默认蓝、与三主题脱节（用户实测深色主题
 // 亮蓝刺眼）。setDefaultStyleSheet 对 setMarkdown 无效（QTextMarkdownImporter 不读它），
@@ -164,9 +237,10 @@ static void applyThemeLinkColor(QTextBrowser *view)
 
 QTextBrowser *MessageBubbleWidget::makeTextView()
 {
-    auto *view = new QTextBrowser(this);
-    // objectName 保持 "msgBrowser"：主题 QSS（ChatSessionPage.qss）按该名称
-    // 及 role 动态属性着色，时间线新段与主视图共用同一套样式
+    auto *view = new BubbleBrowser(this);
+    // objectName 保持 "msgBrowser"：noqss 对齐批后仅为可读性保留命名（原主题 QSS 按
+    // 该名称及 role 动态属性着色，现由文件内 BubbleBrowser/applyRolePalette 承担），
+    // 时间线新段与主视图共用同一套自绘链路
     view->setObjectName("msgBrowser");
     view->setFrameShape(QFrame::NoFrame);
     view->setOpenExternalLinks(true);
@@ -237,10 +311,14 @@ QTextBrowser *MessageBubbleWidget::makeTextView()
 
 void MessageBubbleWidget::refreshThemeLinks()
 {
-    // 主题切换重刷：全部文段视图（主视图 + 时间线各段）重跑链接前景色后处理。
-    // 消费点 ChatSessionPage 的 bind extraRefresh——与气泡重 polish 同一循环顺带调用。
+    // 主题切换重刷：全部文段视图（主视图 + 时间线各段）重设角色字色 palette +
+    // 重跑链接前景色后处理（消费点 ChatSessionPage 的 followTheme refresh；
+    // noqss 对齐批起本函数是气泡主题刷新的唯一入口）。
     for (QTextBrowser *view : m_textViews)
+    {
+        applyRolePalette(view);
         applyThemeLinkColor(view);
+    }
 }
 
 void MessageBubbleWidget::rebuildAsTimeline()
@@ -276,7 +354,7 @@ QTextBrowser *MessageBubbleWidget::ensureLiveView()
     view->setMaximumWidth(QWIDGETSIZE_MAX);
     view->document()->setDocumentMargin(4);
     view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    view->style()->polish(view);
+    applyRolePalette(view); // noqss 对齐批：原 style()->polish(view) 随 QSS 退役
     m_timeline->addWidget(view);
 
     m_liveView = view;
@@ -295,8 +373,9 @@ void MessageBubbleWidget::setRole(Role role)
 
     const char *roleName = (m_role == User) ? "User" : "Assistant";
     m_content->setProperty("role", roleName);
-    m_content->style()->unpolish(m_content);
-    m_content->style()->polish(m_content);
+    // noqss 对齐批：原 unpolish/polish 喂 QSS 属性选择器的链路随页面 QSS 退役，
+    // 改现取主题重设角色字色 palette + 重绘（底色由 BubbleBrowser::paintEvent 现取）
+    applyRolePalette(m_content);
 
     if (m_role == User)
     {
