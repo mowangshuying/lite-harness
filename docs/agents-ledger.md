@@ -2738,3 +2738,10 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **验证**：全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——两口径与上一批登记基线**逐字一致**（fail=1 为 worktree「门④ canonical: 8.3 短名」环境既有失败，前批 stash 基线对照已实证，非本批回归）。
 - **观感回归风险（待真机冒烟）**：气泡圆角底与 QTextBrowser viewport 的 1px 对齐、滚动条在气泡内的透出、空态引导卡淡染边的观感——色值/几何逐项 1:1 翻译现值。
 - **本批未发布**。
+
+## 登记：模型管理对话框去 QSS 迁移（2026-12-26）
+
+- **范围**（`ModelManageDialog.qss` 13 块）：窗口透明块随 WA_TranslucentBackground 冗余退役；遮罩迁 autofill palette（alpha 0.7 折 179）；卡片迁文件内 `CardFrame` 自绘圆角 8；按钮行迁 `BottomBar`（仅底部两角圆角 8，与 InputDialog 的 BottomBar 同构）；全部 label 按 objectName 分档刷色+代码字号（`applyThemeColors` 收口：重档 dialogTitle 15px bold/serviceValue 13px/rowName 12px、轻档 serviceLabel·emptyHint·colHeader 13px/footerInfo 12px，经 UiScale 启动快照第三生效面）；`FluVScrollView` viewport 显式 `setAutoFillBackground(false)`（原 QScrollArea transparent 块退役后，viewport 默认 Base 白底会盖卡片）。bind→followTheme（QDialog 无自动联动，唯一订阅）；`rebuildRows` 尾部补调 `applyThemeColors`——行/空态提示是动态重建件，重建后即时着色，与主题切换重放共用同一函数。
+- **色值单源**：遮罩/卡片底/按钮行底与 InputDialog.qss 同值档（同款窗口骨架「照 InputDialog」）：mask light rgba(74,74,74,.7)/dark·aod rgba(0,0,0,.7)、cardBg light 255/dark 43,43,43/aod 44,48,54、barBg light 243/dark 32,32,32/aod 50,54,60——两对话框各自匿名区留档出处、注释互指，改色须两对话框同批。重档字 light rgb(27,27,27)/dark·aod 白；轻档 light rgb(96,96,96)/dark rgb(153,153,153)/aod rgb(147,157,167)。
+- **验证**：全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`（`FluVScrollView::viewport()` 经 QScrollArea 派生可用，编译实证）；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——两口径与基线逐字一致（fail=1 为 worktree 门④ 8.3 短名环境既有失败，前批已实证登记）。tests 无钉本组件源码的守护断言（grep 零命中），断言面不受迁移影响。
+- **本批未发布**。
