@@ -98,7 +98,7 @@ private:
 // expandedHeightCap（限高策略）、toggleExpanded（是否拒绝切换）、
 // onGeometryApplied（块宽变化后的副效应）、measureContent/scheduleMeasure
 // （内容结构与更新节奏不同时覆写）。
-// 主题装配为子类构造尾部的显式 initTheme() 调用（委托 ThemeAware::bind 完成首刷+订阅）：
+// 主题装配为子类构造尾部的显式 initTheme() 调用（委托 ThemeAware::followTheme 完成首刷+订阅）：
 // 基类构造期绝不调用虚函数——彼时派生成员尚未赋值，首次刷新会访问空指针。
 class CollapsibleBlock : public FluWidget
 {

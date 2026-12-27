@@ -477,17 +477,15 @@ void testWiringAndIsolation()
     check(catalogCode.contains(QStringLiteral("canonicalFilePath")),
           "slashcompletion: the catalog scanner keeps the escape guard");
 
-    // 三主题 QSS 在位
-    const QStringList themes = { QStringLiteral("light"), QStringLiteral("dark"),
-                                 QStringLiteral("atomOneDark") };
-    for (const QString &theme : themes)
-    {
-        bool okQss = false;
-        const QString qss = readRepoFile(
-            QStringLiteral("stylesheet/%1/SlashCommandPopup.qss").arg(theme), &okQss);
-        check(okQss && qss.contains(QStringLiteral("#completionRow[selected=\"true\"]")),
-              "slashcompletion: each theme styles the selected completion row");
-    }
+    // noqss 对齐批：三主题选中行色板在位（原读三主题 QSS 文件的守护断言随样式表退役，
+    // 改钉代码单源——SlashCommandPopup.cpp 匿名区 popupLook 的三主题 selectedRow 色值：
+    // light rgb(241,242,244) / dark rgb(74,74,74) / aod rgb(76,84,98)）
+    check(popupCode.contains(QStringLiteral("l.selectedRow = QColor(241, 242, 244)")),
+          "slashcompletion: light selected-row color present in code palette");
+    check(popupCode.contains(QStringLiteral("l.selectedRow = QColor(74, 74, 74)")),
+          "slashcompletion: dark selected-row color present in code palette");
+    check(popupCode.contains(QStringLiteral("l.selectedRow = QColor(76, 84, 98)")),
+          "slashcompletion: atomOneDark selected-row color present in code palette");
 }
 
 // ---- ⑦ 目录扫描口（夹具门控：缺 LITE_TEST_TMPROOT 整组 SKIP）----

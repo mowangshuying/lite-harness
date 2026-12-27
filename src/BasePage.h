@@ -5,12 +5,11 @@
 class QPaintEvent;
 
 /// 所有导航页基类。
-/// 主题契约：构造期不做首刷——基类构造期调虚函数只会停在基类 vtable，
-/// 派生页 QSS 无法生效（旧实现靠派生构造尾「再调一次」补救，属时序债）。
-/// 现由派生页在构造尾部显式 ThemeAware::bind("<页面>.qss", this) 完成
-/// 首载与 themeChanged 联动；本类 onThemeChanged 仅在首刷缺失时由
-/// FluWidget 基类的自动联动兜底派发 BasePage.qss（对已 bind 的页面，
-/// 页面级 QSS 随后整体覆盖同一控件样式表，终态不变）。
+/// 主题契约：构造期不做首刷——基类构造期调虚函数只会停在基类 vtable（时序债，勿复犯）。
+/// noqss 对齐批：页面底/1px 边框/左上圆角 8 由本类 paintEvent 按 ThemeColors::pageBg/
+/// pageBorder 自绘（首帧即正确）；派生页自件配色在其构造尾 ThemeAware::followTheme
+/// 完成首刷与 themeChanged 联动；本类 onThemeChanged 由 FluWidget 基类自动联动虚派发
+/// 兜底触发 update()。
 class BasePage : public FluWidget
 {
     Q_OBJECT

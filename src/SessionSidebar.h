@@ -42,7 +42,8 @@ class StatusRow;
  * 设计约束：
  *   ① 纯视图——不订阅 AgentLoop，所有数据由 ChatSessionPage 接线后调公开 setter 推入；
  *   ② 零线程；
- *   ③ 样式走本仓三主题 stylesheet/<theme>/SessionSidebar.qss，构造尾部 ThemeAware::bind 挂接；
+ *   ③ 样式已代码化（noqss 对齐批：原 SessionSidebar.qss 退役，色板 cpp 匿名区单源，
+ *      构造尾部 ThemeAware::followTheme 挂接）；
  *   ④ 折叠壳为本文件内轻量 SidebarSection（maximumHeight 300ms OutCubic），
  *      不复用消息流的 CollapsibleBlock——后者为嵌进气泡流的手动几何风格，
  *      在侧栏滚动列里会与其「向上遍历父链 resize」互相打架。

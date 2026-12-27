@@ -2755,3 +2755,12 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **验证**：全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`（与 tests 目标并发构建无锁冲突，两目标增量集不相交）；tests 无钉折叠卡源码的守护断言（grep 零命中）；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——两口径与基线逐字一致（fail=1 为 worktree 门④ 8.3 短名环境既有失败，非本批回归）。
 - **观感回归风险（待真机冒烟）**：头部 focus 环的 1px 描边在手动几何头部上的裁切、TagLabel 文字垂直居中与原 QSS padding 上 1px 的半像素差、折叠动画期间头部遮挡（实色底口径不变）。
 - **本批未发布**。
+
+## 登记：QSS 链整体退役——导航对齐改原生/setter、样式表与加载链清退（2026-12-26）
+
+- **范围**（全仓最后一个 QSS 消费点清零）：① `applyNavAlignOverrides` 改写——fork noqss 后旧前提消失：`FluVNavigationView::paintEvent` 现取主题 fillRect 底色 243/32/33,37,43，与原 NavAlign 钉值逐项相同（彼时即「钉住原生色防上游漂移」的声明），`appendOwnSheetOverride` 追加块随之退役；trunk 色改走公开 setter `FluScrollBar::setTrunkBackgroundColor`（文件内 `navTrunkColor` 单源），主题切换时 FluentUI 内部 onThemeChanged 会按原生色重设 trunk、本函数在其后重放归一（调用侧 followTheme 的 singleShot(0) 双保险时序不变）。② SettingsPage 的 bind 退役——SettingsPage.qss 仅 5 行且与 BasePage.qss 首块逐项一致，页面底已由 BasePage::paintEvent 承担；「原构造不首刷须等首次主题切换」的缺陷链路随 bind 首刷一并消失（首帧即由基类 paintEvent 绘出）。③ `ThemeAware::bind` 函数与 `StyleSheetUtils.h` 整体删除（ThemeAware.cpp 收敛为仅 followTheme）；`stylesheet/` 三主题 19 文件 ×3 全删（ChatStatusStrip/ContributionHeatmap 的 QSS 经查为死文件——两组件已在前批代码化，本次 grep 无加载者）。④ AGENTS.md「主题 / QSS」节改写为「主题 / 代码配色（noqss）」：机制描述换 followTheme/ThemeColors/paintEvent 现取/setter 覆盖，字号三生效面改两面（面② 退役）。⑤ 过时注释清理：BasePage.cpp/h、CollapsibleBlock.h、SessionSidebar.h、ContributionHeatmap.cpp、UiScale.h 三处（面② 退役、scaleQssFontSizes 判据保留说明）。
+- **判据保留**：`UiScale::scaleQssFontSizes` 无生产消费者但**不删**——tst_uiscale 直测钉住纯函数行为（100% identity/倍率换算/简写形态），恢复任何 QSS 缩放面必须复用。`readRepoFile` helper 保留（tst_slashcompletion 读 src 源码的守护断言族仍在）。
+- **守护断言踩坑（登记以免重犯）**：批 2 更新 tst_slashcompletion 时只改了 bind→followTheme 那条，漏了同文件另一条「each theme styles the selected completion row」——它读三主题 QSS 文件断言选中行样式，批 5 删 QSS 后 readRepoFile 失败 → **无夹具 fail=3**（批 2 时 QSS 尚在所以绿，暴露延迟到删文件这一步）。修复：改钉代码单源 popupLook 的三主题 selectedRow 色值（light 241,242,244 / dark 74,74,74 / aod 76,84,98），断言数 3→3 不变。教训：**改「读文件型」守护断言时 grep 同套件内所有 `readRepoFile("stylesheet` 消费者一次清完**，别只改眼前那条。
+- **验证**：重配置 `RECONF_EXIT=0`（GLOB 变化：StyleSheetUtils.h 删除 + QSS 资源清空）+ 全目标 Release 构建 `BUILD_EXIT=0` 零 `: error`；无夹具 ctest **`pass=4060 fail=0 skip=36`**、带夹具 **`pass=5095 fail=1 skip=1`**——修复守护断言后两口径与基线逐字一致（fail=1 为 worktree 门④ 8.3 短名环境既有失败，前批 stash 对照已实证）。
+- **观感回归风险（待真机冒烟）**：导航带/滚动条 trunk 色（代码化后零色值变化，风险在时序——主题切换瞬间 FluentUI 先按原生色重设 trunk、下一拍主仓归一，理论上有单帧闪色窗口）；SettingsPage 页面底（BasePage paintEvent 与原 QSS 同值同绘）。
+- **本批未发布**。

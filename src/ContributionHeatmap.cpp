@@ -16,7 +16,7 @@ namespace {
 // 与 `LiteHarness::onThemeChanged`（取色点见该函数内 `FluThemeUtils::isLightTheme()` 分支）
 // 同法用 FluThemeUtils 主题谓词判主题——
 // 本仓 FluentUI fork 无 getFluentColor/FluThemeColorType API（全库 grep 零命中），
-// 色阶只能在此硬编码；主题切换由 ThemeAware::bind 的 extraRefresh 触发 update() 重绘。
+// 色阶只能在此硬编码；主题切换由 ThemeAware::followTheme 的 refresh 触发 update() 重绘。
 struct Palette {
     QColor empty;
     QColor buttonBg; // 有消耗格基色 = FluStyleButton 背景色，深浅由 levelColor 的 alpha 阶梯指示 token 量

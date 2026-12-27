@@ -142,14 +142,14 @@ Qt6 桌面 AI 编码代理 harness：LLM 工具主循环、会话、记忆、定
 - **goal 账本纯内存不落盘、无新增目录**：随 `AgentLoop` 存亡；`restore` 已备好但 v1 **不接线**。
 - **零线程原则**：全仓主线程事件驱动，轮询/异步一律 QTimer + QProcess 信号，不起线程。
 
-## 主题 / QSS
+## 主题 / 代码配色（noqss）
 
-- 三主题 `light`/`dark`/`atomOneDark`；QSS 在 `stylesheet/<theme>/<Widget>.qss`，打包 `:/stylesheet/`（调试期回退 `../stylesheet/`）。组件接主题：构造**末尾** `ThemeAware::bind("X.qss", widget, extraRefresh)`；widget 作 context 随析构断开。**新增带 QSS 的组件**：放 `src/*.cpp/.h` 与三主题同名 `.qss`，构造尾 bind——GLOB 自动拾取，**不改 CMakeLists.txt**。
-- **字号缩放（`uiFontScale`）三个生效面，第三个易漏**：① `QApplication` 字体（启动设一次）；② `ThemeAware::bind` 里 `UiScale::scaleQssFontSizes` 改写 `font-size: Npx`；③ 代码里 `setFont`/`setPixelSize` 的组件**不经过②**，必须自己接（`WorkDirPathBar.cpp::secondaryPixelSize()`）。**③必须读 `runtimeFontScalePercent()` 启动快照、禁现取 `fontScalePercent()`**，否则出现「正文已放大、路径条没变」。基准一律 **px**（`setPointSize` 的 pt/px 换算含 DPI 会让 elide 量纲脱钩）。**刻意不拦 FluentUI 自有 QSS**。
-- **浮在内容之上的浮钮禁用 `rgba` 半透明底**（气泡文字会透出，`#jumpBottomBtn`）；正确做法是**把 alpha 折进底色合成实色**，各主题折算值以 `stylesheet/` 现值为准。
-- **覆盖 FluentUI 自带取色**不改第三方源码：**窗口级复合选择器无效**（各控件把主题 QSS 挂自身，近表优先）。正确机制是**往控件自身样式表幂等追加**：`appendOwnSheetOverride`（marker 注释截旧再追加）+ `applyNavAlignOverrides()`（读 `LiteHarnessNavAlign.qss`/`LiteHarnessScrollBarAlign.qss`，后者 `qproperty-trunkBackgroundColor`）；接线在 `ThemeAware::bind` 的 extraRefresh：首刷同步 + `singleShot(0)` 重放（须排 `setTheme` 的 queued lambda 之后）。**导航列恒比内容页暗一档、侧栏同色、滚动条 trunk 归一、三主题都不画导航顶边线**（具体色值以 `stylesheet/` 现值为准）。标题栏 paintEvent 手绘不吃 QSS，靠背景透明透出。
-- **语义色单源**（防 QSS 手抄漂移）：每主题每语义色一个规范值、消费点同值、注释互指。语义族三条——**失败红**、**琥珀文字**（底染/描边另支）、**thinkingPreview**（12px，叠头部底 ≥4.5:1、淡于标题一档）；**改色必须三主题同批**，具体 RGB 以 `stylesheet/<theme>/*.qss` 现值为准，不在本文件复述数值。
-- **次要灰阶与边缘文字单源**：按语义分档、同档同值（Δ≤3 已归并：降级标记/路径/空态/页脚/次要文字各一档），具体 RGB 以 `stylesheet/` 现值为准。**边缘文字 12px ≥4.5:1**；禁用态刻意低于 4.5（WCAG 豁免），不动。
+- 三主题 `light`/`dark`/`atomOneDark`。**全仓 QSS 链已退役**（`stylesheet/` 目录与 `ThemeAware::bind`/`StyleSheetUtils` 已删；FluentUI fork 亦已 noqss 自绘）：组件配色一律**代码化**——色板函数单源 `src/ThemeColors.h`（1:1 翻译自原 QSS 现值，注释留档出处）；组件接主题用构造**末尾** `ThemeAware::followTheme(widget, refresh)`（首刷 + themeChanged 重放，widget 作 context 随析构断开）；自绘件（paintEvent）在绘制时现取 `FluThemeUtils::getUtils()->getTheme()`。QDialog 无 FluWidget 自动联动，followTheme 即唯一订阅。文件内辅助类刻意不带 Q_OBJECT（省 moc；`qobject_cast` 只允许「辅助类 → Qt 基类」方向）。**新增组件不再改 CMakeLists.txt**（GLOB 仍自动拾取），也不再有同名 `.qss`。
+- **字号缩放（`uiFontScale`）两个生效面**：① `QApplication` 字体（启动设一次）；③ 代码里 `setFont`/`setPixelSize` 的组件必须自己接（`WorkDirPathBar.cpp::secondaryPixelSize()` 范式）——**③必须读 `runtimeFontScalePercent()` 启动快照、禁现取 `fontScalePercent()`**，否则出现「正文已放大、路径条没变」。基准一律 **px**（`setPointSize` 的 pt/px 换算含 DPI 会让 elide 量纲脱钩）。原面②（`UiScale::scaleQssFontSizes` 改写 QSS 字号）随 QSS 链退役；该纯函数判据保留（tst_uiscale 直测钉行为），恢复任何 QSS 缩放面必须复用它而非另写。
+- **浮在内容之上的浮钮禁用 `rgba` 半透明底**（气泡文字会透出，`#jumpBottomBtn`）；正确做法是**把 alpha 折进底色合成实色**，折算口径见各组件色板注释。
+- **覆盖 FluentUI 自带取色**不改第三方源码：fork 已 noqss 自绘，旧 QSS 追加机制（`appendOwnSheetOverride`/qproperty）失效并退役——覆盖走**代码**：公开 setter（如 `FluScrollBar::setTrunkBackgroundColor`）或 FluentUI 色板工厂；须在主题切换的 FluentUI 内部重设**之后**重放（`applyNavAlignOverrides` 的 `singleShot(0)` 双保险时序，排 `setTheme` 的 queued lambda 之后）。**导航列滚动条 trunk 恒钉导航带色**（`LiteHarness.cpp::navTrunkColor` 单源 243/32/33,37,43，导航带色即 FluentUI 原生值）；标题栏 paintEvent 手绘不吃任何样式表。
+- **语义色单源**（防手抄漂移）：每主题每语义色一个规范值、消费点同值、注释互指（`ThemeColors::accent`/`pageBg`/`pageBorder`/`sendButtonLook` 等）。语义族三条——**失败红**、**琥珀文字**（底染/描边另支）、**thinkingPreview**（12px，叠头部底 ≥4.5:1、淡于标题一档）；**改色必须三主题同批**，具体 RGB 以 `ThemeColors.h` 现值为准，不在本文件复述数值。
+- **次要灰阶与边缘文字单源**：按语义分档、同档同值（Δ≤3 已归并：降级标记/路径/空态/页脚/次要文字各一档），具体 RGB 以 `ThemeColors.h` 现值为准。**边缘文字 12px ≥4.5:1**；禁用态刻意低于 4.5（WCAG 豁免），不动；**禁用态只降字色不压底色**（palette 需在 Disabled 组显式设同底——Qt 默认会把 Disabled Base 合成灰）。
 
 ## 国际化（i18n）
 
