@@ -149,7 +149,10 @@ void CollapsibleBlock::initContent(const QString &objectName)
 {
     // 与 FluExpander 同源：无外层布局、纯手动几何；内容 stackUnder 到头部之下，
     // 展开时从头部背后滑出，收起时藏回头部下方（头部不透明底色负责遮挡）。
-    m_content = new QTextBrowser(this);
+    // 必须是 InsetBrowser 而非基类 QTextBrowser：子类 refreshTheme 经 m_content 写
+    // setInsetLook 的两个 QColor 成员，基类实例上写这两个偏移即越界堆写（noqss 迁移批
+    // 的漏改：自绘件类已加、工厂行未跟上，编译器不报、只在含工具块/思考块的会话回放时崩）
+    m_content = new InsetBrowser(this);
     m_content->setObjectName(objectName);
     m_content->setFrameShape(QFrame::NoFrame);
     m_content->setOpenExternalLinks(true);

@@ -199,7 +199,7 @@ protected:
     BlockHeader *m_header = nullptr;
     QLabel *m_titleLabel = nullptr;
     QLabel *m_arrowLabel = nullptr;
-    QTextBrowser *m_content = nullptr;  // 文本形态内容（Thinking/Tool），尺寸固定为
+    InsetBrowser *m_content = nullptr;  // 文本形态内容（Thinking/Tool），尺寸固定为
                                         // min(自然高度, 上限)，动画期间仅靠 move 滑出；
                                         // 列表形态子类不持有
     QWidget *m_contentArea = nullptr;   // 内容区通用指针（指向 m_content 或 QScrollArea），

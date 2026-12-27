@@ -774,7 +774,7 @@ void ToolBlock::refreshTheme()
     m_tagLabel->update();
     // 输出区：淡染底 + 2px 左条 + 字色（原 QSS padding: 4px 8px 以 documentMargin 单值
     // 收口，水平对齐原 8px，与 thinkingContent 同口径）
-    auto *inset = static_cast<InsetBrowser *>(m_content);
+    InsetBrowser *inset = m_content; // 基类成员已是 InsetBrowser*，无需转型（转型曾打在基类实例上=越界写）
     inset->setInsetLook(look.outputBg, look.outputBorder);
     QPalette pal = inset->palette();
     pal.setColor(QPalette::Text, look.outputText);
