@@ -2781,3 +2781,9 @@ UIA 取到 `s18.7.1` 且无旧串、`WindowPattern.Close()` → `EXITCODE=0`、�
 - **同族排查（全仓 QScrollArea/QAbstractScrollArea 盘点）**：fork `FluVScrollView`（消息区）自关 ✓、TodoCard `m_scroll` ✓（批 3 加）、ModelManageDialog `m_scroll` ✓、thinking/tool 内容区走 `InsetBrowser` ✓——全仓仅此一处漏网。色板 `sidebarPalette` 逐值对照原 QSS 无偏差、字体面（Segoe UI 12/15、Consolas 11/12、italic 空态、padding-left 8）完整、面板 paintEvent（底+顶线）正确——其余面无回归。
 - **验证**：全目标增量构建 `BUILD_EXIT=0` 零 error；无夹具 ctest `pass=4060 fail=0 skip=36` 与基线一致（tests 无 SessionSidebar 源码守护断言）；修复后重新 cpack 覆盖交付包。
 - **教训**：QAbstractScrollArea 派生（含 QScrollArea/QTextBrowser 族）去 QSS 时 **viewport autofill 是必查项**——它不随 QSS 退役自动消失，是 Qt 层的默认行为；此前 ModelManageDialog/TodoCard/InsetBrowser 各自修过一次，本条是第四处，同类排查清单已入修复记录。
+
+## 登记：折叠卡 m_content 类型收紧 + 本地打包重记（2026-12-27）
+
+- **工作区改动收录**：会话中发现折叠卡 4 文件的未提交改动（m_content 成员 \QTextBrowser* → InsetBrowser*\ 收紧，Thinking/Tool 的 refreshTheme 去 static_cast 向下转型）——非本代理产出，经构建零 error + 无夹具 ctest \pass=4060 fail=0 skip=36\ 与基线一致验证完整可用后如实收录提交。
+- **打包重记**：\cpack --config build/CPackConfig.cmake -B build\（CPACK_EXIT=0）→ \uild/lite-harness-s18.8.5-win64.zip\ **56,741,197 字节、74 条目**、顶层单目录、config 条目 0、qm 30、zip 内 exe 与 \uild/bin\ 等大（**36,454,912 字节**，含类型收紧重构）。
+- **本批未发布**。
