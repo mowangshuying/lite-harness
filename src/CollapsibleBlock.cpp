@@ -163,7 +163,13 @@ void CollapsibleBlock::initContent(const QString &objectName)
 
 void CollapsibleBlock::ensureContent()
 {
-    if (m_content)
+    // 守卫必须用通用指针 m_contentArea，不是文本形态专属的 m_content：列表形态
+    //（TodoCard）构造期经 initScrollContent 已建 QScrollArea 挂上 m_contentArea，
+    // 而 m_content 恒空（头文件注释"列表形态子类不持有"）——用 m_content 做守卫
+    // 会让列表形态也走进建控件分支，空 InsetBrowser 顶掉 QScrollArea，展开后只见
+    // 一块与行数等高的空白布（s19.1 实测回归，用户截图）。文本形态两指针同建同清
+    //（ensureContent 里 attach、releaseContent 同置空），用 m_contentArea 守卫等价。
+    if (m_contentArea)
         return;
     // 与 FluExpander 同源：无外层布局、纯手动几何；内容 stackUnder 到头部之下，
     // 展开时从头部背后滑出，收起时藏回头部下方（头部不透明底色负责遮挡）。

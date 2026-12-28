@@ -372,7 +372,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"teamrules", 58},
     {"toolcallrules", 63},
     {"skillrules", 37},
-    {"collapsiblelazy", 45},   // 折叠块懒物化批：读源码文本断言，零夹具两种口径同 45
+    {"collapsiblelazy", 49},   // 折叠块懒物化批：读源码文本断言，零夹具两种口径同 49（TodoCard 展开空白修复批 +1、徽标裁切回归钉批 +3）
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));

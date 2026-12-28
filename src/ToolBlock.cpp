@@ -153,6 +153,12 @@ public:
         return QSize(base.width() + 2 * kTagPadX, base.height() + 2 * kTagPadY);
     }
 
+    // 必须与 sizeHint 同口径：QLabel 默认 minimumSizeHint 不含这里补的 padding，
+    // 头部空间紧张时 QHBoxLayout 会把徽标压到该 minimum，而 paintEvent 按
+    // rect().adjusted(±kTagPadX) 画字——压掉的部分直接吃字。徽标是身份件，
+    // 不可压缩（挤压预算留给 m_summaryLabel，它本就有中部省略）。
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
 protected:
     void paintEvent(QPaintEvent *event) override
     {
@@ -741,8 +747,13 @@ void ToolBlock::refreshSummaryLabel()
     // 手抄过来的字面量，改那边不会让这边报错，只会让省略号算错（表现为「命令行了尾」）。
     // 左右边距 12/10 是本类构造时传给 initHeader 的自有值，仍留在本处（不是抄来的）。
     static constexpr int kHeaderChrome = 12 + 10 + kGlyphSize + kHeaderSpacing * 3;
-    // 成败字形位点亮时（终态卡）再占一个字形位宽 + 1 段间距；live 期隐藏不计
-    const int outcomeExt = m_outcomeLabel->isVisible() ? kGlyphSize + kHeaderSpacing : 0;
+    // 成败字形位点亮时（终态卡）再占一个字形位宽 + 1 段间距；live 期隐藏不计。
+    // 判据用 !isHidden() 不用 isVisible()：后者含祖先传导态，回放/新建期块尚未 show
+    // 时恒 false → 这里少扣 24px → summary 省略过头撑爆头部 → 徽标被 QHBoxLayout 压
+    // 到 minimumSizeHint、adjusted(±6) 画字即裁（用户截图「edit_file 显示不全，展开
+    // 后正常」——展开的 resize 重跑本函数，此时已 show，判据碰巧正确）。
+    // 同坑裁决先例见 ChatStatusStrip::isEmpty 注释（isHidden=控件自己的显隐意愿）。
+    const int outcomeExt = !m_outcomeLabel->isHidden() ? kGlyphSize + kHeaderSpacing : 0;
     const int avail = qMax(40, width() - kHeaderChrome - outcomeExt - leadWidth
                                   - m_titleLabel->sizeHint().width());
 

@@ -162,7 +162,11 @@ int tst_collapsiblelazy()
     check(body.contains(QStringLiteral("installEventFilter(this)")), "collapsiblelazy: initContent 立即装头部点击过滤（折叠态点头部是展开入口）");
 
     check(funcBody(cb, QStringLiteral("void CollapsibleBlock::ensureContent()"), &body), "collapsiblelazy: ensureContent 唯一命中");
-    check(ordered(body, QStringLiteral("if (m_content)"), QStringLiteral("new InsetBrowser(")), "collapsiblelazy: ensureContent 幂等守卫先于建控件");
+    check(ordered(body, QStringLiteral("if (m_contentArea)"), QStringLiteral("new InsetBrowser(")), "collapsiblelazy: ensureContent 幂等守卫先于建控件");
+    // 守卫必须是通用指针 m_contentArea：m_content 是文本形态专属（头文件注释"列表形态
+    // 子类不持有"），拿它做守卫对 TodoCard 恒假——展开误建空 InsetBrowser 顶掉
+    // QScrollArea，表现为"任务清单展开后无内容"（s19.1 实测回归，用户截图）
+    check(!body.contains(QStringLiteral("if (m_content)")), "collapsiblelazy: ensureContent 守卫用 m_contentArea 而非文本形态专属 m_content（TodoCard 空白回归钉）");
     check(body.contains(QStringLiteral("setPlainText(m_contentText)")), "collapsiblelazy: ensureContent 回填真值源");
     check(body.contains(QStringLiteral("refreshTheme();")), "collapsiblelazy: ensureContent 建出控件后补调子类 refreshTheme（inset 配色）");
     check(body.contains(QStringLiteral("setUndoRedoEnabled(false)")), "collapsiblelazy: ensureContent 保留 undo 栈归零（内存 P1 不回退）");
@@ -216,6 +220,15 @@ int tst_collapsiblelazy()
           "collapsiblelazy: 子代理进度钉底 lambda 执行时再判");
     check(funcBody(kb, QStringLiteral("void ToolBlock::appendTeammateProgress("), &body) && ordered(body, QStringLiteral("!m_expanded || !m_content"), QStringLiteral("verticalScrollBar()")),
           "collapsiblelazy: 队友活动钉底 lambda 执行时再判");
+
+    // ---- 徽标裁切回归钉（s19.1 用户截图：edit_file 胶囊文字被裁、展开后自愈）----
+    // ① TagLabel 的 sizeHint 补了 padding，minimumSizeHint 必须同口径——不覆写则
+    //    布局挤压时 QLabel 默认 minimum（无 padding）被用上，adjusted(±6) 画字即裁
+    check(kb.contains(QStringLiteral("QSize minimumSizeHint() const override")), "collapsiblelazy: TagLabel 覆写 minimumSizeHint 与 sizeHint 同口径（徽标不可压缩）");
+    // ② outcomeExt 判占位必须用 !isHidden()：isVisible() 含祖先传导态，块未 show 期
+    //    恒 false 致算式少扣 24px（同坑裁决见 ChatStatusStrip::isEmpty 注释）
+    check(funcBody(kb, QStringLiteral("void ToolBlock::refreshSummaryLabel()"), &body) && body.contains(QStringLiteral("!m_outcomeLabel->isHidden()")), "collapsiblelazy: refreshSummaryLabel outcomeExt 用 !isHidden()");
+    check(funcBody(kb, QStringLiteral("void ToolBlock::refreshSummaryLabel()"), &body) && !body.contains(QStringLiteral("m_outcomeLabel->isVisible()")), "collapsiblelazy: refreshSummaryLabel 不残留 isVisible() 判占位");
 
     return TestHarness::failCount() - before;
 }
