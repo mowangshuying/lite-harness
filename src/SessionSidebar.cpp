@@ -768,9 +768,6 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     // noqss 对齐批：垂直滚动条换 SlimScrollBar（原 #sbScroll QScrollBar 组 QSS 规则的
     // 自绘等价：track 透明、handle 6px 圆角 3）
     scroll->setVerticalScrollBar(new SlimScrollBar(scroll));
-    // noqss 对齐批：垂直滚动条换 SlimScrollBar（原 #sbScroll QScrollBar 组 QSS 规则的
-    // 自绘等价：track 透明、handle 6px 圆角 3）
-    scroll->setVerticalScrollBar(new SlimScrollBar(scroll));
     auto* inner = new QWidget;
     inner->setObjectName(QStringLiteral("sbScrollInner"));
     auto* iv = new QVBoxLayout(inner);
@@ -832,10 +829,6 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
 
     iv->addStretch();
     scroll->setWidget(inner);
-    // QScrollArea::setWidget 会强制 content widget setAutoFillBackground(true)（Qt 行为，
-    // 背景色 = palette Window 色 dark≈40,40,40）——不显式关掉，滚动区整块叠在面板底色
-    // 上形成色差（真机红框实证）；必须在 setWidget 之后关（setWidget 每次都会点亮）
-    inner->setAutoFillBackground(false);
     root->addWidget(scroll, 1);
 
     // ---- 页脚：工作目录 + 版本（版本号取运行时，禁硬编码） ----
