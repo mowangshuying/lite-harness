@@ -2890,3 +2890,12 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **验证**：三轮 Release 全目标构建 0 错误（rel-build3/4/5，exe 9:57:00 / 10:05:07 / 10:18:14），ctest 三轮 `1/1 Passed`；用户在新实例（PID 18588）上未再报障并授权打包提交。
 - **打包**：cpack 出本地包 `lite-harness-s19.1-win64.zip` 57,380,709 字节 / SHA256 `209f0564…` / 75 条目（74 文件：bin 19 / plugins 24 / translations 31 + bin 目录条目）——含本批修复的本地产物，与已发布 s19.1 资产（`1a055fef…`）不同；本批未发布（不 bump 不打 tag）。
 - **提交**：fork `fix(FluLineEdit)` b001fa84 → `--no-ff` merge master fb4cac0b → push；主仓 `fix(ui)` → `chore(vendor)` 指针 → `docs(ledger)` → push main。
+
+## 发布登记：s19.2——UI 回归收口（2026-12-28）
+
+- **授权**：用户本轮明确要求「发布新版本s19.2」。
+- **段数闸门**：s19.2 两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据（tst_updaterules 两段形断言沿用全绿）。
+- **bump 面（逐行 git grep，13 处）**：CMakeLists.txt 5 处（头注当前版本/数字段、历史链追加 `→ s19.2`、新增 s19.2 说明块、`project VERSION 19.2`、LITE_VERSION 注释）、README.md 3 处（版本 s19.2、zip 名与解压路径、数字段/前缀示例）、doc.md 3 行 4 处（示例版本、版本号行数字段与版本名、关于页检查项数字段/显示串/侧栏页脚）、App.cpp 与 SettingsPage.cpp 注释示例各 1。grep 余量 3 处均为历史链/s19.1 说明块/「s19.1 后」引用，正当保留。
+- **验证**：全量 Release 构建 0 错误（exe 36,461,056 字节，含 re-configure——CMakeLists 改动触发 FluentUI 全量重编，属 fork_header_broad_recompile 同款）；ctest `1/1 lite-harness-tests Passed`（8.13s，exit=0）；cpack 出 `lite-harness-s19.2-win64.zip` **57,380,709 字节**、SHA256 `ac998491dd4e2eb126f30318f518a8bf1fdcb5b2201eeb02aee96dacfea58851`、条目 75（74 文件：bin 19 / plugins 24 / translations 31 + bin 目录条目，结构同 s19.1 批）；exe UTF-16 探针 `s19.2` 命中 1、`s19.1` 零残留（`s19` 命中 1 即 s19.2 前缀）。
+- **P0（从解压包启动）**：ALIVE_AFTER_12S=True、标题 `lite-harness`、UIA 按 **PID 定位窗口**（防桌面旧实例同名窗误判）命中 `s19.2` 1 处（工作目录路径文本，新实例 hero 页无会话数据、设置页版本框未导航——口径较 s19.1 批浅，UTF-16 探针已单源覆盖版本注入链）、`s19.1` 零残留、`CloseMainWindow` 干净退出 EXITCODE=0。
+- **发布动作**：chore(release) 提交 03023e1 → push main → main CI run 52214597722 success → 附注 tag s19.2（`--cleanup=verbatim`，读回 trim 后 586 字符、两 `###` 标题在位、无 H1）→ push tag（tag CI 构建上传 Release 资产，digest 另行登记）。
