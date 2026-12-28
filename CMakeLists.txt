@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s19.3）：CMake project VERSION 只收数字点分，故存数字段 19.3，
+# 版本号与阶段 tag 对齐（当前 s19.5）：CMake project VERSION 只收数字点分，故存数字段 19.5，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3 → s19.5，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -120,7 +120,14 @@ cmake_minimum_required(VERSION 3.20)
 # 判占位；SendMsgButton 图标首刷与遮罩 parent、VersionBox 纯指针批保留不回退。fork placeholder 修复按 QSS 形态
 # 重做（三主题 FluLineEdit.qss placeholder-text-color light 112 / dark 145 / aod 150，指针 a900cf93 已获用户批复）；
 # tst_collapsiblelazy 按 QSS 结构改写 46 断言（删 refreshTheme/TagLabel 两个 noqss 专属钉），CI 下界 4585→4626；细节见台账。
-project(lite-harness VERSION 19.3)
+# s19.5 是阶段 s19 内第四个补丁发布版（两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据——
+# tst_updaterules 两段形断言沿用；补丁位按用户指定跳过 s19.4——只表发布次序不要求连号，s17.4 跳过先例）；本次发布
+# 是 s19.3 的崩溃修复版：任务清单「展开→折叠→再展开」即崩（懒物化重放批把 releaseContent 守卫从原版 m_content
+# 误泛化为 m_contentArea——TodoCard 列表形态 m_content 恒空、m_contentArea 指向构造期自建的 QScrollArea，折叠动画
+# 归零时误毁列表内容区，再展开 ensureContent 守空误建 QTextBrowser、m_scroll 悬空访问 viewport 即崩）。两侧守卫
+# 刻意不对称入档：ensureContent 守 m_contentArea 防列表误物化（s19.1 空白教训）、releaseContent 守 m_content 防
+# 列表误毁；tst_collapsiblelazy 两侧各钉 46→48（顺序钉+反钉），AGENTS.md 记不对称纪律；细节见台账。
+project(lite-harness VERSION 19.5)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -224,7 +231,7 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
 set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.3）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.5）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
