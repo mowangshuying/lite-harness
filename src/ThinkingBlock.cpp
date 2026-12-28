@@ -101,9 +101,8 @@ ThinkingBlock::ThinkingBlock(QWidget *parent) : CollapsibleBlock(parent)
 
 void ThinkingBlock::setThinkingContent(const QString &thinkingText)
 {
-    // 思考内容走纯文本路径（性能优于 HTML），文本颜色由 palette Text 控制（refreshTheme 设置）。
-    // 经基类 setContentText 入账：回放写入时块恒折叠，懒物化下只存串不建文档，展开时回填
-    setContentText(thinkingText);
+    // 思考内容走纯文本路径（性能优于 HTML），文本颜色由 palette Text 控制（refreshTheme 设置）
+    m_content->setPlainText(thinkingText);
 }
 
 void ThinkingBlock::setThinkingDuration(int seconds)
@@ -154,10 +153,9 @@ void ThinkingBlock::stopLive(int seconds)
 
 void ThinkingBlock::appendLiveText(const QString &delta)
 {
-    // 经基类 appendContentText 入账：进行态恒折叠（startLive 强制收起 + toggleExpanded 拒绝），
-    // 懒物化下折叠态没有文档，每 delta 只累加 QString——不再触发 contentsChanged→
-    // scheduleMeasure 的逐 delta singleShot，也不再往文档片段表追加碎片
-    appendContentText(delta);
+    QTextCursor cur = m_content->textCursor();
+    cur.movePosition(QTextCursor::End);
+    cur.insertText(delta);
 
     // 预览行只取「当前输出行」，故只保留文本末尾窗口：整段思考不常驻内存，
     // 取当前行也不需要全文。
@@ -191,6 +189,16 @@ void ThinkingBlock::updatePreview()
     m_previewLabel->setText(avail > 0
                                 ? m_previewLabel->fontMetrics().elidedText(m_previewText, Qt::ElideRight, avail)
                                 : m_previewText);
+}
+
+void ThinkingBlock::measureContent()
+{
+    // 折叠态跳过测量（效率）：流式期间文档每次变更都触发 contentsChanged→scheduleMeasure，
+    // 而折叠态内容不可见，测出的高度只服务展开动画起点。跳过可省掉流式期间最重的
+    // 一次文档布局 pass；展开时 startExpandAnimation 会重新 measureContent 补测。
+    if (!m_expanded)
+        return;
+    CollapsibleBlock::measureContent();
 }
 
 QString ThinkingBlock::liveText() const
@@ -239,17 +247,12 @@ void ThinkingBlock::refreshTheme()
     styleLabel(m_previewLabel, look.preview, 12, false);
     // 内容区：淡染底 + 2px 左条 + 字色。原 QSS padding: 4px 8px 以 documentMargin 单值收口
     //（水平对齐原 8px；垂直 4→8 的差在折叠展开观感里不可辨）
-    // 内容区 inset 配色：懒物化下折叠态 m_content 为空则跳过——ensureContent 建出控件后
-    // 补调一次本函数（幂等），followTheme 首刷与 themeChanged 重放口径不变
-    if (m_content)
-    {
-        InsetBrowser *inset = m_content; // 基类成员已是 InsetBrowser*，无需转型（转型曾打在基类实例上=越界写）
-        inset->setInsetLook(look.contentBg, look.contentBorder);
-        QPalette pal = inset->palette();
-        pal.setColor(QPalette::Text, look.contentText);
-        inset->setPalette(pal);
-        inset->document()->setDocumentMargin(8);
-    }
+    InsetBrowser *inset = m_content; // 基类成员已是 InsetBrowser*，无需转型（转型曾打在基类实例上=越界写）
+    inset->setInsetLook(look.contentBg, look.contentBorder);
+    QPalette pal = inset->palette();
+    pal.setColor(QPalette::Text, look.contentText);
+    inset->setPalette(pal);
+    inset->document()->setDocumentMargin(8);
 }
 
 void ThinkingBlock::refreshIcons()

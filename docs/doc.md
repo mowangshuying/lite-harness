@@ -143,7 +143,7 @@ L6 单源与设施    AgentConstants.h · ToolNames.h · LayoutConstants.h · Ap
 | 模块 | 职责 | 直接依赖 |
 |---|---|---|
 | `MessageBubbleWidget` | 一条消息气泡：流式打字机 + 纵向时间线（思考块/工具卡/权限卡/记忆进度按到达顺序内嵌） | `ThinkingBlock`、`ToolBlock`、`LayoutConstants` |
-| `CollapsibleBlock` | 折叠骨架基类：手动几何头部 + `contentHeight` 属性动画（300ms OutCubic）+ live 圆点轮播；构造禁调虚函数；折叠态内容懒物化（首次展开才建内容区控件、折叠归零即释放，真值源 `m_contentText`，子类写入经 `setContentText/appendContentText`） | `ThemeAware` |
+| `CollapsibleBlock` | 折叠骨架基类：手动几何头部 + `contentHeight` 属性动画（300ms OutCubic）+ live 圆点轮播；构造禁调虚函数 | `ThemeAware` |
 | `ThinkingBlock` / `ToolBlock` / `TodoCard` | 思考折叠块 / 工具执行卡（终态 + 3 种 live 形态）/ 任务清单时点快照卡 | `CollapsibleBlock`；`ToolBlock` 另用 `ToolTagKind`、`ToolNames`、`AgentConstants` |
 | `PermissionCard` | 权限审批卡：待决主体 → 单行「已允许/已拒绝」留痕；三键「拒绝 / 允许 / 本会话允许」（第三键 s18.8 新增、与「允许」同款描边、**刻意无快捷键**防 Y 误触成整会话放行），「本会话允许」留痕带「· 本会话不再询问」后缀；发 `userResolved(bool)` 与 `userRememberResolved()` | `ThemeAware`、`ToolTagKind` |
 | `SessionSidebar` | 会话右栏信息面板（标题/模型/工作目录/上下文占用条+数字行（`#ctxNumbers`，**行内 K/M 紧凑、tooltip 千分位精确**）/状态灯/任务清单/团队名册/当前目标/后台任务/定时任务/页脚版本；后三节为 s17 P1 观测面，空态整节隐藏）；**纯视图，不订阅 `AgentLoop`**，全部由 `ChatSessionPage` 调 setter 推入 | `ThemeAware`、`LayoutConstants`、`UsageTokens.h`（形参类型 + `usageRatio` 比例算术 + `formatCompact` 紧凑读数） |

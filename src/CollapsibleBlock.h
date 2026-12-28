@@ -114,14 +114,6 @@ public:
     int contentHeight() const { return m_contentHeight; }
     void setContentHeight(int h);
 
-    // ---- 折叠态内容懒物化（内存优化）----
-    // 内容区控件（InsetBrowser + 浮动滚动条代理 + 文档 + 布局）只在展开期存在：折叠块只持
-    // m_contentText 一份纯文本。真值源恒为 m_contentText，文档是展开期的显示副本——
-    // 外部读取（复制/测试）一律走 contentText()，勿读文档。
-    QString contentText() const { return m_contentText; }
-    // 内容区是否已物化：展开态恒 true；折叠态仅折叠动画归零前为 true
-    bool hasContentWidget() const { return m_content != nullptr; }
-
 signals:
     void expandedChanged(bool expanded);
     // 内容区高度随动画进度变化，供外部（气泡/会话页）跟随刷新布局
@@ -147,16 +139,9 @@ protected:
     // 子类 refreshTheme 共用，避免四份同构副本
     static void styleLabel(QLabel *label, const QColor &color, int basePx, bool bold,
                            const QStringList &families = {});
-    // 内容区（文本形态）登记：记录 objectName 并装头部点击过滤（折叠态点头部是展开入口）；
-    // InsetBrowser 本体懒创建到首次展开（ensureContent）、折叠动画归零即销毁
-    //（releaseContent）——折叠块不常驻 QTextBrowser 四件 widget + QTextControl + 文档片段
-    // + 布局对象，长会话内存不再按块数线性累积。控件装配细节见 ensureContent
+    // 内容区（文本形态）：NoFrame / 外链可开 / 横条恒关 / 竖条按需 / 按控件宽折行，
+    // stackUnder 到头部之下；同时安装头部点击过滤与 contentsChanged 延迟测量
     void initContent(const QString &objectName);
-    // 内容写入统一入口（子类禁直写 m_content->setPlainText/insertText）：
-    // setContentText 整篇替换、appendContentText 增量追加；折叠态只累账不碰文档
-    //（无 contentsChanged、无测量、无布局），展开态同步写文档走既有测量链
-    void setContentText(const QString &text);
-    void appendContentText(const QString &delta);
     // 内容区（列表形态，TodoCard）：QScrollArea 承载子类自建的行容器，
     // NoFrame / 横条恒关 / 竖条按需，与 initContent 共享叠放与点击过滤装配；
     // 返回指针供子类 setWidget 组装列表，自然高度测量需子类覆写 measureContent
@@ -191,8 +176,6 @@ protected:
     virtual void onGeometryApplied() {}
     // 内容自然高度测量并应用到当前展开态。基类实现面向 QTextBrowser 文档布局，
     // 就地更新按"跳变"应用（流式每 token 触发 contentsChanged，动画会造成风暴）；
-    // 折叠态/未物化直接返回——折叠态高度只服务展开动画起点，startExpandAnimation
-    // 会重测补上，跳过即省掉每个折叠块的全文档布局 pass（layout 对象只在此处被强制生成）。
     // 内容形态或更新节奏不同的子类覆写（TodoCard：行数公式 + 平滑跟高动画）
     virtual void measureContent();
     // 延迟一帧测量（等布局稳定后宽度确定）。基类实现守卫"动画中测量覆盖终点回弹"；
@@ -218,9 +201,7 @@ protected:
     QLabel *m_arrowLabel = nullptr;
     InsetBrowser *m_content = nullptr;  // 文本形态内容（Thinking/Tool），尺寸固定为
                                         // min(自然高度, 上限)，动画期间仅靠 move 滑出；
-                                        // 列表形态子类不持有；懒物化——折叠态恒为空
-                                        //（展开经 ensureContent 创建、折叠归零 releaseContent 销毁），
-                                        // 子类访问前须确认展开态或守空
+                                        // 列表形态子类不持有
     QWidget *m_contentArea = nullptr;   // 内容区通用指针（指向 m_content 或 QScrollArea），
                                         // 滑动几何 / 可见性 / 遮挡动画只操作此指针
 
@@ -258,9 +239,4 @@ private:
     int scrollbarExtentWidth() const;
     // 内容区通用挂接：stackUnder 头部之下 + 块最小高度 + 头部点击过滤（两种形态共用）
     void attachContentArea(QWidget *area);
-    // ---- 折叠态内容懒物化 ----
-    void ensureContent();               // 首次展开：创建内容区控件并回填 m_contentText
-    void releaseContent();              // 折叠动画归零：销毁内容区（deleteLater），真值源保留
-    QString m_contentObjectName;        // 懒创建时的 objectName（initContent 登记）
-    QString m_contentText;              // 内容真值源（折叠态唯一常驻的内容开销）
 };

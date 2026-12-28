@@ -101,7 +101,6 @@ int tst_subagentrules();       // SubAgent 判据纯头（SubAgentRules.h 抽头
 int tst_teamrules();           // TeammateRuntime 判据纯头（TeammateRules.h 抽头批，TeammateRuntime.cpp 带编排依赖进不了本目标）：system prompt 插值与修④段/任务卡三段逐字含空行形态/锚外推同口径算术与无效四分支/锚采纳守卫边界/shutdown ack/信箱类型归一与托盘文案/消息形态三件（role 字面量·tool_calls 条件插入·tool 三键），零夹具恒跑
 int tst_toolcallrules();       // 工具调用读侧判据纯头（ToolCallRules.h 抽头批，AgentLoop 家族带 moc 链 Qt6::Network 进不了本目标）：toolSummary 逐工具摘要与固定文案/callToolName·callToolArgsText 读法/parseToolCall 严格解析（errorText 承重前缀与 100 字符截断）/parseToolArgsText 宽容解析，零夹具恒跑
 int tst_skillrules();          // 技能判据纯头（SkillRules.h 抽头批，AgentLoopSkills.cpp 带 moc 进不了本目标）：frontmatter 定位与极简 YAML 平面标量（last-wins/引号剥离/name:x 拒）/name·description 缺省推导与 #·空白清洗/catalog 拼装，零夹具恒跑
-int tst_collapsiblelazy();     // 折叠块懒物化书写纪律（读 src/CollapsibleBlock.cpp、ToolBlock.cpp、ThinkingBlock.cpp/.h 剥注释后断言）：懒创建三件套/真值源先落账/折叠态解引用守空/折叠态免测量/子类零直写文档，零夹具恒跑
 
 // 逐套件下界表（口径见文件头②）：floor = 该套件不设 LITE_TEST_TMPROOT 时的实跑条数。
 // 全表求和 = 1585（s17.12 自更新判据批 +137、进度环分母判据 +18、s17.13.1 三段版本判据 +19、
@@ -372,7 +371,6 @@ static const SuiteFloor kSuiteFloors[] = {
     {"teamrules", 58},
     {"toolcallrules", 63},
     {"skillrules", 37},
-    {"collapsiblelazy", 49},   // 折叠块懒物化批：读源码文本断言，零夹具两种口径同 49（TodoCard 展开空白修复批 +1、徽标裁切回归钉批 +3）
 };
 static constexpr int kSuiteFloorCount =
     static_cast<int>(sizeof(kSuiteFloors) / sizeof(kSuiteFloors[0]));
@@ -546,11 +544,6 @@ int main()
  // 由本两套件直测——零覆盖名单的判据面至此全部落表，余下仅主循环执行接线本体
  failed += runSuite("toolcallrules", tst_toolcallrules);
  failed += runSuite("skillrules", tst_skillrules);
-    // 折叠块懒物化批：钉住「折叠态只存 QString、内容区控件首次展开才建、折叠归零即释放、
-    // 折叠态免测量、子类写入一律经基类入口」的书写顺序——长会话内存按块数线性累积的根因
-    // 即每个折叠块常驻一套 QTextBrowser；类进不了测试目标，判据是跨函数书写顺序，同
-    // tst_bubbleledger 范式读源码文本断言，零夹具恒跑
- failed += runSuite("collapsiblelazy", tst_collapsiblelazy);
 
     const int passed = TestHarness::passCount();
     const int failedTotal = TestHarness::failCount();
