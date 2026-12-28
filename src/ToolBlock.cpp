@@ -402,7 +402,9 @@ void ToolBlock::setToolExecution(const QString &toolName, const QString &summary
         lines.append(body);
         body = lines.join(QLatin1Char('\n'));
     }
-    m_content->setPlainText(body);
+    // 经基类 setContentText 入账：回放/终态写入时块恒折叠，懒物化下只存串不建文档，
+    // 用户展开时才回填——长会话里每个工具块省下 QTextBrowser 全套常驻开销
+    setContentText(body);
 }
 
 void ToolBlock::startLive(const QString &liveTitle)
@@ -475,10 +477,13 @@ void ToolBlock::appendSubagentProgress(int turnNo, const QString &toolName, cons
 
     renderSubagentLog();
 
-    // 展开态钉底跟随最新行（延一帧等测高后取最大值；折叠态内容不可见，零副作用）
+    // 展开态钉底跟随最新行（延一帧等测高后取最大值；折叠态内容不可见，零副作用）；
+    // lambda 执行时再判：懒物化下若期间已折叠归零，m_content 已释放
     if (m_expanded)
     {
         QTimer::singleShot(0, this, [this]() {
+            if (!m_expanded || !m_content)
+                return;
             QScrollBar *bar = m_content->verticalScrollBar();
             bar->setValue(bar->maximum());
         });
@@ -592,7 +597,10 @@ void ToolBlock::appendTeammateProgress(const QString &type, const QString &conte
     renderSubagentLog();
     if (m_expanded)
     {
+        // lambda 执行时再判：懒物化下若期间已折叠归零，m_content 已释放（同 appendSubagentProgress）
         QTimer::singleShot(0, this, [this]() {
+            if (!m_expanded || !m_content)
+                return;
             QScrollBar *bar = m_content->verticalScrollBar();
             bar->setValue(bar->maximum());
         });
@@ -699,7 +707,8 @@ QStringList ToolBlock::displayedSubagentLines() const
 
 void ToolBlock::renderSubagentLog()
 {
-    m_content->setPlainText(displayedSubagentLines().join(QLatin1Char('\n')));
+    // 经基类 setContentText 入账（进度卡恒折叠，懒物化下整体重组只重写 QString）
+    setContentText(displayedSubagentLines().join(QLatin1Char('\n')));
 }
 
 QString ToolBlock::singleLineSummary() const
@@ -774,12 +783,17 @@ void ToolBlock::refreshTheme()
     m_tagLabel->update();
     // 输出区：淡染底 + 2px 左条 + 字色（原 QSS padding: 4px 8px 以 documentMargin 单值
     // 收口，水平对齐原 8px，与 thinkingContent 同口径）
-    InsetBrowser *inset = m_content; // 基类成员已是 InsetBrowser*，无需转型（转型曾打在基类实例上=越界写）
-    inset->setInsetLook(look.outputBg, look.outputBorder);
-    QPalette pal = inset->palette();
-    pal.setColor(QPalette::Text, look.outputText);
-    inset->setPalette(pal);
-    inset->document()->setDocumentMargin(8);
+    // 内容区 inset 配色：懒物化下折叠态 m_content 为空则跳过，ensureContent 建出控件后
+    // 补调一次本函数（幂等）；下方字形位重着色与内容区无关，恒执行
+    if (m_content)
+    {
+        InsetBrowser *inset = m_content; // 基类成员已是 InsetBrowser*，无需转型（转型曾打在基类实例上=越界写）
+        inset->setInsetLook(look.outputBg, look.outputBorder);
+        QPalette pal = inset->palette();
+        pal.setColor(QPalette::Text, look.outputText);
+        inset->setPalette(pal);
+        inset->document()->setDocumentMargin(8);
+    }
     // 成败字形位按当前 outcome 属性重取（终态卡在主题切换后保持状态色）
     if (m_outcomeLabel->isVisible() || m_outcomeLabel->property("outcome").isValid())
     {

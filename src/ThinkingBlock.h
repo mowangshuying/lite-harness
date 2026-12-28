@@ -51,7 +51,7 @@ protected:
     void onLiveTick() override;                // 400ms 轮播 tick：刷新顶部预览行（当前输出行）
     int expandedHeightCap() const override;    // 终态展开限高（进行态不允许展开，故无压缩分支）
     void toggleExpanded() override;            // 进行态拒绝展开；终态正常切换
-    void measureContent() override;            // 折叠态跳过测量：流式期间省掉文档布局 pass
+    // measureContent 不覆写：「折叠态跳过测量」已上提为基类行为（且懒物化后折叠态无文档可测）
 
 private:
     QString durationText() const;
