@@ -11,15 +11,11 @@ class QToolButton;
 /// （caption QLabel#workDirCaption + 路径 QLabel#workDirPath）。
 ///
 /// 自 NewChatPage / ChatSessionPage 两份同构代码提取：12px 次要灰字（字号在代码里
-/// 设定，与 elide 的 QFontMetrics 量纲一致），路径 ToolTip 恒为全量、
+/// 设定，与 elide 的 QFontMetrics 量纲一致；配色交给宿主页面 QSS 的 QLabel#workDir*
+/// 后代选择器——选择器无子代组合符，中间隔本容器一层仍命中），路径 ToolTip 恒为全量、
 /// 可见文本随 label 宽度中间省略（eventFilter 捕获 Resize 重算）。
 ///
-/// 主题跟随（noqss 对齐批）：配色自治——构造尾自挂 ThemeAware::followTheme，
-/// 字色走匿名区 workDirLook 色板（1:1 翻译原 NewChatPage.qss/ChatSessionPage.qss
-/// 两页同值的 #workDir* 后代选择器），不再依赖宿主页面样式表。
-///
-/// 浏览按钮可选：enableBrowse() 追加 BrowseButton#workDirBrowse（自绘文字钮，
-/// hover 提亮强调色 + rgba 淡染）并发 browseRequested()
+/// 浏览按钮可选：enableBrowse() 追加 QToolButton#workDirBrowse 并发 browseRequested()
 /// （NewChatPage 用；ChatSessionPage 只读展示不带入口）。目录选取与持久化策略归页面，
 /// 本组件只负责展示与交互透传。
 class WorkDirPathBar : public QWidget
@@ -49,10 +45,6 @@ protected:
 
 private:
     void refreshDisplay();
-    // noqss 对齐批：题注/路径字色收口（workDirLook 单源）+ 浏览钮触发重绘
-    //（其三态底/字色由 BrowseButton::paintEvent 按主题现取）。构造尾 followTheme
-    // 首刷与 themeChanged 重放各调一次；enableBrowse 建钮后再补一次
-    void applyThemeColors();
 
     QLabel *m_caption = nullptr;
     QLabel *m_pathLabel = nullptr;

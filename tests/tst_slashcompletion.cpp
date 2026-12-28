@@ -409,11 +409,10 @@ void testWiringAndIsolation()
           "slashcompletion: the popup header does not reach into AgentLoop.h");
 
     // 弹窗侧：不抢焦点（普通子覆盖层 + NoFocus，绝不用会 grab 键盘的 Qt::Popup/ToolTip
-    // 窗口形态）+ 配色走 ThemeAware::followTheme（noqss 对齐批：原 SlashCommandPopup.qss
-    // 链路退役，色板 popupLook 在弹窗 cpp 匿名区单源，不再加载任何 QSS 文件）
+    // 窗口形态）+ 三主题 QSS 走 ThemeAware 单源
     const QString popupCode = stripComments(popupCpp);
-    check(popupCode.contains(QStringLiteral("ThemeAware::followTheme")),
-          "slashcompletion: the popup follows theme changes without QSS");
+    check(popupCode.contains(QStringLiteral("ThemeAware::bind(\"SlashCommandPopup.qss\"")),
+          "slashcompletion: the popup loads its QSS through ThemeAware");
     check(!popupCode.contains(QStringLiteral("Qt::Popup"))
               && !popupCode.contains(QStringLiteral("Qt::ToolTip")),
           "slashcompletion: the popup never becomes a keyboard-grabbing top-level window");

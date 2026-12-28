@@ -19,7 +19,6 @@
 
 class QLabel;
 class QVBoxLayout;
-class QPaintEvent;
 
 class SlashCommandPopup : public QFrame
 {
@@ -44,16 +43,10 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
-    /// noqss 对齐批：面板底色/1px 边框/圆角 8 由本函数自绘（原 SlashCommandPopup.qss 退役）
-    void paintEvent(QPaintEvent *event) override;
 
 private:
     void rebuildRows();
     void applySelection();
-    // noqss 对齐批：行内命令名/说明的 palette 字色 + 代码字号（13px 600 / 12px，经
-    // UiScale 启动快照缩放——代码 setFont 不走 QSS 收口点的第三生效面）。
-    // rebuildRows 建行后与 followTheme 的 refresh 各刷一次
-    void styleLabels();
 
     QVector<SlashCompletion::Candidate> m_candidates;
     QVector<QWidget *> m_rows;

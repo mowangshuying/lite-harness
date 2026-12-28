@@ -14,7 +14,6 @@
 #include <QHideEvent>
 #include <QMimeData>
 #include <QStyle>
-#include <QPainter> // noqss 对齐批：外壳底/边框自绘
 #include <QInputMethodEvent>
 #include <functional>
 #include <algorithm>
@@ -33,8 +32,6 @@
 #include "SlashCommandPopup.h" // s18.10 `/` 补全弹窗（判据在 SlashCompletion.h）
 #include "UiScale.h" // P0 字号缩放：输入框最大高按启动倍率放大
 #include "ThemeAware.h"
-#include "ThemeColors.h" // noqss 对齐批：底色单源（与 BasePage.qss 同值 token）
-#include <FluThemeUtils.h>
 
 // 可选模型清单见 AgentConst::modelOptions()（AgentConstants.h）：providers 表摊平优先，
 // 否则 config.json 的 modelOptions 键（逗号分隔）；**未设置即空清单**（s18.5 用户裁决，
@@ -54,56 +51,6 @@ struct ModelOption
     QString ref;
     QString display;
 };
-
-// ---- noqss 对齐批：ChatMsgEdit 三主题色板（1:1 翻译 stylesheet/<theme>/ChatMsgEdit.qss）----
-// QSS 文件随迁移退役，色值出处在此留档；输入区底色与 BasePage.qss 同值
-// （light 249 / dark 40 / aod 40,44,52），直接复用单源 token ThemeColors::pageBg。
-struct ChatEditLook
-{
-    QColor border;        // ChatMsgEdit{border: 2px solid …} 非焦点态
-    QColor focusedBorder; // ChatMsgEdit[focused="true"]{border}
-    QColor text;          // #textEdit{color}
-    QColor placeholder;   // #textEdit{placeholder-text-color}（原注释：QSS 在场时 palette
-                          // 的 PlaceholderText 会被 re-polish 覆盖，只能走 QSS；去 QSS 后该
-                          // 障碍消失，改走 palette PlaceholderText 单源）
-    QColor disabledText;  // #textEdit:disabled{color}——禁用只降字色，底色沿用正常态
-                          //（用户裁决：压暗底色会让输入框「陷下去」）
-};
-
-inline ChatEditLook chatEditLook(FluTheme theme)
-{
-    ChatEditLook l;
-    switch (theme)
-    {
-    case FluTheme::Dark:
-        l.border = QColor(255, 255, 255, 42);
-        l.focusedBorder = QColor(118, 185, 237);
-        l.text = QColor(255, 255, 255);
-        l.placeholder = QColor(145, 145, 145);
-        l.disabledText = QColor(140, 140, 140);
-        break;
-    case FluTheme::AtomOneDark:
-        l.border = QColor(255, 255, 255, 42);
-        l.focusedBorder = QColor(82, 139, 255);
-        l.text = QColor(255, 255, 255);
-        l.placeholder = QColor(150, 150, 150);
-        l.disabledText = QColor(140, 140, 140);
-        break;
-    case FluTheme::Light:
-    default:
-        l.border = QColor(0, 0, 0, 42);
-        l.focusedBorder = QColor(0, 90, 158);
-        l.text = QColor(26, 26, 26);
-        l.placeholder = QColor(112, 112, 112);
-        l.disabledText = QColor(150, 150, 150);
-        break;
-    }
-    return l;
-}
-
-// 原 QSS border-radius: 10px / border 宽 2px（ChatMsgEdit.qss，三主题同值）
-constexpr int kChatEditRadius = 10;
-constexpr int kChatEditBorderW = 2;
 
 // 构建下拉候选清单。基址清单取 AgentConst::modelRefs()（单源：providers 非空表 → 跨家
 // **不去重**的 ref 摊平，同名模型在两家下各占一条；否则旧 modelOptions 裸名）。显示名按 ref
@@ -212,15 +159,10 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
     m_textEdit = new PlainPasteTextEdit(this);
     new FluScrollDelegate(m_textEdit); // 仅需 parent 联动滚轮行为，无需持有引用
     m_textEdit->setObjectName("textEdit");
-    // noqss 对齐批：原 #textEdit{border: 1px solid transparent} 以透明边框压掉
-    // QTextEdit 默认浮雕框，QSS 退役后显式去框，观感等价
-    m_textEdit->setFrameShape(QFrame::NoFrame);
     // 空态引导：此前输入框无 placeholder，而空态引导卡在首条消息后即永久隐藏，
     // 新用户没有任何「这里能打字 / Enter 发送」的提示（Enter 与 Shift+Enter 的分工
     // 只藏在右键菜单与提交说明里）。文案在构造期取 tr()，与 language 键同语义。
     // s18.6 把图片入口也写进这里：粘贴/拖拽没有按钮，不写在框上就没人知道能做这件事。
-    // 色值：原 QSS placeholder-text-color 退役后改走 palette 的 PlaceholderText
-    // 角色（followTheme 首刷设置；QSS 在场时会被 re-polish 覆盖的旧障碍已随 QSS 消失）
     m_textEdit->setPlaceholderText(
         tr("输入消息，Enter 发送，Shift+Enter 换行；可粘贴或拖入图片"));
     m_textEdit->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -328,46 +270,14 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
                     emit modelChanged(m_modelRefs.at(index));
             });
 
-    // FluComboBox 构造未自连 themeChanged（仅其弹层自连），主题切换时需单独重刷控件本体；
-    // 作为 refresh 回调尾部一并执行（原对 m_modelComboBox 的独立 connect 一并收敛，
-    // 连接以本控件为 context，combo 随父销毁，生命周期等价）。
-    // noqss 对齐批：ChatMsgEdit.qss 退役——外壳底/边框/焦点态由 paintEvent 自绘
-    //（ThemeColors::pageBg + 文件内 chatEditLook），#textEdit 四态色迁 palette：
-    // 底色、文字、placeholder、禁用字色；禁用底色显式同正常底（用户裁决：不压底）。
-    ThemeAware::followTheme(this, [this] {
-        const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
-        const ChatEditLook look = chatEditLook(theme);
-        const QColor bg = ThemeColors::pageBg(theme); // 与原 ChatMsgEdit.qss 同值同源
-        QPalette pal = m_textEdit->palette();
-        pal.setColor(QPalette::Base, bg);
-        pal.setColor(QPalette::Text, look.text);
-        pal.setColor(QPalette::PlaceholderText, look.placeholder);
-        // 禁用态（turn busy）自动取 Disabled 组：只降一档字色，底色与 placeholder 不变
-        pal.setColor(QPalette::Disabled, QPalette::Base, bg);
-        pal.setColor(QPalette::Disabled, QPalette::Text, look.disabledText);
-        pal.setColor(QPalette::Disabled, QPalette::PlaceholderText, look.placeholder);
-        m_textEdit->setPalette(pal);
-        update(); // 外壳底/边框重绘（焦点态边框色在 paintEvent 按 m_focused 现取）
-        m_modelComboBox->onThemeChanged();
-    });
+    // FluComboBox 构造未自连 themeChanged（仅其弹层自连），主题切换时需单独重刷控件本体 QSS；
+    // 作为 bind 的 extraRefresh 挂入（原对 m_modelComboBox 的独立 connect 一并收敛，
+    // bind 连接以本控件为 context，combo 随父销毁，生命周期等价）
+    ThemeAware::bind("ChatMsgEdit.qss", this, [this] { m_modelComboBox->onThemeChanged(); });
 
     // s18.10 输入框 `/` 命令补全：文本与光标变化都重算候选（判据在纯头 SlashCompletion.h）
     connect(m_textEdit, &QTextEdit::textChanged, this, [this] { refreshSlashCompletion(); });
     connect(m_textEdit, &QTextEdit::cursorPositionChanged, this, [this] { refreshSlashCompletion(); });
-}
-
-void ChatMsgEdit::paintEvent(QPaintEvent *event)
-{
-    Q_UNUSED(event);
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
-    const ChatEditLook look = chatEditLook(theme);
-    // 原样式表：底 = #textEdit 底（与 BasePage.qss 同值，单源 pageBg），2px 边框
-    // 常态 rgba 低对比/焦点态主题强调色，圆角 10（ChatMsgEdit.qss）
-    painter.setPen(QPen(m_focused ? look.focusedBorder : look.border, kChatEditBorderW));
-    painter.setBrush(ThemeColors::pageBg(theme));
-    painter.drawRoundedRect(rect().adjusted(1, 1, -1, -1), kChatEditRadius, kChatEditRadius);
 }
 
 ChatMsgEdit::~ChatMsgEdit()
@@ -756,10 +666,10 @@ bool ChatMsgEdit::eventFilter(QObject *watched, QEvent *event)
         }
         if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)
         {
-            // 焦点态驱动外壳边框反馈（noqss 对齐批：原 focused 属性 + unpolish/polish
-            // 喂 QSS 属性选择器的链路随 QSS 退役，改标志位 + update 重绘）
-            m_focused = event->type() == QEvent::FocusIn;
-            update();
+            // 焦点态经 focused 属性驱动 QSS 边框反馈（FluentUI 标准模式：setProperty + polish）
+            setProperty("focused", event->type() == QEvent::FocusIn);
+            style()->unpolish(this);
+            style()->polish(this);
             // 失焦显式复位旗标：组合中途被点走时，IME 未必补发空 preedit 事件，
             // 卡住的 true 会让「回来按 Enter」永远发不出去（比误发更难排查）
             if (event->type() == QEvent::FocusOut)
