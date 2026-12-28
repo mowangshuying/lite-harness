@@ -33,11 +33,6 @@ protected:
 private:
     void rebuildRows();
     QWidget *buildRow(const QString &model);
-    // noqss 对齐批：三主题配色收口——遮罩 autofill palette、全部 label 按 objectName
-    // 分档刷色+代码字号（经 UiScale 启动快照缩放）、卡片/按钮行触发重绘（底色由
-    // CardFrame/BottomBar paintEvent 现取）。followTheme 首刷与 themeChanged 重放各调
-    // 一次；rebuildRows 重建行/emptyHint 后再补一次（动态件即时着色）
-    void applyThemeColors();
     void refreshProviderCombo();
     void promptAddProvider();
     void promptRenameProvider();

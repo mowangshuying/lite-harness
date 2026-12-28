@@ -7,7 +7,6 @@
 #include "ModelListFetcher.h"
 #include "UiScale.h"
 #include "ThemeAware.h"
-#include "ThemeColors.h" // noqss 对齐批：遮罩/卡片/按钮行底与两档字色（与 InputDialog 同值档互指）
 
 #include <FluComboBox.h>
 #include <FluLineEdit.h>
@@ -15,15 +14,12 @@
 #include <FluPushButton.h>
 #include <FluStyleButton.h>
 #include <FluToggleSwitch.h>
-#include <FluThemeUtils.h> // noqss 对齐批：applyThemeColors 与 paintEvent 现取主题
 #include <FluVScrollView.h>
 #include <FluVSplitLine.h>
 
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPaintEvent>
-#include <QPainter>
 #include <QResizeEvent>
 #include <QSizePolicy>
 #include <QStyle>
@@ -40,111 +36,6 @@ constexpr int kEffortW = 96;
 constexpr int kShowW = 80;
 constexpr int kWindowW = 220;
 constexpr int kRemoveW = 64;
-
-// ---- noqss 对齐批：三主题色板（1:1 翻译 stylesheet/<theme>/ModelManageDialog.qss；
-// QSS 文件随迁移退役，出处在此留档）。窗口本体 transparent 块无对应——
-// WA_TranslucentBackground 已使窗口合成透明。遮罩/卡片底/按钮行底与 InputDialog.qss
-// 同值档（同款窗口骨架，两处注释互指，改色必须两对话框同批）。 ----
-struct DialogLook
-{
-    QColor mask;     // QWidget#windowMask background-color（alpha 0.7 → 179）
-    QColor cardBg;   // QFrame#centerWidget background-color
-    QColor barBg;    // QWidget#btnWidget background-color（底部两角圆角 8）
-    QColor heavyText; // 重档字色（dialogTitle/serviceValue/rowName）
-    QColor lightText; // 轻档字色（serviceLabel/emptyHint/colHeader/footerInfo）
-};
-
-inline DialogLook dialogLook(FluTheme theme)
-{
-    DialogLook l;
-    switch (theme)
-    {
-    case FluTheme::Dark:
-        l.mask = QColor(0, 0, 0, 179);
-        l.cardBg = QColor(43, 43, 43);
-        l.barBg = QColor(32, 32, 32);
-        l.heavyText = QColor(255, 255, 255);
-        l.lightText = QColor(153, 153, 153);
-        break;
-    case FluTheme::AtomOneDark:
-        l.mask = QColor(0, 0, 0, 179);
-        l.cardBg = QColor(44, 48, 54);
-        l.barBg = QColor(50, 54, 60);
-        l.heavyText = QColor(255, 255, 255);
-        l.lightText = QColor(147, 157, 167);
-        break;
-    case FluTheme::Light:
-    default:
-        l.mask = QColor(74, 74, 74, 179);
-        l.cardBg = QColor(255, 255, 255);
-        l.barBg = QColor(243, 243, 243);
-        l.heavyText = QColor(27, 27, 27);
-        l.lightText = QColor(96, 96, 96);
-        break;
-    }
-    return l;
-}
-
-// 原 QSS 几何/字号常量（三主题同值）：#centerWidget border-radius: 8px；
-// dialogTitle 15px bold / serviceLabel·serviceValue·emptyHint·colHeader 13px /
-// rowName·footerInfo 12px。代码字号第三生效面：setFont 不经 bind 的 QSS 字号改写，
-// 必须自接启动快照（登记范式 WorkDirPathBar::secondaryPixelSize）
-constexpr int kCardRadius = 8;
-constexpr int kTitleBasePx = 15;
-constexpr int kMidBasePx = 13;
-constexpr int kSmallBasePx = 12;
-
-inline int scaledLabelPx(int basePx)
-{
-    return UiScale::scaledSize(basePx, UiScale::runtimeFontScalePercent());
-}
-
-// 圆角卡片（文件内辅助类，**刻意不带 Q_OBJECT**：无信号槽省 moc；成员声明仍是
-// QFrame*，虚派发走本类 paintEvent）。原 QFrame#centerWidget 的 QSS 圆角底退役。
-class CardFrame : public QFrame
-{
-public:
-    explicit CardFrame(QWidget *parent = nullptr) : QFrame(parent) {}
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        Q_UNUSED(event);
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(dialogLook(FluThemeUtils::getUtils()->getTheme()).cardBg);
-        painter.drawRoundedRect(rect(), kCardRadius, kCardRadius);
-    }
-};
-
-// 按钮行底（文件内辅助类，刻意不带 Q_OBJECT）：原 QSS 只圆底部两角
-//（border-bottom-*-radius: 8px），上部保持直角——与 InputDialog 的 BottomBar 同构。
-class BottomBar : public QWidget
-{
-public:
-    explicit BottomBar(QWidget *parent = nullptr) : QWidget(parent) {}
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        Q_UNUSED(event);
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(dialogLook(FluThemeUtils::getUtils()->getTheme()).barBg);
-        QPainterPath path;
-        const qreal r = kCardRadius;
-        path.moveTo(0, 0);
-        path.lineTo(width(), 0);
-        path.lineTo(width(), height() - r);
-        path.quadTo(width(), height(), width() - r, height());
-        path.lineTo(r, height());
-        path.quadTo(0, height(), 0, height() - r);
-        path.closeSubpath();
-        painter.drawPath(path);
-    }
-};
 
 void clearLayout(QVBoxLayout *layout)
 {
@@ -167,10 +58,10 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
     // —— 窗口骨架：照 InputDialog（遮罩不进布局，几何三处手动铺满） ——
     auto boxLayout = new QHBoxLayout(this);
     m_windowMask = new QWidget(this);
-    m_windowMask->setObjectName("windowMask"); // 配色见 applyThemeColors（noqss 对齐批）
+    m_windowMask->setObjectName("windowMask");
 
-    m_card = new CardFrame(this);
-    m_card->setObjectName("centerWidget"); // 底色/圆角 8 见文件内 CardFrame::paintEvent（noqss）
+    m_card = new QFrame(this);
+    m_card->setObjectName("centerWidget");
     m_card->setFixedSize(qMin(UiScale::scaled(980), 1080), qMin(UiScale::scaled(640), 720));
     boxLayout->addWidget(m_card, 1, Qt::AlignCenter);
 
@@ -292,10 +183,6 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
 
     // —— 滚动区：FluentUI 纵向滚动控件（自带 FluScrollBar），仅自定义模型 ——
     m_scroll = new FluVScrollView(m_card);
-    // noqss 对齐批：原 ModelManageDialog QScrollArea{background transparent} 的 QSS
-    // 退役——QScrollArea 的 viewport 默认按 palette Base 填白底，须显式关闭透出卡片；
-    // modelPage（QWidget 默认不 autofill）本就透明，无需处理
-    m_scroll->viewport()->setAutoFillBackground(false);
     m_modelPage = m_scroll->widget();
     m_modelPage->setObjectName("modelPage");
     m_modelLayout = m_scroll->getMainLayout();
@@ -307,8 +194,8 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
     cardLayout->addWidget(new FluVSplitLine(m_card));
 
     // —— 底部行：说明 + 取消/保存设置 ——
-    auto btnWidget = new BottomBar(m_card);
-    btnWidget->setObjectName("btnWidget"); // 灰底+底部两角圆角 8 见文件内 BottomBar::paintEvent（noqss）
+    auto btnWidget = new QWidget(m_card);
+    btnWidget->setObjectName("btnWidget");
     btnWidget->setFixedHeight(UiScale::scaled(80));
     auto btnLayout = new QHBoxLayout(btnWidget);
     btnLayout->setContentsMargins(24, 0, 24, 0);
@@ -380,47 +267,7 @@ ModelManageDialog::ModelManageDialog(ModelServiceTarget *target, QWidget *parent
     updateServiceValues();
     rebuildRows();
 
-    // QDialog 无 FluWidget 的主题自动联动，本回调即本对话框唯一的主题首刷 + themeChanged
-    // 订阅。noqss 对齐批：ModelManageDialog.qss 退役——遮罩/卡片/按钮行/label 配色在
-    // applyThemeColors 收口（色单源 dialogLook；卡片与按钮行底色由辅助类 paintEvent 现取）
-    ThemeAware::followTheme(this, [this] { applyThemeColors(); });
-}
-
-void ModelManageDialog::applyThemeColors()
-{
-    const DialogLook look = dialogLook(FluThemeUtils::getUtils()->getTheme());
-    // 遮罩：半透明底 autofill 承担（原 #windowMask QSS 退役；alpha 0.7 折 179）
-    QPalette maskPal = m_windowMask->palette();
-    maskPal.setColor(QPalette::Window, look.mask);
-    m_windowMask->setPalette(maskPal);
-    m_windowMask->setAutoFillBackground(true);
-    // 全部 label 按 objectName 分档刷色 + 代码字号（重档 dialogTitle/serviceValue/rowName、
-    // 轻档 serviceLabel/emptyHint/colHeader/footerInfo）；行与 emptyHint 由 rebuildRows
-    // 动态重建，重建尾部会补调本函数，全量遍历保证新件即时着色
-    const QList<QLabel *> labels = m_card->findChildren<QLabel *>();
-    for (QLabel *label : labels)
-    {
-        const QString name = label->objectName();
-        const bool heavy = (name == QStringLiteral("dialogTitle")
-                            || name == QStringLiteral("serviceValue")
-                            || name == QStringLiteral("rowName"));
-        QPalette pal = label->palette();
-        pal.setColor(QPalette::WindowText, heavy ? look.heavyText : look.lightText);
-        label->setPalette(pal);
-        QFont font = label->font();
-        if (name == QStringLiteral("dialogTitle"))
-        {
-            font.setPixelSize(scaledLabelPx(kTitleBasePx));
-            font.setBold(true);
-        }
-        else if (name == QStringLiteral("rowName") || name == QStringLiteral("footerInfo"))
-            font.setPixelSize(scaledLabelPx(kSmallBasePx));
-        else
-            font.setPixelSize(scaledLabelPx(kMidBasePx));
-        label->setFont(font);
-    }
-    // 卡片/按钮行底色由各自 paintEvent 现取主题，此处只需触发重绘
-    m_card->update();
+    ThemeAware::bind("ModelManageDialog.qss", this);
 }
 
 void ModelManageDialog::refreshProviderCombo()
@@ -670,9 +517,6 @@ void ModelManageDialog::rebuildRows()
         m_modelLayout->addWidget(empty);
     }
     m_modelLayout->addStretch(1);
-    // noqss 对齐批：行/空态提示是动态重建件，重建尾部补一次配色收口（新件即时着色，
-    // 与 followTheme 重放共用同一函数）
-    applyThemeColors();
 }
 
 void ModelManageDialog::addModel()
