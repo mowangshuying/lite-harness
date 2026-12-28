@@ -2879,3 +2879,14 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **全量排查（遮罩式弹窗三类调用点逐点判定）**：`LiteHarness.cpp:507/543/773`（重命名/删除会话/退出确认，`this` = 主窗口 ✓）；`ModelManageDialog.cpp` 内 `FluMessageBox` ×14 与 `InputDialog::getInputText` ×5（`this` = 顶层 QDialog，其自身 exec 已铺满主窗 ✓）；`SettingsPage` 各卡 `window()` / `anchor` 传参链与更新卡 null 守卫 ✓；`ChatSessionPage:1100` 本批已修。语言设置是唯一漏网点。
 - **验证**：两轮 Release 全目标构建 0 错误（`rel-build.log` / `rel-build2.log`，exe 时间戳 9:15:23 / 9:24:03 各更新到本轮）；ctest 两轮 `1/1 lite-harness-tests Passed`（7.92s / 7.59s，exit=0），本批零测试改动、断言数不变，CI 下界不上调。真机复测：新 exe 输入 /clear 与设置页切语言，弹窗遮罩盖住整窗（含左导航、右侧面板），用户确认「正常了」。
 - **提交**：`fix(dialog)` 提交 → `docs(ledger)` 登记 → push main。
+
+## 修复登记：s19.1 批三项回归——placeholder 字色 / 任务清单空白 / 徽标裁切（2026-12-28）
+
+- **授权**：用户逐项报障（深色主题输入框 placeholder 不可见、任务清单展开无内容、工具徽标有时无全但展开自愈），修复确认后要求「打包下」（本地包）并「提交并推送」。
+- **placeholder（fork）**：Qt6 QLineEdit 在 `PlaceholderText` 角色未显式设置时回落 `Disabled/Text`——dark/aod 禁用档 `rgba(255,255,255,80)` 深色底几乎不可见，light 档 `rgba(0,0,0,110)` 浅底正常灰，即「浅色没问题其他主题有问题」成因；旧 QSS 亦无 placeholder 定义（QSS 不支持该属性），属长期缺陷非迁移回归。修复：`FluControlColors` 加 `textPlaceholder`（light 112 / dark 145 / aod 150，与 app 侧 ChatMsgEdit placeholder 同档互指），`FluLineEdit::onThemeChanged` 补设角色。`FluTextEdit`/`FluSearchLineEdit`/`FluPasswordBox` 同款漏设但 app 零使用，不动、登记备查。
+- **TodoCard（主仓）**：懒物化批 `ensureContent` 守卫写成 `if (m_content)`——`m_content` 文本形态专属（头文件注释「列表形态子类不持有」），TodoCard 恒空 → 守卫失效 → 展开误建空 InsetBrowser 顶掉 QScrollArea，撑出与行数等高的空白布。当时「TodoCard 不受影响」系纸面推理，发布 P0 未点过任务清单。修复：守卫改 `m_contentArea`（文本形态两指针同建同清等价；列表形态真 no-op）。
+- **徽标（主仓）**：两条叠加——① `TagLabel` 只覆写 `sizeHint`（补 padding）未覆写 `minimumSizeHint`，布局挤压时徽标被压到文本宽，`paintEvent` `adjusted(±6)` 画字即裁；② `refreshSummaryLabel` 的 `outcomeExt` 用 `isVisible()` 判占位，回放/新建期块未 show 恒 false → 少扣 24px → summary 撑爆头部触发①。展开自愈系 resize 重跑本函数（用户「点击下拉后正常」）。修复：`minimumSizeHint()=sizeHint()` + `!isHidden()`（同 ChatStatusStrip::isEmpty 裁决）。
+- **测试**：`tst_collapsiblelazy` 45→49（TodoCard 守卫钉 +1、徽标钉 +3），`main.cpp` 表项同步；ctest `1/1 Passed`（7.20s，exit=0）。CI LITE_TEST_MIN_PASS 未上调（余量纪律内，同懒物化批）。
+- **验证**：三轮 Release 全目标构建 0 错误（rel-build3/4/5，exe 9:57:00 / 10:05:07 / 10:18:14），ctest 三轮 `1/1 Passed`；用户在新实例（PID 18588）上未再报障并授权打包提交。
+- **打包**：cpack 出本地包 `lite-harness-s19.1-win64.zip` 57,380,709 字节 / SHA256 `209f0564…` / 75 条目（74 文件：bin 19 / plugins 24 / translations 31 + bin 目录条目）——含本批修复的本地产物，与已发布 s19.1 资产（`1a055fef…`）不同；本批未发布（不 bump 不打 tag）。
+- **提交**：fork `fix(FluLineEdit)` b001fa84 → `--no-ff` merge master fb4cac0b → push；主仓 `fix(ui)` → `chore(vendor)` 指针 → `docs(ledger)` → push main。
