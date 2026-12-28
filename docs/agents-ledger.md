@@ -2869,4 +2869,4 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **CI 下界**：LITE_TEST_MIN_PASS 未上调（CI 带夹具口径本机实跑 ≥5140，余量纪律内）。
 - **发布动作**：chore(release) 提交 → push main → main CI 绿 → 附注 tag s19.1（`--cleanup=verbatim`，读回字符数校验）→ push tag（tag CI 构建上传 Release 资产，digest 另行登记）。
 
-- **CI 资产登记（tag CI run 52198274176 success，main CI run 52195475141 success）**：Release \`lite-harness s19.1\`（draft=False、prerelease=False、published=2026-12-28T01:09:54Z），正文来自附注 tag（536 字符、两 `###` 标题在位）；资产 \`lite-harness-s19.1-win64.zip\` **56239823 字节**、digest=\`sha256:fd2c4bcf7aa5efcb3cb261c92fd430a9763d01a6871d3845efbb5ef5a961110e\`——应用内自更新校验取此值；本地包 56,743,318 字节/SHA256 1a055fef… 为另一产物，分开登记。
+- **CI 资产登记（tag CI run 52198274176 success，main CI run 52195475141 success）**：Release `lite-harness s19.1`（draft=False、prerelease=False、published=2026-12-28T01:09:54Z），正文来自附注 tag（536 字符、两 `###` 标题在位）；资产 `lite-harness-s19.1-win64.zip` **56239823 字节**、digest=`sha256:fd2c4bcf7aa5efcb3cb261c92fd430a9763d01a6871d3845efbb5ef5a961110e`——应用内自更新校验取此值；本地包 56,743,318 字节/SHA256 1a055fef… 为另一产物，分开登记。
