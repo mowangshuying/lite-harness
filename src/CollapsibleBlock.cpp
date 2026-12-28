@@ -118,7 +118,12 @@ void CollapsibleBlock::ensureContent()
 
 void CollapsibleBlock::releaseContent()
 {
-    if (!m_contentArea)
+    // 守卫用 m_content（文本形态专属）而非 m_contentArea：与 ensureContent 的守卫**刻意
+    // 不对称**——列表形态（TodoCard）m_content 恒空、m_contentArea 指向构造期自建的
+    // QScrollArea，若守 m_contentArea 会在折叠归零时误毁列表内容区：再展开时 ensureContent
+    // 守空误建 QTextBrowser 顶掉列表，TodoCard::m_scroll 悬空、onGeometryApplied 访问
+    // viewport 即崩（s19.3 发布后用户实测「展开→折叠→再展开」崩溃回归，见台账）
+    if (!m_content)
         return;
     // 真值源是 m_contentText，文档只是副本：直接销毁无需回读。动画 finished 回调栈内
     // 不直接 delete，交事件循环；指针先置空，后续路径全部守空安全

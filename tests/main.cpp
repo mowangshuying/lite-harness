@@ -346,7 +346,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"bashrunner", 36},
     {"agentsize", 14}, // s18.8 用户裁决移除体量棘轮断言，下界随实跑 15→14
     {"bubbleledger", 21},
-    {"collapsiblelazy", 46},   // 折叠块懒物化批（QSS 版重放）：读源码文本断言，零夹具两种口径同 46
+    {"collapsiblelazy", 48},   // 折叠块懒物化批（QSS 版重放）：读源码文本断言，零夹具两种口径同 48；+2 为 releaseContent 守卫不对称钉（TodoCard 误毁崩溃回归）
     {"webrules", 303},
     {"weboffload", 36},
     {"slashcommands", 110},

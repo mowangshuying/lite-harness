@@ -176,6 +176,12 @@ int tst_collapsiblelazy()
     check(body.contains(QStringLiteral("setUndoRedoEnabled(false)")), "collapsiblelazy: ensureContent 保留 undo 栈归零（内存 P1 不回退）");
 
     check(funcBody(cb, QStringLiteral("void CollapsibleBlock::releaseContent()"), &body), "collapsiblelazy: releaseContent 唯一命中");
+    // 释放侧守卫必须守文本形态专属 m_content（与 ensureContent 的 m_contentArea 刻意不对称）：
+    // TodoCard 列表形态 m_content 恒空，守 m_contentArea 会在折叠归零时误毁构造期自建的
+    // QScrollArea，再展开 ensureContent 守空误建 QTextBrowser 顶掉列表、m_scroll 悬空即崩
+    //（s19.3 发布后用户实测「展开→折叠→再展开」崩溃回归，见台账）
+    check(ordered(body, QStringLiteral("if (!m_content)"), QStringLiteral("deleteLater()")), "collapsiblelazy: releaseContent 守卫用 m_content（列表形态误毁回归钉）");
+    check(!body.contains(QStringLiteral("if (!m_contentArea)")), "collapsiblelazy: releaseContent 不守 m_contentArea（误毁列表内容形态反钉）");
     check(body.contains(QStringLiteral("deleteLater()")), "collapsiblelazy: releaseContent 经 deleteLater 销毁（动画回调栈内不直接 delete）");
     check(body.contains(QStringLiteral("m_content = nullptr;")) && body.contains(QStringLiteral("m_contentArea = nullptr;")), "collapsiblelazy: releaseContent 两指针同清");
 
