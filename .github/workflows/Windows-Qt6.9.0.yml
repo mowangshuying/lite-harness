@@ -354,7 +354,10 @@ jobs:
           # 判据抽头批（AgentLoop 读侧收尾）：新增 tst_toolcallrules(63) + tst_skillrules(37)
           # （零夹具恒跑、两形态等量上浮），带夹具实跑 4995→5095，4495→4585
           # = 5095×0.9≈4585.5 取整（余量约 10%）。
-          $env:LITE_TEST_MIN_PASS = '4585'
+          # noqss 退役批：revert 链回退 noqss 全链后按 QSS 基线重放懒物化，
+          # tst_collapsiblelazy 按 QSS 结构改写（49→46 断言，删 refreshTheme/TagLabel
+          # 两个 noqss 专属钉），实跑 5141，4585→4626 = 5141×0.9≈4626.9 取整。
+          $env:LITE_TEST_MIN_PASS = '4626'
           $env:LITE_TEST_MAX_SKIP = '1'
           Write-Output "LITE_TEST_TMPROOT=$env:LITE_TEST_TMPROOT"
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log
