@@ -1,0 +1,30 @@
+/* 输入框 `/` 命令补全弹窗（s18.10，真机修正：底色 40,40,40 与消息区背景 41,41,41 几乎
+   同色，弹窗渲染了但肉眼不可见——像素证据 bright 像素 597 vs 背景带 81、均色 49 vs 41）。
+   修：面板整体提亮一档 + 边框加强，与背景拉开对比；选中行再亮一档。 */
+SlashCommandPopup {
+    background-color: rgb(58, 58, 58);
+    border: 1px solid rgba(255, 255, 255, 70);
+    border-radius: 8px;
+}
+
+#completionRow {
+    background-color: transparent;
+    border-radius: 4px;
+}
+
+#completionRow[selected="true"] {
+    background-color: rgb(74, 74, 74);
+}
+
+#completionName {
+    color: rgb(255, 255, 255);
+    font-size: 13px;            /* 随行高 30→24 收窄；说明保持 12px（边缘文字下限） */
+    font-weight: 600;
+    background-color: transparent;
+}
+
+#completionDesc {
+    color: rgb(190, 190, 190);
+    font-size: 12px;
+    background-color: transparent;
+}

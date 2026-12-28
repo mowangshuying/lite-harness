@@ -1,0 +1,30 @@
+/* 输入框 `/` 命令补全弹窗（s18.10，观感对齐 opencode 命令面板）：白底圆角浮层 +
+   「命令名粗体深色 + 说明灰」两段式行 + 选中行浅灰底（accent 淡彩易喧宾夺主）。
+   浮层不抢焦点（SlashCommandPopup 构造里 NoFocus 普通子覆盖层），这里只管静态配色。 */
+SlashCommandPopup {
+    background-color: rgb(255, 255, 255);
+    border: 1px solid rgba(0, 0, 0, 42);
+    border-radius: 8px;
+}
+
+#completionRow {
+    background-color: transparent;
+    border-radius: 4px;
+}
+
+#completionRow[selected="true"] {
+    background-color: rgb(241, 242, 244);
+}
+
+#completionName {
+    color: rgb(26, 26, 26);
+    font-size: 13px;            /* 随行高 30→24 收窄；说明保持 12px（边缘文字下限） */
+    font-weight: 600;
+    background-color: transparent;
+}
+
+#completionDesc {
+    color: rgb(104, 104, 104);
+    font-size: 12px;
+    background-color: transparent;
+}

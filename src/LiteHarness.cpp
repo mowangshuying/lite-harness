@@ -40,7 +40,8 @@
 #include <QCloseEvent>
 #include "InputDialog.h"
 #include "ThemeAware.h"
-#include <FluScrollBar.h>        // 导航列内浮动滚动条（trunk 底色钉住 setter 的目标控件）
+#include <FluScrollBar.h>        // 导航列内浮动滚动条（底色对齐追加块的目标控件）
+#include "StyleSheetUtils.h"     // getStyleSheetDir/getQssByFileName：按 dir/theme/文件名 读追加块原文
 #include "ThemeColors.h"         // noqss 对齐批：窗口底色单源（pageBg）
 #include <QTimer>   // singleShot(0) 延一拍执行磁盘数据目录递归删除
 #include <QDebug>   // qWarning：目录删除失败仅告警容忍（外部编辑器占用等）
@@ -50,18 +51,16 @@ FRAMELESSHELPER_USE_NAMESPACE
 
 namespace
 {
-// 导航列滚动条 trunk 钉住色（1:1 翻译原 stylesheet/<theme>/LiteHarnessScrollBarAlign.qss
-// 的 qproperty-trunkBackgroundColor；与 FluVNavigationView::paintEvent 现取的导航带底色
-// 逐项相同——原 QSS 即「trunk 归一到导航带色，handle 悬停色保留原生」的口径）
-inline QColor navTrunkColor(FluTheme theme)
+// 幂等地把 QSS 片段追加进控件「自身样式表」尾部：先按标记截去上一次的同款片段再追加，
+// 保证我方规则恒为全表最末（同表 + 同特异性 + 后序 ⇒ 对 FluentUI 原生规则必胜），
+// 且主题切换重放不会让样式表无限增长。marker 必须出现在 chunk 首行。
+void appendOwnSheetOverride(QWidget *w, const char *marker, const QString &chunk)
 {
-    switch (theme)
-    {
-    case FluTheme::Dark:        return QColor(32, 32, 32);
-    case FluTheme::AtomOneDark: return QColor(33, 37, 43);
-    case FluTheme::Light:
-    default:                    return QColor(243, 243, 243);
-    }
+    QString cur = w->styleSheet();
+    const int idx = cur.indexOf(QLatin1String(marker));
+    if (idx >= 0)
+        cur.truncate(idx);
+    w->setStyleSheet(cur + chunk);
 }
 } // namespace
 
@@ -188,7 +187,7 @@ void LiteHarness::setupConnections()
     // FluFrameLessWidget 派生自 FramelessWidget（非 FluWidget），无主题自动联动：
     // 这里的显式 connect 是主题切换的唯一通路，必须保留；首刷 onThemeChanged() 保证
     // 启动即按当前主题着色标题栏（initUi 里的黑色前景是主题盲初值）。
-    // 标题栏着色走 chromePalette API，保留在本槽；窗口底色经 palette 承担（noqss 对齐批）
+    // 标题栏着色非 QSS 可表达（chromePalette API），保留在本槽；窗口 QSS 样板收敛到 ThemeAware::bind
     onThemeChanged();
     connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [this](FluTheme) { onThemeChanged(); });
     // noqss 对齐批：LiteHarness.qss 退役——窗口本体底色（= 内容页基准）经 palette 承担；
@@ -718,28 +717,37 @@ void LiteHarness::onThemeChanged()
     QTimer::singleShot(0, this, [this] { refreshNavBadges(); });
 }
 
-// 把导航列滚动条 trunk 底色钉到导航带色（noqss 对齐批）。
-// 前史（为何曾有 QSS 追加块）：旧版 FluentUI 用 QSS 渲染控件，窗口级 QSS 压不过控件
-// 自身表（9e7fcf2 像素实证），故走 appendOwnSheetOverride 自身表追加。fork noqss 迁移
-// 后该前提消失：
-//  - 导航带底色：FluVNavigationView::paintEvent 现取主题 fillRect light 243,243,243 /
-//    dark 32,32,32 / aod 33,37,43——与原 LiteHarnessNavAlign.qss 的钉值逐项相同（彼时
-//    即「钉住原生色防上游漂移」的声明，注释自述删掉不影响观感），追加块随 QSS 链退役；
-//  - trunk 色：改走公开 setter FluScrollBar::setTrunkBackgroundColor（qproperty 追加
-//    退役）。主题切换时 FluentUI 内部 onThemeChanged 会按原生色（249/44/40,44,52）重设
-//    trunk，本函数在其后重放归一到导航带色；重放时序由调用侧 followTheme 的
-//    singleShot(0) 双保险承担（必然落在 FluentUI flush 之后）。
+// 把导航列/滚动条底色覆盖块追加到 FluentUI 控件「自身样式表」尾部。
+// 为何窗口级 QSS 不行（9e7fcf2 像素实证）：FluentUI 各控件把主题 QSS 经
+// setStyleSheet 挂在自身，Qt 级联中越靠近控件的表越优先，祖先（窗口）表无论
+// 特异性多高都压不过——导航带实测恒为原生 243/32/33,37,43 而非基准色。
+// 自身表内追加则同表同特异性、后序必胜；qproperty 规则（滚动条 trunk）亦住自身表，同理。
 void LiteHarness::applyNavAlignOverrides()
 {
     if (!m_navView)
         return;
 
-    // 导航列内浮动滚动条（构造即存在、随导航常驻，findChildren 一次全覆盖；
-    // 仅 nav 子树，聊天页等其他滚动条不受影响）
-    const QColor trunk = navTrunkColor(FluThemeUtils::getUtils()->getTheme());
-    const auto bars = m_navView->findChildren<FluScrollBar *>();
-    for (FluScrollBar *bar : bars)
-        bar->setTrunkBackgroundColor(trunk);
+    // 路径与 FluentUI 控件自加载完全同源：dir(=:/stylesheet/) + 小写主题名 + 文件名
+    const QString dir = StyleSheetUtils::getStyleSheetDir();
+    const QString theme = FluThemeUtils::getThemeName();
+    constexpr const char *kMarker = "/*lh-nav-align*/";
+
+    // 1) 导航本体与 widget1/2/3（追加块见 stylesheet/<theme>/LiteHarnessNavAlign.qss）
+    const QString navChunk =
+        StyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessNavAlign.qss");
+    if (!navChunk.isEmpty())
+        appendOwnSheetOverride(m_navView, kMarker, navChunk);
+
+    // 2) 导航列内浮动滚动条 trunk（构造即存在、随导航常驻，findChildren 一次全覆盖；
+    //    仅 nav 子树，聊天页等其他滚动条不受影响）
+    const QString barChunk =
+        StyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessScrollBarAlign.qss");
+    if (!barChunk.isEmpty())
+    {
+        const auto bars = m_navView->findChildren<FluScrollBar *>();
+        for (FluScrollBar *bar : bars)
+            appendOwnSheetOverride(bar, kMarker, barChunk);
+    }
 }
 
 // 退出守卫：AgentLoop 回合含流式请求与工具子进程，直接关窗会丢失未完成回合

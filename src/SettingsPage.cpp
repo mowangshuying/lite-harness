@@ -971,11 +971,9 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
 
     scrollView->getMainLayout()->addWidget(m_versionBox, 0, Qt::AlignTop);
 
-    // noqss 对齐批：SettingsPage.qss 退役——原 5 行仅页面底/1px 边框/左上圆角 8，与
-    // BasePage.qss 首块逐项一致，已由 BasePage::paintEvent 按 ThemeColors::pageBg/
-    // pageBorder 自绘；主题切换由 FluWidget 基类自动联动虚派发 BasePage::onThemeChanged
-    // → update() 承担。原「构造不首刷须等首次主题切换才生效」的缺陷链路随 bind 首刷
-    // 一并消失（首帧即由基类 paintEvent 绘出）。
+    // QSS 首刷 + themeChanged 订阅收敛到 ThemeAware::bind。
+    // 修正既有缺陷：原构造不首刷 SettingsPage.qss，须等首次主题切换才生效
+    ThemeAware::bind("SettingsPage.qss", this);
 }
 
 // ---- s17.12 自更新设置卡 ----

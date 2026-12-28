@@ -13,12 +13,12 @@
 // Core；Qt6 更把 QRegularExpression 挪进了 Core5Compat（测试目标不可用），故本头的
 // QSS 扫描全部手写字符判定。接线留在消费方：
 //   取整策略 + 应用字体 → App.cpp（必须在 QGuiApplication 构造前，见该处注释）
-//   QSS 字号缩放       → （noqss 对齐批：面② 随 QSS 链退役，见 scaleQssFontSizes 处注释）
+//   QSS 字号缩放       → ThemeAware::bind（全仓 QSS 加载的唯一收口点）
 //   代码设定字号的组件 → 自己接：WorkDirPathBar.cpp 的 secondaryPixelSize()（P2-A3）
-//                        凡在 C++ 里 setFont/setPixelSize 的字号**不经上面那个收口点**,
-//                        必须自行调 scaledSize(base, runtimeFontScalePercent());且必须读
-//                        启动快照而非现取 fontScalePercent(),否则与①③两头脱钩成半生效。
-//                        新增此类组件时的检查项:本行是否登记了它。
+//                        凡在 C++ 里 setFont/setPixelSize 的字号**不经上面那个收口点**，
+//                        必须自行调 scaledSize(base, runtimeFontScalePercent())；且必须读
+//                        启动快照而非现取 fontScalePercent()，否则与①②两头脱钩成半生效。
+//                        新增此类组件时的检查项：本行是否登记了它。
 //   save/restoreGeometry → LiteHarness.cpp（QWidget 契约）
 // 与 StreamRate.h 同口径：本头证判据，接线靠编译期等价 + 冒烟运行。
 //
@@ -64,9 +64,8 @@ inline int fontScalePercent(const QVariant &stored)
 // 折算因子：点字号用这条（9pt × 1.2 = 10.8pt）——点制数量子粗，整数量子化会把
 // 「放大 20%」变成「+2pt ≈ +22%」，倍率与观感不成比例。
 // 启动快照（进程级唯一值，App.cpp 在 QApplication 构造后写一次，消费方只读这里）：
-// 字号曾有**两个生效面**——应用字体（只在启动时设一次）与 QSS 字号（每次主题切换由
-// ThemeAware::bind 重放）；noqss 对齐批后者随 QSS 链退役，组件字号一律走面③。
-// 若面③现取配置文件,
+// 字号有**两个生效面**——应用字体（气泡正文/输入框，QSS 不写死字号）只在启动时设一次，
+// QSS 字号（卡片次要文字）则在每次主题切换时由 ThemeAware::bind 重放。若后者现取配置文件，
 // 用户手改配置后切一次主题就会出现「卡片字变了、正文没变」的半生效，比完全没改更难解释。
 // 快照把两面钉在同一个值上，代价是本键与 language 同语义：**重启生效**（设置页据此提示）。
 // 函数内 static + inline 取引用，跨 TU 唯一实例（同 TestHarness / AppSettings 计数口径）。
@@ -176,11 +175,11 @@ inline QByteArray decodeGeometry(const QString &stored)
     return QByteArray::fromBase64(trimmed.toLatin1());
 }
 
-// ---- ④ QSS 字号缩放（noqss 对齐批：唯一消费点 ThemeAware::bind 已随 QSS 链退役）----
-// 历史口径：bind 曾是「全仓 QSS 主题化」的唯一收口点，87 条 font-size 声明（含
-// `font: 12px "Consolas"` 简写形态）在其内一次文本缩放，比逐处传参单源。QSS 退役后
-// 本函数**无生产消费者**，判据保留：tst_uiscale 直测钉住纯函数行为（100% identity /
-// 倍率换算 / 简写形态），将来若恢复任何 QSS 缩放面必须复用此处而非另写一份。
+// ---- ④ QSS 字号缩放（ThemeAware::bind 的唯一改写点）----
+// 为什么改 QSS 文本而不是 setStyleSheet 之外另设一层：本仓三套主题共 87 条 font-size
+// 声明（含 `font: 12px "Consolas"` 简写形态），把它们全部抽成变量要动 261 处 ×3 主题
+// 且每处 bind 都得传参；而 ThemeAware::bind 已经是「全仓 QSS 主题化」的收口点
+//（21 个调用点），在唯一收口点上做一次文本缩放，比在每处铺参数更单源。
 //
 // 改写规则（保守到宁可漏改也不改坏）：
 //   · 只认 `font-size` 与 `font:` 两种属性名，且属性名后必须紧跟冒号（允许空白）；
