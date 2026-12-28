@@ -7,7 +7,6 @@
 #include <QtGlobal> // qsizetype
 
 class QLabel;
-class QPaintEvent;
 class QVBoxLayout;
 class QToolButton;
 class SidebarSection;
@@ -84,15 +83,9 @@ signals:
     /// 头部收起钮被点击（显隐偏好与恢复钮由 ChatSessionPage 管）
     void hideRequested();
 
-protected:
-    /// noqss 对齐批：面板底 rgb + 顶边 1px 描边（原 QSS #SessionSidebar 盒模型退役）
-    void paintEvent(QPaintEvent* event) override;
-
 private:
     /// 状态灯三态归并（waiting 优先于 running）后刷文案/色
     void applyRunState();
-    /// noqss 对齐批：全侧栏配色（QLabel palette/字体 + 内部类联动 + 动态行遍历）
-    void applyAllColors();
     /// 任务清单计数与折叠汇总
     void refreshTodoSummary(qsizetype total, qsizetype done, qsizetype active);
     /// 主题重刷时按当前主题重取 chevron 位图

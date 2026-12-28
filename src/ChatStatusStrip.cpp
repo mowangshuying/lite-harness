@@ -2,12 +2,7 @@
 
 #include "UiScale.h" // P0 字号缩放：状态条高按启动倍率放大
 #include "ThemeAware.h"
-#include "ThemeColors.h"
 #include "UsageTokens.h"
-
-#include <FluThemeUtils.h>
-#include <QFont>
-#include <QPalette>
 
 #include <QHBoxLayout>
 #include <QHash>
@@ -62,18 +57,6 @@ public:
         m_rate = new QLabel(this);
         m_rate->setObjectName(QStringLiteral("ctxRate"));
         m_rate->setVisible(false);
-
-        // noqss 对齐批：原 QSS `font: 11px "Consolas"` + `color` 迁代码——字号走面③
-        //（UiScale::scaled 读启动快照，与本行 26px 高度同一口径），色随主题经
-        // followTheme 刷新（ThemeColors::statusStripText 单源）
-        QFont mono(QStringLiteral("Consolas"));
-        mono.setPixelSize(UiScale::scaled(11));
-        m_turnStep->setFont(mono);
-        m_consumption->setFont(mono);
-        m_rate->setFont(mono);
-        ThemeAware::followTheme(this, [this] {
-            applyThemeColors(FluThemeUtils::getUtils()->getTheme());
-        });
 
         h->addWidget(m_turnStep);   // 最左：进行态定位先于成本读数
         h->addWidget(m_consumption);
@@ -134,17 +117,6 @@ private:
         applyText(label);
     }
 
-    /// noqss 对齐批：三段计量文字的主题色（ThemeColors::statusStripText 单源，
-    /// 经 followTheme 随 themeChanged 重放）
-    void applyThemeColors(FluTheme theme) {
-        const QColor c = ThemeColors::statusStripText(theme);
-        for (QLabel* label : {m_turnStep, m_consumption, m_rate}) {
-            QPalette pal = label->palette();
-            pal.setColor(QPalette::WindowText, c);
-            label->setPalette(pal);
-        }
-    }
-
     void applyText(QLabel* label) {
         const QString full = m_full.value(label);
         const int natural = label->fontMetrics().horizontalAdvance(full);
@@ -186,9 +158,8 @@ private:
 
 ChatStatusStrip::ChatStatusStrip(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("chatStatusStrip"));
-    // noqss 对齐批：原 QSS 只声明 background: transparent + border: none——QWidget
-    // 默认不填背景即同一效果，原 WA_StyledBackground（QSS 盒模型渲染开关）随
-    // QSS 退役删除。三段文字的色与字体已自治在 StripRow（followTheme 联动）。
+    // 自定义 QWidget 子类默认不渲染 QSS 盒模型（背景/边框），必须显式开启
+    setAttribute(Qt::WA_StyledBackground, true);
 
     m_stripLayout = new QVBoxLayout(this);
     m_stripLayout->setContentsMargins(0, 0, 0, 0);
@@ -199,6 +170,9 @@ ChatStatusStrip::ChatStatusStrip(QWidget* parent) : QWidget(parent) {
 
     // 三段全空（会话刚建、一个回合都没开过、一次 usage 都没回读）→ 整条隐藏，输入框下不留空行
     applyEmptiness();
+
+    // 主题挂接惯例：构造函数末尾 bind（本组件无按主题着色的图标，无需 extraRefresh）
+    ThemeAware::bind(QStringLiteral("ChatStatusStrip.qss"), this);
 }
 
 void ChatStatusStrip::setTokenUsage(const UsageTokens::Totals &totals) {

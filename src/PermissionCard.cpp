@@ -3,10 +3,7 @@
 #include "UiScale.h" // P0 字号缩放：徽章位/按钮高/最小宽按启动倍率放大
 #include "ThemeAware.h"
 #include "ToolTagKind.h"
-#include <FluThemeUtils.h>
 #include <QFontMetrics>
-#include <QPainter>
-#include <QPalette>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
@@ -18,278 +15,6 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <utility> // std::as_const（遍历快捷键表）
-
-// ============================================================================
-// noqss 对齐批：本卡全部配色（stylesheet/<theme>/PermissionCard.qss 的 1:1 翻译）
-// 与三个自绘小件（原 QSS 的圆角底/描边/圆徽章由 paintEvent 承担）。
-// 六类工具语义色表（toolTag）与 ToolBlock #toolTag 同源——批 4 收口统一进
-// ThemeColors.h，此前 PermissionCard/ToolBlock 两处各自持有（登记于台账）。
-// ============================================================================
-namespace {
-
-struct PermColors
-{
-    QColor bodyBg, bodyBorder;
-    QColor badgeBg, badgeText;
-    QColor title, tag, tagBg, verb, summary, reason;
-    QColor denyBg, denyBorder, denyText;
-    QColor denyHoverBg, denyPressedBg, denyPressedText, denyFocusBorder;
-    QColor allowBorder, allowText, allowHoverBg, allowPressedBg, allowFocusBorder;
-    QColor traceIcon, traceIconAllowed, traceLabel;
-};
-
-PermColors permColors(FluTheme theme)
-{
-    PermColors c;
-    switch (theme)
-    {
-    case FluTheme::Dark:
-        c.bodyBg = QColor(255, 196, 10, 12);     c.bodyBorder = QColor(255, 196, 10, 45);
-        c.badgeBg = QColor(255, 196, 10);        c.badgeText = QColor(32, 32, 32);
-        c.title = QColor(220, 220, 220);
-        c.tag = QColor(200, 200, 200);           c.tagBg = QColor(255, 255, 255, 14);
-        c.verb = QColor(153, 153, 153);
-        c.summary = QColor(200, 200, 200);
-        c.reason = QColor(255, 214, 122);
-        c.denyBg = QColor(51, 51, 51);           c.denyBorder = QColor(255, 255, 255, 22);
-        c.denyText = QColor(220, 220, 220);
-        c.denyHoverBg = QColor(57, 57, 57);
-        c.denyPressedBg = QColor(48, 48, 48);    c.denyPressedText = QColor(170, 170, 170);
-        c.denyFocusBorder = QColor(153, 153, 153);
-        c.allowBorder = QColor(255, 196, 10, 120);
-        c.allowText = QColor(255, 214, 122);
-        c.allowHoverBg = QColor(255, 196, 10, 18);
-        c.allowPressedBg = QColor(255, 196, 10, 28);
-        c.allowFocusBorder = QColor(255, 214, 122);
-        c.traceIcon = QColor(163, 163, 163);     c.traceIconAllowed = QColor(108, 203, 91);
-        c.traceLabel = QColor(163, 163, 163);
-        break;
-    case FluTheme::AtomOneDark:
-        c.bodyBg = QColor(229, 192, 123, 12);    c.bodyBorder = QColor(229, 192, 123, 45);
-        c.badgeBg = QColor(229, 192, 123);       c.badgeText = QColor(40, 44, 52);
-        c.title = QColor(210, 214, 222);
-        c.tag = QColor(212, 216, 224);           c.tagBg = QColor(255, 255, 255, 16);
-        c.verb = QColor(171, 178, 191);
-        c.summary = QColor(212, 216, 224);
-        c.reason = QColor(229, 192, 123);
-        c.denyBg = QColor(60, 66, 76);           c.denyBorder = QColor(72, 78, 89);
-        c.denyText = QColor(220, 223, 228);
-        c.denyHoverBg = QColor(66, 72, 82);
-        c.denyPressedBg = QColor(56, 61, 70);    c.denyPressedText = QColor(171, 178, 191);
-        c.denyFocusBorder = QColor(140, 148, 160);
-        c.allowBorder = QColor(229, 192, 123, 120);
-        c.allowText = QColor(229, 192, 123);
-        c.allowHoverBg = QColor(229, 192, 123, 18);
-        c.allowPressedBg = QColor(229, 192, 123, 28);
-        c.allowFocusBorder = QColor(229, 192, 123);
-        c.traceIcon = QColor(147, 157, 167);     c.traceIconAllowed = QColor(152, 195, 121);
-        c.traceLabel = QColor(147, 157, 167);
-        break;
-    case FluTheme::Light:
-    default:
-        c.bodyBg = QColor(194, 127, 0, 10);      c.bodyBorder = QColor(194, 127, 0, 55);
-        c.badgeBg = QColor(194, 127, 0);         c.badgeText = QColor(255, 255, 255);
-        c.title = QColor(60, 60, 60);
-        c.tag = QColor(60, 60, 60);              c.tagBg = QColor(0, 0, 0, 10);
-        c.verb = QColor(96, 96, 96);
-        c.summary = QColor(60, 60, 60);
-        c.reason = QColor(157, 93, 0);
-        c.denyBg = QColor(255, 255, 255);        c.denyBorder = QColor(0, 0, 0, 40);
-        c.denyText = QColor(60, 60, 60);
-        c.denyHoverBg = QColor(246, 246, 246);
-        c.denyPressedBg = QColor(238, 238, 238); c.denyPressedText = QColor(96, 96, 96);
-        c.denyFocusBorder = QColor(96, 96, 96);
-        c.allowBorder = QColor(194, 127, 0, 140);
-        c.allowText = QColor(157, 93, 0);
-        c.allowHoverBg = QColor(194, 127, 0, 18);
-        c.allowPressedBg = QColor(194, 127, 0, 30);
-        c.allowFocusBorder = QColor(157, 93, 0);
-        c.traceIcon = QColor(92, 92, 92);        c.traceIconAllowed = QColor(16, 124, 16);
-        c.traceLabel = QColor(92, 92, 92);
-        break;
-    }
-    return c;
-}
-
-// 六类工具语义类别色（read/search/write/run/plan/delegate；出处各主题 PermissionCard.qss
-// 的 #pcTag[toolTagKind=...] 组，与 ToolBlock #toolTag 同源）。未知 kind 返回无效
-// QColor，调用方保持 #pcTag 基础色。
-QColor toolTagColor(FluTheme theme, const QString &kind)
-{
-    if (theme == FluTheme::Dark)
-    {
-        if (kind == QLatin1String("read")) return QColor(126, 180, 230);
-        if (kind == QLatin1String("search")) return QColor(115, 200, 214);
-        if (kind == QLatin1String("write")) return QColor(198, 146, 226);
-        if (kind == QLatin1String("run")) return QColor(235, 160, 90);
-        if (kind == QLatin1String("plan")) return QColor(226, 190, 105);
-        if (kind == QLatin1String("delegate")) return QColor(140, 205, 152);
-    }
-    else if (theme == FluTheme::AtomOneDark)
-    {
-        if (kind == QLatin1String("read")) return QColor(97, 175, 239);
-        if (kind == QLatin1String("search")) return QColor(86, 182, 194);
-        if (kind == QLatin1String("write")) return QColor(186, 141, 221);
-        if (kind == QLatin1String("run")) return QColor(209, 154, 102);
-        if (kind == QLatin1String("plan")) return QColor(229, 192, 123);
-        if (kind == QLatin1String("delegate")) return QColor(152, 195, 121);
-    }
-    else
-    {
-        if (kind == QLatin1String("read")) return QColor(30, 96, 176);
-        if (kind == QLatin1String("search")) return QColor(0, 120, 143);
-        if (kind == QLatin1String("write")) return QColor(142, 76, 172);
-        if (kind == QLatin1String("run")) return QColor(167, 88, 26);
-        if (kind == QLatin1String("plan")) return QColor(141, 103, 19);
-        if (kind == QLatin1String("delegate")) return QColor(39, 125, 69);
-    }
-    return QColor();
-}
-
-QColor toolTagBg(FluTheme theme, const QString &kind)
-{
-    if (theme == FluTheme::Dark)
-    {
-        if (kind == QLatin1String("read")) return QColor(126, 180, 230, 30);
-        if (kind == QLatin1String("search")) return QColor(115, 200, 214, 30);
-        if (kind == QLatin1String("write")) return QColor(198, 146, 226, 30);
-        if (kind == QLatin1String("run")) return QColor(235, 160, 90, 30);
-        if (kind == QLatin1String("plan")) return QColor(226, 190, 105, 30);
-        if (kind == QLatin1String("delegate")) return QColor(140, 205, 152, 30);
-    }
-    else if (theme == FluTheme::AtomOneDark)
-    {
-        if (kind == QLatin1String("read")) return QColor(97, 175, 239, 28);
-        if (kind == QLatin1String("search")) return QColor(86, 182, 194, 28);
-        if (kind == QLatin1String("write")) return QColor(186, 141, 221, 28);
-        if (kind == QLatin1String("run")) return QColor(209, 154, 102, 28);
-        if (kind == QLatin1String("plan")) return QColor(229, 192, 123, 28);
-        if (kind == QLatin1String("delegate")) return QColor(152, 195, 121, 28);
-    }
-    else
-    {
-        if (kind == QLatin1String("read")) return QColor(30, 96, 176, 18);
-        if (kind == QLatin1String("search")) return QColor(0, 128, 152, 18);
-        if (kind == QLatin1String("write")) return QColor(142, 76, 172, 18);
-        if (kind == QLatin1String("run")) return QColor(190, 100, 30, 18);
-        if (kind == QLatin1String("plan")) return QColor(150, 110, 20, 18);
-        if (kind == QLatin1String("delegate")) return QColor(40, 128, 70, 18);
-    }
-    return QColor();
-}
-
-// —— 自绘小件（原 QSS 的圆角/描边/圆徽章由 paintEvent 承担；色值经 permColors 现取）——
-
-// 待决主体卡：琥珀淡染底 + 1px 描边 + 圆角 6（#pcBody）
-class PermBodyPanel : public QWidget
-{
-public:
-    using QWidget::QWidget;
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        Q_UNUSED(event);
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const PermColors c = permColors(FluThemeUtils::getUtils()->getTheme());
-        p.setPen(QPen(c.bodyBorder, 1));
-        p.setBrush(c.bodyBg);
-        p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 6, 6);
-    }
-};
-
-// 圆形警示徽章：琥珀圆底 + 居中字符（#pcBadge；文字色经 palette 由 applyColors 注入）
-class PermBadge : public QLabel
-{
-public:
-    using QLabel::QLabel;
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const PermColors c = permColors(FluThemeUtils::getUtils()->getTheme());
-        p.setPen(Qt::NoPen);
-        p.setBrush(c.badgeBg);
-        p.drawEllipse(rect().adjusted(0, 0, -1, -1));
-        QLabel::paintEvent(event); // 未 autofill 时基类只画文字（色来自 palette）
-    }
-};
-
-// 等宽工具名小片：圆角 4 底片 + palette 文字（#pcTag；底/字色可被类别色覆盖）
-class PermChip : public QLabel
-{
-public:
-    using QLabel::QLabel;
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const PermColors c = permColors(FluThemeUtils::getUtils()->getTheme());
-        const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
-        const QString kind = property("toolTagKind").toString();
-        const QColor catBg = toolTagBg(theme, kind);
-        p.setPen(Qt::NoPen);
-        p.setBrush(catBg.isValid() ? catBg : c.tagBg);
-        p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 4, 4);
-        QLabel::paintEvent(event);
-    }
-};
-
-// 审批三钮（#pcDenyButton/#pcAllowButton/#pcRememberButton）：圆角 4 底/描边/文字，
-// hover/pressed/focus 手动判定（原 QSS :hover/:pressed/:focus 由选择器承担）
-class PermButton : public QPushButton
-{
-public:
-    using QPushButton::QPushButton;
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        Q_UNUSED(event);
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        const PermColors c = permColors(FluThemeUtils::getUtils()->getTheme());
-        const bool deny = objectName() == QLatin1String("pcDenyButton");
-        // 注意：局部色名避开 text——QPushButton::text() 成员会被同名局部变量遮蔽（C2064）
-        QColor textColor = deny ? c.denyText : c.allowText;
-        QColor bg = deny ? c.denyBg : QColor(Qt::transparent);
-        QColor border = deny ? c.denyBorder : c.allowBorder;
-        if (isDown())
-        {
-            if (deny) { bg = c.denyPressedBg; textColor = c.denyPressedText; }
-            else bg = c.allowPressedBg;
-        }
-        else if (underMouse())
-            bg = deny ? c.denyHoverBg : c.allowHoverBg;
-        if (hasFocus())
-            border = deny ? c.denyFocusBorder : c.allowFocusBorder;
-        p.setPen(QPen(border, 1));
-        p.setBrush(bg);
-        p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 4, 4);
-        p.setPen(textColor);
-        p.setFont(font());
-        p.drawText(rect(), Qt::AlignCenter, text());
-    }
-
-    void enterEvent(QEnterEvent *event) override
-    {
-        QPushButton::enterEvent(event);
-        update();
-    }
-
-    void leaveEvent(QEvent *event) override
-    {
-        QPushButton::leaveEvent(event);
-        update();
-    }
-};
-
-} // namespace
 
 QString PermissionCard::translateReason(const QString &reason)
 {
@@ -334,7 +59,7 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
     rootLayout->setSpacing(0);
 
     // —— 待决态主体 ——
-    m_body = new PermBodyPanel(this);
+    m_body = new QWidget(this);
     m_body->setObjectName(QStringLiteral("pcBody"));
     auto bodyLayout = new QVBoxLayout(m_body);
     bodyLayout->setContentsMargins(12, 10, 12, 10);
@@ -344,7 +69,7 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
     auto row1 = new QHBoxLayout();
     row1->setContentsMargins(0, 0, 0, 0);
     row1->setSpacing(8);
-    m_badgeLabel = new PermBadge(QStringLiteral("!"), m_body);
+    m_badgeLabel = new QLabel(QStringLiteral("!"), m_body);
     m_badgeLabel->setObjectName(QStringLiteral("pcBadge"));
     m_badgeLabel->setFixedSize(UiScale::scaled(18), UiScale::scaled(18));
     m_badgeLabel->setAlignment(Qt::AlignCenter);
@@ -358,10 +83,8 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
     auto row2 = new QHBoxLayout();
     row2->setContentsMargins(26, 0, 0, 0);
     row2->setSpacing(8);
-    m_tagLabel = new PermChip(m_body);
+    m_tagLabel = new QLabel(m_body);
     m_tagLabel->setObjectName(QStringLiteral("pcTag"));
-    // noqss 对齐批：原 QSS padding: 1px 6px 由 contentsMargins 承担（圆角底片由 PermChip 自绘）
-    m_tagLabel->setContentsMargins(6, 1, 6, 1);
     m_verbLabel = new QLabel(m_body);
     m_verbLabel->setObjectName(QStringLiteral("pcVerb"));
     m_summaryLabel = new QLabel(m_body);
@@ -377,13 +100,13 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
     row3->setSpacing(8);
     m_reasonLabel = new QLabel(m_body);
     m_reasonLabel->setObjectName(QStringLiteral("pcReason"));
-    m_denyButton = new PermButton(tr("拒绝"), m_body);
+    m_denyButton = new QPushButton(tr("拒绝"), m_body);
     m_denyButton->setObjectName(QStringLiteral("pcDenyButton"));
-    m_allowButton = new PermButton(tr("允许"), m_body);
+    m_allowButton = new QPushButton(tr("允许"), m_body);
     m_allowButton->setObjectName(QStringLiteral("pcAllowButton"));
     // 「本会话允许」= 允许本次 + 把 (toolName, reason) 记入会话级放行表（AgentLoop::resolvePermission(true, true)）。
     // 刻意不挂快捷键：Y 只放行本次；盲按成整会话放行是比多点一次贵得多的错误。
-    m_rememberButton = new PermButton(tr("本会话允许"), m_body);
+    m_rememberButton = new QPushButton(tr("本会话允许"), m_body);
     m_rememberButton->setObjectName(QStringLiteral("pcRememberButton"));
     // 快捷键提示（P1-7）：键位必须可见，否则「Esc/N 拒绝、Y 允许」只有读过代码的人知道。
     // 挂在 tooltip 而非按钮文案上——文案宽度参与省略号计算，加括号会挤掉参数摘要。
@@ -445,10 +168,8 @@ PermissionCard::PermissionCard(QWidget *parent) : FluWidget(parent)
         m_decisionShortcuts.append(shortcut);
     }
 
-    // noqss 对齐批：QSS 链退役，全卡配色经 applyColors（色组为本文件匿名 namespace
-    // 的 permColors/toolTag 色——1:1 翻译自 stylesheet/<theme>/PermissionCard.qss）；
-    // 主题切换经 followTheme 重放
-    ThemeAware::followTheme(this, [this] { applyColors(); });
+    // QSS 主题加载与联动（与 ToolBlock / ThinkingBlock 同一套约定）：收敛到 ThemeAware::bind
+    ThemeAware::bind("PermissionCard.qss", this);
 }
 
 void PermissionCard::setPermissionRequest(const QString &toolName, const QString &summary,
@@ -459,9 +180,7 @@ void PermissionCard::setPermissionRequest(const QString &toolName, const QString
 
     m_tagLabel->setText(toolName);
     // 工具名标签与 ToolBlock 共用同一套语义类别着色，保持两处视图的视觉语言一致。
-    // noqss 对齐批：原 ToolTagKind::applyTo（写动态属性喂 QSS 属性选择器）退役——
-    // 类别经 ToolTagKindNames::nameForTool 在 applyColors 里查色表覆盖 palette
-    applyColors();
+    ToolTagKind::applyTo(m_tagLabel, toolName);
     m_verbLabel->setText(toolPendingText(toolName));
     m_reasonLabel->setText(translateReason(reason));
     refreshTexts();
@@ -531,9 +250,8 @@ void PermissionCard::applyTrace(bool allow, bool remembered)
     m_traceIcon->setText(allow ? QStringLiteral("✓") : QStringLiteral("✕"));
     m_traceIcon->setProperty("outcome", allow ? QStringLiteral("allowed")
                                               : QStringLiteral("denied"));
-    // noqss 对齐批：原 [outcome=...] 属性选择器切色退役——留痕图标色由
-    // applyColors 按 outcome 属性分支重设（属性保留为状态记录，不再喂 QSS）
-    applyColors();
+    m_traceIcon->style()->unpolish(m_traceIcon);
+    m_traceIcon->style()->polish(m_traceIcon);
 
     const QString prefix = allow ? tr("已允许") : tr("已拒绝");
     // 「本会话允许」的留痕必须说出它比单次允许多做了什么——用户滚回时间线时要能认出
@@ -546,70 +264,6 @@ void PermissionCard::applyTrace(bool allow, bool remembered)
     m_traceLabel->setToolTip(line);
     refreshTexts();
     updateGeometry();
-}
-
-// noqss 对齐批：全卡配色（原 PermissionCard.qss 的 color/font-size/font-weight 全部
-// 代码化；字号走 UiScale::scaled 面③，家族 fallback 与原 font-family 列表一致）。
-// 自绘件（PermBodyPanel/PermBadge/PermChip/PermButton）经 update() 重读匿名
-// namespace 色组现取；QLabel 文字色走 palette（WindowText）。
-void PermissionCard::applyColors()
-{
-    const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
-    const PermColors c = permColors(theme);
-
-    auto setLabel = [](QLabel *label, const QColor &text) {
-        QPalette pal = label->palette();
-        pal.setColor(QPalette::WindowText, text);
-        label->setPalette(pal);
-    };
-    auto fontOf = [](int px, bool bold = false) {
-        QFont f;
-        f.setPixelSize(UiScale::scaled(px));
-        f.setBold(bold);
-        return f;
-    };
-    auto monoFontOf = [fontOf](int px) {
-        QFont f = fontOf(px);
-        f.setFamilies({QStringLiteral("Consolas"), QStringLiteral("Courier New"),
-                       QStringLiteral("monospace")});
-        return f;
-    };
-
-    m_badgeLabel->setFont(fontOf(12, true));
-    m_titleLabel->setFont(fontOf(14, true));
-    m_tagLabel->setFont(monoFontOf(12));
-    m_verbLabel->setFont(fontOf(13));
-    m_summaryLabel->setFont(monoFontOf(12));
-    m_reasonLabel->setFont(fontOf(12));
-    m_traceIcon->setFont(fontOf(13, true));
-    m_traceLabel->setFont(fontOf(13));
-    for (auto *button : {m_denyButton, m_allowButton, m_rememberButton})
-        button->setFont(fontOf(13));
-
-    setLabel(m_titleLabel, c.title);
-    setLabel(m_verbLabel, c.verb);
-    setLabel(m_summaryLabel, c.summary);
-    setLabel(m_reasonLabel, c.reason);
-    setLabel(m_traceLabel, c.traceLabel);
-    setLabel(m_badgeLabel, c.badgeText);
-    // pcTag：基础色 + 类别色覆盖（原 #pcTag[toolTagKind=...] 属性选择器组；
-    // 类别映射单源 ToolTagKindNames::nameForTool）
-    QColor tagText = c.tag;
-    const QColor catText = toolTagColor(theme, ToolTagKindNames::nameForTool(m_toolName));
-    if (catText.isValid())
-        tagText = catText;
-    setLabel(m_tagLabel, tagText);
-    // pcTraceIcon：outcome 分支（原 [outcome="allowed"] 属性选择器）
-    const bool allowed = m_traceIcon->property("outcome").toString()
-                         == QLatin1String("allowed");
-    setLabel(m_traceIcon, allowed ? c.traceIconAllowed : c.traceIcon);
-
-    // 自绘件重读色组
-    m_body->update();
-    m_badgeLabel->update();
-    m_tagLabel->update();
-    for (auto *button : {m_denyButton, m_allowButton, m_rememberButton})
-        button->update();
 }
 
 QString PermissionCard::singleLineText(const QString &text)

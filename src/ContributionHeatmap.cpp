@@ -78,10 +78,10 @@ ContributionHeatmap::ContributionHeatmap(QWidget *parent)
 {
     setMouseTracking(true);
     setAttribute(Qt::WA_Hover, true);
-    // noqss 对齐批：原 QSS 唯一规则是本体透明（background: transparent）——QWidget
-    // 默认不填背景即同一效果，QSS 退役后零样式残留。卡片背景与色阶走 paintEvent
-    // 与主题分支同源；主题切换经 followTheme 触发 update() 即时重绘。
-    ThemeAware::followTheme(this, [this] { update(); });
+    // QSS 只负责本体透明；卡片背景与色阶走 paintEvent 与主题分支同源。
+    // extraRefresh 触发 update() 让主题切换即时重绘。
+    ThemeAware::bind(QStringLiteral("ContributionHeatmap.qss"), this,
+                     [this] { update(); });
 }
 
 void ContributionHeatmap::setData(const QHash<QDate, ActivityLedger::DayTotal> &dayMap)

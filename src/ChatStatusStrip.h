@@ -25,7 +25,7 @@ class StripRow;
  * 设计约束（与 SessionSidebar 同纪律）：
  *   ① 纯视图——不订阅 AgentLoop，所有数据由 ChatSessionPage 接线后调公开 setter 推入；
  *   ② 零线程；算术仍在 UsageTokens.h / StreamRate.h 纯头，本类只格式化文案；
- *   ③ 样式走代码色板（noqss 对齐批）：计量文字色单源 ThemeColors::statusStripText，StripRow 经 followTheme 联动；
+ *   ③ 样式走本仓三主题 stylesheet/<theme>/ChatStatusStrip.qss，构造尾部 ThemeAware::bind 挂接；
  *   ④ 空账纪律不变：三段文字各自无数据即整段隐藏，不显示「0」骗人；**三段全空时整条
  *      隐藏**——全空时留一行空白会被读成「状态条坏了」；轮步段的空账判据与另两段不同
  *      （看「开过回合没有」而非「有没有回读数据」，`steps==0` 是合法读数照实显示）；
