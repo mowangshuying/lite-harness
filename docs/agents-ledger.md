@@ -2857,3 +2857,14 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **功能冒烟（UIA 元素计数 + 日志双证）**：UIA 点 `echo 299` 头部展开 → 元素 4297→4304（InsetBrowser 子树出现）、头部 1098→938（内容撑高 160px、贴底下卷）；UIA 重新定位头部点折叠 → 4297 回落；日志 `[collapse] materialize chars=21692 → release → materialize → release` 四行；再展开回填等价。P0：`ALIVE_AFTER_12S=True`、标题 `lite-harness`、`CloseMainWindow` 干净退出 `EXITCODE=0`。
 - **测量偏差登记**：① UIA `FindAll` 深遍历 4300 元素会让目标进程在进程内建 QAccessible 接口（约 +8MB/+1.5s CPU 每次），首轮 compare 的 189/151 与 smoke 的 165-176MB 均含此扰动，内存结论只认干净协议；② 展开后固定坐标二次点击落在内容区（头部上移 160px），首轮「折叠无效/release 不发」是假阴性——每步须 UIA 重新定位；③ `powershell.exe -File` 读无 BOM UTF-8 按 GBK 解码，中文字串末字节与紧随的 `'` 组成双字节对吞掉闭引号、整段语法崩——探针脚本须带 BOM 或纯 ASCII；④ `$label:` 在 PS 5.1 被当盘符变量引用；⑤ 折叠块 hide() 后 UIA 不枚举，元素计数对「隐藏但未删」与「已删」天然不敏感，释放与否须靠日志或重展开再物化计数；⑥ `Wait-Idle` 按 CPU 稳定判回放完成要 ≥3 次采样，首轮 2 次在 BEFORE 回放未完时提前返回。
 - **提交**：`perf(collapse)` 提交 → push main。
+
+
+## 发布登记：s19.1——折叠块内容懒物化（2026-12-28）
+
+- **授权**：用户本轮明确要求「发布最新版本 s19.1」。
+- **段数闸门**：s19.1 两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据（tst_updaterules 203 条含两段形断言沿用全绿）。
+- **bump 面（逐行 git grep，13 处）**：CMakeLists.txt 5 处（头注当前版本/数字段、历史链追加 `→ s19.1`、新增 s19.1 说明块、`project VERSION 19.1`、LITE_VERSION 注释）、README.md 3 处（版本 s19.1、zip 名与解压路径、数字段/前缀示例）、doc.md 4 处（示例版本、版本号行数字段与版本名、关于页检查项数字段与显示串、页脚示例）、App.cpp 与 SettingsPage.cpp 注释示例各 1。`.github` 工作流与 tests/main.cpp 的命中全是断言计数，不动。
+- **验证**：全量 Release 构建 BUILD_EXIT=0（exe 36,459,008 字节，含 re-configure）；无夹具 ctest pass=4105 fail=0 skip=36（exit 0）与 `1/1 Passed`；带夹具 pass=5140 fail=1 skip=1（唯一 fail 为本机 worktree 8.3 短名环境性，与上批同）；cpack 出 `lite-harness-s19.1-win64.zip` **56,743,318 字节**、SHA256 `1a055fefaf31ca26d3da70917c75a22449d89725ef13134d5bd6109c265a2e46`、条目 74（bin 19 / plugins 24 / translations 31）；exe UTF-16 探针 `s19.1` 命中 1、独立 `s19` 零残留（ASCII 口径独立 s19 5 处为二进制巧合串，UTF-16 口径为权威）。
+- **P0（从解压包启动）**：ALIVE_AFTER_12S=True、标题 `lite-harness`、CloseMainWindow 干净退出 EXITCODE=0；设置页版本标签 UIA 命中 2 处 `s19.1`（「状态：已是最新版本（s19.1）」+ 版本框）。
+- **CI 下界**：LITE_TEST_MIN_PASS 未上调（CI 带夹具口径本机实跑 ≥5140，余量纪律内）。
+- **发布动作**：chore(release) 提交 → push main → main CI 绿 → 附注 tag s19.1（`--cleanup=verbatim`，读回字符数校验）→ push tag（tag CI 构建上传 Release 资产，digest 另行登记）。
