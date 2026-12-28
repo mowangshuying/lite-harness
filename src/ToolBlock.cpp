@@ -4,179 +4,14 @@
 #include "CompactStageNames.h" // 本地四段压缩的 UI 伪名（与 CompactManager 发射侧同源）
 #include "AgentConstants.h" // kSubagentProgressMaxLines 进度行上限
 
-#include <QColor>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPaintEvent>
-#include <QPainter>
 #include <QScrollBar>
 #include <QStyle>
 #include <QTimer>
 
-#include <FluThemeUtils.h> // noqss 对齐批：refreshTheme/TagLabel/applyOutcome 现取主题
 #include <FluUtils.h>
-
-namespace {
-
-// 等宽字体族（原 QSS font-family: Consolas, "Courier New", monospace；styleLabel 里
-// setStyleHint(Monospace) 兜底），五处共用一份
-inline const QStringList &monoFamilies()
-{
-    static const QStringList kFamilies{QStringLiteral("Consolas"), QStringLiteral("Courier New")};
-    return kFamilies;
-}
-
-// ---- noqss 对齐批：ToolBlock 三主题色板（1:1 翻译 stylesheet/<theme>/ToolBlock.qss；
-// QSS 文件随迁移退役，出处在此留档）。头部 hover 态描边沿用基础态（原 QSS :hover 只写
-// background），focus 态描边换主题强调色 + 一档加深（P1-6 焦点环口径，与 ThinkingBlock
-// 同一套）。工具名标签六种 toolTagKind 语义色只回答「这是哪类工具」，成败状态色只上
-// 字形位——类别色与状态色分层的既有承诺在此原样保留。
-struct ToolLook
-{
-    BlockHeaderLook headerBase, headerHover, headerFocus;
-    QColor icon;   // #toolIcon 14px bold Consolas（$ 提示符）
-    QColor tagText; // #toolTag 中性字色 12px Consolas（未知类别兜底）
-    QColor tagBg;   // #toolTag 中性小片底
-    QColor title;   // #toolTitle 13px
-    QColor command; // #toolCommand 12px Consolas
-    QColor outputBg, outputBorder, outputText; // #toolOutput（底 + 左条 2px + 字色）
-    QColor outcomeOk, outcomeFail, outcomeStopped; // #toolOutcome[outcome=...] 13px bold
-    QColor kindRead, kindReadBg;
-    QColor kindSearch, kindSearchBg;
-    QColor kindWrite, kindWriteBg;
-    QColor kindRun, kindRunBg;
-    QColor kindPlan, kindPlanBg;
-    QColor kindDelegate, kindDelegateBg;
-};
-
-inline ToolLook toolLook(FluTheme theme)
-{
-    ToolLook l;
-    switch (theme)
-    {
-    case FluTheme::Dark:
-        l.headerBase  = {QColor(43, 43, 43), QColor(255, 255, 255, 8)};
-        l.headerHover = {QColor(47, 47, 47), QColor(255, 255, 255, 8)};
-        l.headerFocus = {QColor(55, 55, 55), QColor(118, 185, 237)};
-        l.icon = QColor(153, 153, 153);
-        l.tagText = QColor(200, 200, 200); l.tagBg = QColor(255, 255, 255, 14);
-        l.title = QColor(153, 153, 153);
-        l.command = QColor(200, 200, 200);
-        l.outputBg = QColor(255, 255, 255, 5); l.outputBorder = QColor(255, 255, 255, 12);
-        l.outputText = QColor(163, 163, 163);
-        l.outcomeOk = QColor(108, 203, 91); l.outcomeFail = QColor(255, 117, 117);
-        l.outcomeStopped = QColor(163, 163, 163);
-        l.kindRead = QColor(126, 180, 230);     l.kindReadBg = QColor(126, 180, 230, 30);
-        l.kindSearch = QColor(115, 200, 214);   l.kindSearchBg = QColor(115, 200, 214, 30);
-        l.kindWrite = QColor(198, 146, 226);    l.kindWriteBg = QColor(198, 146, 226, 30);
-        l.kindRun = QColor(235, 160, 90);       l.kindRunBg = QColor(235, 160, 90, 30);
-        l.kindPlan = QColor(226, 190, 105);     l.kindPlanBg = QColor(226, 190, 105, 30);
-        l.kindDelegate = QColor(140, 205, 152); l.kindDelegateBg = QColor(140, 205, 152, 30);
-        break;
-    case FluTheme::AtomOneDark:
-        l.headerBase  = {QColor(43, 47, 55), QColor(56, 60, 68)};
-        l.headerHover = {QColor(47, 51, 58), QColor(56, 60, 68)};
-        l.headerFocus = {QColor(55, 59, 66), QColor(82, 139, 255)};
-        l.icon = QColor(171, 178, 191);
-        l.tagText = QColor(212, 216, 224); l.tagBg = QColor(255, 255, 255, 16);
-        l.title = QColor(171, 178, 191);
-        l.command = QColor(212, 216, 224);
-        l.outputBg = QColor(255, 255, 255, 8); l.outputBorder = QColor(62, 68, 81);
-        l.outputText = QColor(147, 157, 167);
-        l.outcomeOk = QColor(152, 195, 121); l.outcomeFail = QColor(242, 117, 126);
-        l.outcomeStopped = QColor(147, 157, 167);
-        l.kindRead = QColor(97, 175, 239);      l.kindReadBg = QColor(97, 175, 239, 28);
-        l.kindSearch = QColor(86, 182, 194);    l.kindSearchBg = QColor(86, 182, 194, 28);
-        l.kindWrite = QColor(186, 141, 221);    l.kindWriteBg = QColor(186, 141, 221, 28);
-        l.kindRun = QColor(209, 154, 102);      l.kindRunBg = QColor(209, 154, 102, 28);
-        l.kindPlan = QColor(229, 192, 123);     l.kindPlanBg = QColor(229, 192, 123, 28);
-        l.kindDelegate = QColor(152, 195, 121); l.kindDelegateBg = QColor(152, 195, 121, 28);
-        break;
-    case FluTheme::Light:
-    default:
-        l.headerBase  = {QColor(243, 243, 243), QColor(0, 0, 0, 12)};
-        l.headerHover = {QColor(236, 236, 236), QColor(0, 0, 0, 12)};
-        l.headerFocus = {QColor(230, 230, 230), QColor(0, 90, 158)};
-        l.icon = QColor(96, 96, 96);
-        l.tagText = QColor(60, 60, 60); l.tagBg = QColor(0, 0, 0, 10);
-        l.title = QColor(96, 96, 96);
-        l.command = QColor(60, 60, 60);
-        l.outputBg = QColor(0, 0, 0, 8); l.outputBorder = QColor(0, 0, 0, 24);
-        l.outputText = QColor(92, 92, 92);
-        l.outcomeOk = QColor(16, 124, 16); l.outcomeFail = QColor(196, 43, 44);
-        l.outcomeStopped = QColor(110, 110, 110);
-        l.kindRead = QColor(30, 96, 176);      l.kindReadBg = QColor(30, 96, 176, 18);
-        l.kindSearch = QColor(0, 120, 143);    l.kindSearchBg = QColor(0, 128, 152, 18);
-        l.kindWrite = QColor(142, 76, 172);    l.kindWriteBg = QColor(142, 76, 172, 18);
-        l.kindRun = QColor(167, 88, 26);       l.kindRunBg = QColor(190, 100, 30, 18);
-        l.kindPlan = QColor(141, 103, 19);     l.kindPlanBg = QColor(150, 110, 20, 18);
-        l.kindDelegate = QColor(39, 125, 69);  l.kindDelegateBg = QColor(40, 128, 70, 18);
-        break;
-    }
-    return l;
-}
-
-// 工具名标签字色/小片底按 toolTagKind 动态属性分派（ToolTagKind::applyTo 打属性的单源
-// 链路不变；未知工具归 other 保持中性小片）
-inline QPair<QColor, QColor> tagKindColors(const ToolLook &look, const QString &kind)
-{
-    if (kind == QLatin1String("read"))     return {look.kindRead, look.kindReadBg};
-    if (kind == QLatin1String("search"))   return {look.kindSearch, look.kindSearchBg};
-    if (kind == QLatin1String("write"))    return {look.kindWrite, look.kindWriteBg};
-    if (kind == QLatin1String("run"))      return {look.kindRun, look.kindRunBg};
-    if (kind == QLatin1String("plan"))     return {look.kindPlan, look.kindPlanBg};
-    if (kind == QLatin1String("delegate")) return {look.kindDelegate, look.kindDelegateBg};
-    return {look.tagText, look.tagBg};
-}
-
-inline QColor outcomeColor(const ToolLook &look, const QString &state)
-{
-    if (state == QLatin1String("ok"))      return look.outcomeOk;
-    if (state == QLatin1String("fail"))    return look.outcomeFail;
-    return look.outcomeStopped; // stopped 与未知态同归中性灰（原 QSS 未知态无规则）
-}
-
-// 工具名标签（文件内辅助类，**刻意不带 Q_OBJECT**：无信号槽省 moc；成员声明仍是
-// QLabel*）。原 #toolTag 的 QSS 圆角小片底（含六种语义色 + padding 1px 6px）退役——
-// 底色由 paintEvent 按 toolTagKind 属性现取，文字内缩原 padding 量垂直居中；
-// sizeHint 补回 padding 量：refreshSummaryLabel 的省略宽算式按「含 padding 的标签宽」
-// 反推（leadWidth = m_tagLabel->sizeHint().width()），不补则命令行省略号算错。
-class TagLabel : public QLabel
-{
-public:
-    explicit TagLabel(QWidget *parent = nullptr) : QLabel(parent) {}
-
-    QSize sizeHint() const override
-    {
-        const QSize base = QLabel::sizeHint();
-        return QSize(base.width() + 2 * kTagPadX, base.height() + 2 * kTagPadY);
-    }
-
-protected:
-    void paintEvent(QPaintEvent *event) override
-    {
-        Q_UNUSED(event);
-        const auto colors = tagKindColors(toolLook(FluThemeUtils::getUtils()->getTheme()),
-                                          property("toolTagKind").toString());
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(colors.second);
-        painter.drawRoundedRect(rect(), kTagRadius, kTagRadius);
-        painter.setPen(colors.first);
-        painter.setFont(font());
-        // 勿用局部变量 text 遮蔽 QLabel::text()（坑台账 C2064）
-        painter.drawText(rect().adjusted(kTagPadX, 0, -kTagPadX, 0), Qt::AlignCenter, QLabel::text());
-    }
-
-private:
-    static constexpr int kTagPadX = 6;  // 原 QSS padding: 1px 6px（左右）
-    static constexpr int kTagPadY = 1;  // 原 QSS padding: 1px 6px（上下，垂直居中吸收）
-    static constexpr int kTagRadius = 4; // 原 QSS border-radius: 4px
-};
-
-} // namespace
 
 ToolBlock::ToolBlock(QWidget *parent) : CollapsibleBlock(parent)
 {
@@ -191,9 +26,8 @@ ToolBlock::ToolBlock(QWidget *parent) : CollapsibleBlock(parent)
     m_iconLabel->setText(QStringLiteral("$"));
 
     // 非 bash 工具的等宽名字标签（read_file / write_file / ...），默认隐藏；
-    // 与 $ 提示符互斥显示，隐藏时 QHBoxLayout 不计入宽度与间距。
-    // noqss 对齐批：圆角小片底（含六种 toolTagKind 语义色）由 TagLabel 自绘现取
-    m_tagLabel = new TagLabel(m_header);
+    // 与 $ 提示符互斥显示，隐藏时 QHBoxLayout 不计入宽度与间距
+    m_tagLabel = new QLabel(m_header);
     m_tagLabel->setObjectName("toolTag");
     m_tagLabel->setTextInteractionFlags(Qt::NoTextInteraction);
     m_tagLabel->hide();
@@ -222,9 +56,9 @@ ToolBlock::ToolBlock(QWidget *parent) : CollapsibleBlock(parent)
     // ---- 输出内容区：纯文本，尺寸固定为 min(自然高度, 上限)，动画期间仅平移 ----
     initContent("toolOutput");
 
-    // 主题装配必须在子类构造尾：initTheme 内虚派发 refreshTheme/refreshIcons 需要
+    // 主题装配必须在子类构造尾：initTheme 内虚派发 refreshIcons 需要
     // m_arrowLabel 已赋值（基类构造期调虚函数的经典陷阱）
-    initTheme();
+    initTheme("ToolBlock.qss");
 
     initCollapsed();
 }
@@ -677,16 +511,13 @@ void ToolBlock::finishToolLiveAborted()
 
 void ToolBlock::applyOutcome(const char *state, const QString &glyph)
 {
-    // noqss 对齐批：原「动态属性喂 QSS 选择器 + unpolish/polish 重取样式」链路随 QSS
-    // 退役——outcome 属性保留为判定源，字形色在此按属性现取（与 refreshTheme 重放共用
-    // 同一收口 outcomeColor），字形用文本字符零新图标资源
+    // 照 PermissionCard::applyTrace 模式：动态属性喂 QSS 选择器 + unpolish/polish
+    // 重取样式，字形用文本字符零新图标资源
     m_outcomeLabel->setText(glyph);
     m_outcomeLabel->setProperty("outcome", QLatin1String(state));
     m_outcomeLabel->show();
-    QPalette pal = m_outcomeLabel->palette();
-    pal.setColor(QPalette::WindowText,
-                 outcomeColor(toolLook(FluThemeUtils::getUtils()->getTheme()), QLatin1String(state)));
-    m_outcomeLabel->setPalette(pal);
+    style()->unpolish(m_outcomeLabel);
+    style()->polish(m_outcomeLabel);
 }
 
 QStringList ToolBlock::displayedSubagentLines() const
@@ -749,45 +580,6 @@ void ToolBlock::onGeometryApplied()
 {
     // 基类 resizeEvent 已按块宽定位头部/内容几何，此处重排关键参数省略
     refreshSummaryLabel();
-}
-
-void ToolBlock::refreshTheme()
-{
-    // noqss 对齐批：ToolBlock.qss 退役——头部三态色板 + 五段 label（$ 提示符/标题/关键
-    // 参数等宽）+ 工具名标签语义色 + 输出区 inset + 成败字形位，全部按主题现取（toolLook 单源）
-    const ToolLook look = toolLook(FluThemeUtils::getUtils()->getTheme());
-    m_header->setLookFn([look](BlockHeader::State state) {
-        switch (state)
-        {
-        case BlockHeader::State::Focus: return look.headerFocus;
-        case BlockHeader::State::Hover: return look.headerHover;
-        case BlockHeader::State::Base:  return look.headerBase;
-        }
-        return look.headerBase;
-    });
-    m_header->setCornerRadius(6); // 原 QSS #toolHeader border-radius: 6px
-    styleLabel(m_iconLabel, look.icon, 14, true, monoFamilies());
-    styleLabel(m_titleLabel, look.title, 13, false);
-    styleLabel(m_summaryLabel, look.command, 12, false, monoFamilies());
-    // 工具名标签：字色打底（中性档），语义色在 TagLabel::paintEvent 按 toolTagKind 属性现取
-    styleLabel(m_tagLabel, look.tagText, 12, false, monoFamilies());
-    m_tagLabel->update();
-    // 输出区：淡染底 + 2px 左条 + 字色（原 QSS padding: 4px 8px 以 documentMargin 单值
-    // 收口，水平对齐原 8px，与 thinkingContent 同口径）
-    auto *inset = static_cast<InsetBrowser *>(m_content);
-    inset->setInsetLook(look.outputBg, look.outputBorder);
-    QPalette pal = inset->palette();
-    pal.setColor(QPalette::Text, look.outputText);
-    inset->setPalette(pal);
-    inset->document()->setDocumentMargin(8);
-    // 成败字形位按当前 outcome 属性重取（终态卡在主题切换后保持状态色）
-    if (m_outcomeLabel->isVisible() || m_outcomeLabel->property("outcome").isValid())
-    {
-        QPalette outcomePal = m_outcomeLabel->palette();
-        outcomePal.setColor(QPalette::WindowText,
-                            outcomeColor(look, m_outcomeLabel->property("outcome").toString()));
-        m_outcomeLabel->setPalette(outcomePal);
-    }
 }
 
 void ToolBlock::refreshIcons()

@@ -45,7 +45,6 @@ public:
 
 protected:
     // ---- CollapsibleBlock 钩子 ----
-    void refreshTheme() override;              // noqss 对齐批：头部三态色板 + label/内容区配色
     void refreshIcons() override;              // 灯泡 + 箭头方向
     QString liveText() const override;         // 「思考中」+ 轮播圆点 + 已耗时
     void onLiveTick() override;                // 400ms 轮播 tick：刷新顶部预览行（当前输出行）

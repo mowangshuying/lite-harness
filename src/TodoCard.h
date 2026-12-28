@@ -39,7 +39,6 @@ public:
 
 protected:
     // ---- 基类钩子 ----
-    void refreshTheme() override;   // noqss 对齐批：头部三态色板 + 列表面板/行三态配色
     void refreshIcons() override;   // 箭头方向（ChevronUp/Down 随主题取色）
     // 无进行态：不覆写 liveText（基类默认空串，轮播定时器永不被启动）
 
@@ -66,9 +65,6 @@ private:
     void clearRows();
     void refreshRowTexts();
     QString elidedFor(const Row &row, int avail) const;
-    // noqss 对齐批：行三态配色收口（mark/text 按行 status 分档 + 代码字号；行底淡染由
-    // TodoRow::paintEvent 现取）。rebuildRows 重建后与 followTheme 重放各调一次
-    void refreshRowsTheme();
 
 private:
     QLabel *m_countLabel = nullptr;    // "done/total" 完成计数

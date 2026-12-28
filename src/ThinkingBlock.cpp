@@ -3,69 +3,12 @@
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPalette>
 #include <QScrollBar>
 #include <QTextCursor>
 #include <QTimer>
 #include <QtMath>
 
-#include <FluThemeUtils.h> // noqss 对齐批：refreshTheme 现取主题
 #include <FluUtils.h>
-
-namespace {
-// ---- noqss 对齐批：ThinkingBlock 三主题色板（1:1 翻译 stylesheet/<theme>/ThinkingBlock.qss；
-// QSS 文件随迁移退役，出处在此留档）。头部 hover 态描边沿用基础态（原 QSS :hover 只写
-// background），focus 态描边换主题强调色 + 一档加深（P1-6 焦点环口径）。
-struct ThinkingLook
-{
-    BlockHeaderLook headerBase, headerHover, headerFocus;
-    QColor title;   // #thinkingTitle 13px
-    QColor preview; // #thinkingPreview 12px（淡于标题一档，叠头部底 ≥4.5:1 的既有口径）
-    QColor contentBg;     // #thinkingContent background-color
-    QColor contentBorder; // #thinkingContent border-left 2px
-    QColor contentText;   // #thinkingContent color
-};
-
-inline ThinkingLook thinkingLook(FluTheme theme)
-{
-    ThinkingLook l;
-    switch (theme)
-    {
-    case FluTheme::Dark:
-        l.headerBase  = {QColor(43, 43, 43), QColor(255, 255, 255, 8)};
-        l.headerHover = {QColor(47, 47, 47), QColor(255, 255, 255, 8)};
-        l.headerFocus = {QColor(55, 55, 55), QColor(118, 185, 237)};
-        l.title = QColor(163, 163, 163);
-        l.preview = QColor(148, 148, 148);
-        l.contentBg = QColor(255, 255, 255, 5);
-        l.contentBorder = QColor(255, 255, 255, 12);
-        l.contentText = QColor(163, 163, 163);
-        break;
-    case FluTheme::AtomOneDark:
-        l.headerBase  = {QColor(43, 47, 55), QColor(56, 60, 68)};
-        l.headerHover = {QColor(47, 51, 58), QColor(56, 60, 68)};
-        l.headerFocus = {QColor(55, 59, 66), QColor(82, 139, 255)};
-        l.title = QColor(171, 178, 191);
-        l.preview = QColor(145, 152, 165);
-        l.contentBg = QColor(255, 255, 255, 8);
-        l.contentBorder = QColor(62, 68, 81);
-        l.contentText = QColor(147, 157, 167);
-        break;
-    case FluTheme::Light:
-    default:
-        l.headerBase  = {QColor(243, 243, 243), QColor(0, 0, 0, 12)};
-        l.headerHover = {QColor(236, 236, 236), QColor(0, 0, 0, 12)};
-        l.headerFocus = {QColor(230, 230, 230), QColor(0, 90, 158)};
-        l.title = QColor(96, 96, 96);
-        l.preview = QColor(110, 110, 110);
-        l.contentBg = QColor(0, 0, 0, 8);
-        l.contentBorder = QColor(0, 0, 0, 24);
-        l.contentText = QColor(92, 92, 92);
-        break;
-    }
-    return l;
-}
-} // namespace
 
 ThinkingBlock::ThinkingBlock(QWidget *parent) : CollapsibleBlock(parent)
 {
@@ -93,15 +36,15 @@ ThinkingBlock::ThinkingBlock(QWidget *parent) : CollapsibleBlock(parent)
     initContent("thinkingContent");
 
     // 主题装配必须在子类构造尾：此刻 m_iconLabel/m_arrowLabel 已赋值，
-    // initTheme 内虚派发 refreshTheme/refreshIcons 才安全（基类构造期调虚函数的经典陷阱）
-    initTheme();
+    // initTheme 内虚派发 refreshIcons 才安全（基类构造期调虚函数的经典陷阱）
+    initTheme("ThinkingBlock.qss");
 
     initCollapsed();
 }
 
 void ThinkingBlock::setThinkingContent(const QString &thinkingText)
 {
-    // 思考内容走纯文本路径（性能优于 HTML），文本颜色由 palette Text 控制（refreshTheme 设置）
+    // 思考内容走纯文本路径（性能优于 HTML），文本颜色由 QSS 控制
     m_content->setPlainText(thinkingText);
 }
 
@@ -226,33 +169,6 @@ void ThinkingBlock::toggleExpanded()
     if (m_live)
         return;
     setExpanded(!m_expanded);
-}
-
-void ThinkingBlock::refreshTheme()
-{
-    // noqss 对齐批：ThinkingBlock.qss 退役——头部三态色板 + 两段 label + 内容区 inset
-    // 全部按主题现取（色板 thinkingLook 单源）；followTheme 首刷与 themeChanged 重放各调一次
-    const ThinkingLook look = thinkingLook(FluThemeUtils::getUtils()->getTheme());
-    m_header->setLookFn([look](BlockHeader::State state) {
-        switch (state)
-        {
-        case BlockHeader::State::Focus: return look.headerFocus;
-        case BlockHeader::State::Hover: return look.headerHover;
-        case BlockHeader::State::Base:  return look.headerBase;
-        }
-        return look.headerBase;
-    });
-    m_header->setCornerRadius(6); // 原 QSS #thinkingHeader border-radius: 6px
-    styleLabel(m_titleLabel, look.title, 13, false);
-    styleLabel(m_previewLabel, look.preview, 12, false);
-    // 内容区：淡染底 + 2px 左条 + 字色。原 QSS padding: 4px 8px 以 documentMargin 单值收口
-    //（水平对齐原 8px；垂直 4→8 的差在折叠展开观感里不可辨）
-    auto *inset = static_cast<InsetBrowser *>(m_content);
-    inset->setInsetLook(look.contentBg, look.contentBorder);
-    QPalette pal = inset->palette();
-    pal.setColor(QPalette::Text, look.contentText);
-    inset->setPalette(pal);
-    inset->document()->setDocumentMargin(8);
 }
 
 void ThinkingBlock::refreshIcons()
