@@ -33,11 +33,10 @@ public:
     // 用户看到的不是自己写的那句话。默认 true 保持模型回复与 `*Error:*` 气泡的既有行为。
     void setContent(const QString &content, bool asMarkdown = true);
 
-    // 主题切换重刷：全部文段视图（主视图 + 时间线各段）重设角色字色 palette + 重跑
-    // 链接前景色后处理。链接色不归 QSS（文档内字符格式，QSS 与 setDefaultStyleSheet
-    // 都够不着），只能代码侧显式补色；消费点 ChatSessionPage 的 followTheme refresh
-    // （noqss 对齐批：原「气泡重 polish」的 unpolish/polish 循环随页面 QSS 退役，
-    // 改逐气泡调本函数——role 底/字色在视图 paintEvent/palette 现取）。
+    // 主题切换重刷：对全部文段视图重跑链接前景色后处理（色值单源 ThemeLinkColor.h）。
+    // 链接色不归 QSS（文档内字符格式，QSS 与 setDefaultStyleSheet 都够不着），只能
+    // 代码侧显式补色；消费点 ChatSessionPage 的 bind extraRefresh（气泡重 polish 同一
+    // 循环里顺带调用），避免主题切换后链接残留上一主题（或 Qt 默认）的蓝色。
     void refreshThemeLinks();
     QString content() const;
     void refreshSize();
