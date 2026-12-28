@@ -2921,3 +2921,12 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **P0（从解压包启动）**：ALIVE_AFTER_12S=True、标题 `lite-harness`、ws 94.9MB、包内 exe 与构建 exe 同字节（36,468,736）、日志见 `:/i18n/Controls.zh-CN.qm` 加载与「apiBaseUrl/apiToken 未配置」构造期 qWarning（恰为清单篇 P0 预期行为、不闪退）、CloseMainWindow 干净退出无残留进程。
 - **发布动作**：chore(release) 提交 5943709 → push main → main CI run 52295347699 success（Build 20m58s）→ 附注 tag s19.3（`--cleanup=verbatim`，读回 trim 后 **787 字符**、两 `###` 标题在位、无 H1）→ push tag（tag 对象 eda36ddd）。
 - **CI 资产登记（tag CI run 52299163027）**：Release `lite-harness s19.3`（draft=False、prerelease=False、published=2026-12-28T13:15:01Z），正文来自附注 tag；资产 `lite-harness-s19.3-win64.zip` **56,233,999 字节**、digest=`sha256:bbc1923e9f5d2dfe528b390499c6a6c8399d9b5fbe2016e0bdd79ad30c77329a`——应用内自更新校验取此值；本地包 57,371,091 字节/SHA256 f863f4da… 为另一产物，分开登记。
+
+## 修复登记：releaseContent 守卫误泛化——任务清单折叠后再展开崩溃（2026-12-29）
+
+- **用户实测报障**：会话框任务清单「展开→折叠→再展开」直接崩溃。**s19.3 发布版含此缺陷**（发布批重放引入，非 noqss 时代问题——原版 d3fe9e7 的 releaseContent 守卫一直是 `if (!m_content)`）。
+- **根因链**：重放时把释放侧守卫从 `m_content` 误泛化为 `m_contentArea`（记忆旧条只写了 ensureContent 侧「守 m_contentArea」，诱导了对称化误改）——TodoCard 列表形态 `m_content` 恒空、`m_contentArea` 指向构造期 `initScrollContent` 自建的 QScrollArea：折叠动画归零 → finished 调 releaseContent → **误毁列表 QScrollArea**（deleteLater+置空）→ 再展开 → ensureContent 守 `m_contentArea` 已空 → 误建 QTextBrowser 顶掉列表 → TodoCard.h `m_scroll` 悬空 → `onGeometryApplied` 访问 `m_scroll->viewport()` 崩溃。
+- **修复（98bf64d）**：releaseContent 守卫回 `if (!m_content)` + 成因注释；两侧守卫**刻意不对称**入档——ensureContent 守 `m_contentArea` 防列表误物化（s19.1 空白教训），releaseContent 守 `m_content` 防列表误毁。逐函数自查：initCollapsed/setContentHeight/resizeEvent 守 `m_contentArea`、scheduleMeasure/measureContent 守 `!m_content`、setExpanded 先物化后翻态，均与原版一致，仅此一处偏差。
+- **测试补钉**：tst_collapsiblelazy 46→**48**（`if (!m_content)` 先于 deleteLater 顺序钉 + `if (!m_contentArea)` 反钉——原版测试只钉 ensureContent 侧，本批两侧都钉死）；main.cpp floor 同步 48。
+- **实测**：增量构建 0 真错误（exe 5:29:09）；ctest `100% tests passed`（6.91s），带夹具实跑 **pass=5143 fail=0 skip=1**（junction 权限既有现象），collapsiblelazy **48/48**。CI 下界 4626 不上调（4626/5143≈89.95%，+2 在约 10% 余量内，口径见测试节）。AGENTS.md CollapsibleBlock 行补「守卫刻意不对称」纪律；记忆 collapsible_lazy_guard_contentarea 重写为不对称口径。
+- **发布建议**：s19.3 的 Release 资产与自更新通道均含此崩溃，建议发 **s19.4** 补丁版覆盖发布——待用户明示授权（发布动作不随修复批自动启动）。
