@@ -767,7 +767,11 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
             return; // 回选当前值不动作
         I18n::setLanguage(lang);
         // FluentUI 控件文案构造期定死，无运行中重译 → 重启生效（裁决见 I18n.h）
-        FluMessageBox box(tr("语言设置"), tr("语言切换将在重启后生效。是否立即重启？"), this);
+        // parent 传 window() 而非 this：FluMessageBox 遮罩铺满**父控件**（同款裁决见
+        // ChatSessionPage::confirmClearSession 与下方更新卡 1301 行注释），传本页面
+        // 遮罩只盖设置页，左导航与右侧面板照旧可点。requestRestart 仍传 this——
+        // I18n.cpp 内部自取 parent->window()，不受此约定影响。
+        FluMessageBox box(tr("语言设置"), tr("语言切换将在重启后生效。是否立即重启？"), window());
         if (box.exec() == QDialog::Accepted)
             I18n::requestRestart(this); // 内部先走主窗口退出守卫；取消则仅存设置不重启
     });

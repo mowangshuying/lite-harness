@@ -1090,11 +1090,16 @@ void ChatSessionPage::closeReplayBubble()
 
 // /clear 确认流（会话本体保留、仅清消息）：FluMessageBox 骨架与删除会话同款
 // （LiteHarness 删除确认先例，无默认键、回车不误触——破坏性操作宁多一击）。
+// parent 必须传 window() 而非 this：FluMessageBox 的遮罩用 setGeometry(0,0,父宽,父高)
+// 铺满**父控件**并随其 Resize 联动（同 InputDialog 骨架，InputDialog.h 有同款约定，
+// 裁决取证见 SettingsPage.cpp 更新卡），传页面只会遮住会话页本列，左导航与右侧面板
+// 照旧可点；传主窗口才是「遮罩整个窗口」的语义。LiteHarness 删除/退出确认两处传
+// this 不踩此坑——那本身就是主窗口。
 void ChatSessionPage::confirmClearSession()
 {
     FluMessageBox box(tr("清空会话消息"),
                       tr("确定清空当前会话的全部消息吗？模型上下文与历史将被清除，此操作不可恢复。"
-                         "会话本身、记忆与定时任务不受影响。"), this);
+                         "会话本身、记忆与定时任务不受影响。"), window());
     if (box.exec() != QDialog::Accepted)
         return;
 
