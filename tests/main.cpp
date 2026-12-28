@@ -98,6 +98,7 @@ int tst_sidebarmodel();    // 侧栏/下拉模型显示判据单源（SidebarMod
 int tst_qopenairules();       // QOpenAi 传输层纯判据头（QOpenAiRules.h 抽头批，QOpenAi.cpp 链 Qt6::Network 进不了本目标）：重试判定 429/5xx 与 4xx 分界/指数退避钳 [0,6] 防位移 UB/尾斜杠归一与端点拼装/错误体解析核（残体合并+message[code]+截400+空体回落）/529 换模三条件（达界+配置非空+未消耗），零夹具恒跑
 int tst_replaychunk();         // 长会话分帧回放纪律（读 src/ChatSessionPage.cpp 剥注释后断言）：两档常量值钉 40/5 与阈值>帧/replayHistory 分流+游标置位+禁输入/续帧 singleShot(0,this) 让出且不碰 m_replaying 与贴底/末帧独占 m_replaying 落地+唯一贴底+恢复输入+游标复位+模型三步/restoreFromDisk 尾三步已挪走/clearMessageStream 中止防御/零线程，零夹具恒跑
 int tst_subagentrules();       // SubAgent 判据纯头（SubAgentRules.h 抽头批，SubAgent.cpp 链 Qt6::Network 进不了本目标）：白名单 6 件过滤与顺序保持/bash 剥 run_in_background（schema 层禁后台）与非白名单剔除/透传逐字段相等/system prompt 锚点/停跑与兜底与 API 失败文案，零夹具恒跑
+int tst_collapsiblelazy();     // 折叠块懒物化书写纪律（读 src/CollapsibleBlock.cpp、ToolBlock.cpp、ThinkingBlock.cpp/.h 剥注释后断言）：懒创建三件套/真值源先落账/折叠态解引用守空/折叠态免测量/子类零直写文档/徽标 isHidden 判占位，零夹具恒跑
 int tst_teamrules();           // TeammateRuntime 判据纯头（TeammateRules.h 抽头批，TeammateRuntime.cpp 带编排依赖进不了本目标）：system prompt 插值与修④段/任务卡三段逐字含空行形态/锚外推同口径算术与无效四分支/锚采纳守卫边界/shutdown ack/信箱类型归一与托盘文案/消息形态三件（role 字面量·tool_calls 条件插入·tool 三键），零夹具恒跑
 int tst_toolcallrules();       // 工具调用读侧判据纯头（ToolCallRules.h 抽头批，AgentLoop 家族带 moc 链 Qt6::Network 进不了本目标）：toolSummary 逐工具摘要与固定文案/callToolName·callToolArgsText 读法/parseToolCall 严格解析（errorText 承重前缀与 100 字符截断）/parseToolArgsText 宽容解析，零夹具恒跑
 int tst_skillrules();          // 技能判据纯头（SkillRules.h 抽头批，AgentLoopSkills.cpp 带 moc 进不了本目标）：frontmatter 定位与极简 YAML 平面标量（last-wins/引号剥离/name:x 拒）/name·description 缺省推导与 #·空白清洗/catalog 拼装，零夹具恒跑
@@ -345,6 +346,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"bashrunner", 36},
     {"agentsize", 14}, // s18.8 用户裁决移除体量棘轮断言，下界随实跑 15→14
     {"bubbleledger", 21},
+    {"collapsiblelazy", 46},   // 折叠块懒物化批（QSS 版重放）：读源码文本断言，零夹具两种口径同 46
     {"webrules", 303},
     {"weboffload", 36},
     {"slashcommands", 110},
@@ -478,6 +480,11 @@ int main()
     // s18.8 流式气泡账本守卫：钉住「视图分配绝不碰账本 + 取视图先于写账本 + 冻结成对」，
     // 用户报「AI 回复开头被吞几个字」的根因即 ensureLiveView 新建段视图时顺手 clear 账本
     failed += runSuite("bubbleledger", tst_bubbleledger);
+    // 折叠块懒物化批（QSS 版重放）：钉住「折叠态只存 QString、内容区控件首次展开才建、
+    // 折叠归零即释放、折叠态免测量、子类写入一律经基类入口」——长会话内存按块数线性
+    // 累积的根因即每个折叠块常驻一套 QTextBrowser；类进不了测试目标，判据是跨函数
+    // 书写顺序，同 tst_bubbleledger 范式读源码文本断言，零夹具恒跑
+    failed += runSuite("collapsiblelazy", tst_collapsiblelazy);
     // s18.9 项目指令拆分批：AGENTS.md 命中后切成会话 `.agents/`（索引 + 模块），只注入索引。
     // 判据全在 AgentsSplit.h 纯头（围栏状态机/归属/slug/渲染/截断），零夹具恒跑。
     failed += runSuite("agentssplit", tst_agentssplit);

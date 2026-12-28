@@ -44,8 +44,9 @@ ThinkingBlock::ThinkingBlock(QWidget *parent) : CollapsibleBlock(parent)
 
 void ThinkingBlock::setThinkingContent(const QString &thinkingText)
 {
-    // 思考内容走纯文本路径（性能优于 HTML），文本颜色由 QSS 控制
-    m_content->setPlainText(thinkingText);
+    // 思考内容走纯文本路径（性能优于 HTML），文本颜色由 QSS 控制。
+    // 经基类 setContentText 入账：回放写入时块恒折叠，懒物化下只存串不建文档，展开时回填
+    setContentText(thinkingText);
 }
 
 void ThinkingBlock::setThinkingDuration(int seconds)
@@ -96,9 +97,10 @@ void ThinkingBlock::stopLive(int seconds)
 
 void ThinkingBlock::appendLiveText(const QString &delta)
 {
-    QTextCursor cur = m_content->textCursor();
-    cur.movePosition(QTextCursor::End);
-    cur.insertText(delta);
+    // 经基类 appendContentText 入账：进行态恒折叠（startLive 强制收起 + toggleExpanded 拒绝），
+    // 懒物化下折叠态没有文档，每 delta 只累加 QString——不再触发 contentsChanged→
+    // scheduleMeasure 的逐 delta singleShot，也不再往文档片段表追加碎片
+    appendContentText(delta);
 
     // 预览行只取「当前输出行」，故只保留文本末尾窗口：整段思考不常驻内存，
     // 取当前行也不需要全文。
@@ -132,16 +134,6 @@ void ThinkingBlock::updatePreview()
     m_previewLabel->setText(avail > 0
                                 ? m_previewLabel->fontMetrics().elidedText(m_previewText, Qt::ElideRight, avail)
                                 : m_previewText);
-}
-
-void ThinkingBlock::measureContent()
-{
-    // 折叠态跳过测量（效率）：流式期间文档每次变更都触发 contentsChanged→scheduleMeasure，
-    // 而折叠态内容不可见，测出的高度只服务展开动画起点。跳过可省掉流式期间最重的
-    // 一次文档布局 pass；展开时 startExpandAnimation 会重新 measureContent 补测。
-    if (!m_expanded)
-        return;
-    CollapsibleBlock::measureContent();
 }
 
 QString ThinkingBlock::liveText() const

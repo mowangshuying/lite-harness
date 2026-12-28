@@ -236,7 +236,9 @@ void ToolBlock::setToolExecution(const QString &toolName, const QString &summary
         lines.append(body);
         body = lines.join(QLatin1Char('\n'));
     }
-    m_content->setPlainText(body);
+    // 经基类 setContentText 入账：回放/终态写入时块恒折叠，懒物化下只存串不建文档，
+    // 用户展开时才回填——长会话里每个工具块省下 QTextBrowser 全套常驻开销
+    setContentText(body);
 }
 
 void ToolBlock::startLive(const QString &liveTitle)
@@ -313,6 +315,9 @@ void ToolBlock::appendSubagentProgress(int turnNo, const QString &toolName, cons
     if (m_expanded)
     {
         QTimer::singleShot(0, this, [this]() {
+            // lambda 执行时再判：懒物化下若期间已折叠归零，m_content 已释放
+            if (!m_expanded || !m_content)
+                return;
             QScrollBar *bar = m_content->verticalScrollBar();
             bar->setValue(bar->maximum());
         });
@@ -427,6 +432,9 @@ void ToolBlock::appendTeammateProgress(const QString &type, const QString &conte
     if (m_expanded)
     {
         QTimer::singleShot(0, this, [this]() {
+            // lambda 执行时再判：懒物化下若期间已折叠归零，m_content 已释放
+            if (!m_expanded || !m_content)
+                return;
             QScrollBar *bar = m_content->verticalScrollBar();
             bar->setValue(bar->maximum());
         });
@@ -530,7 +538,8 @@ QStringList ToolBlock::displayedSubagentLines() const
 
 void ToolBlock::renderSubagentLog()
 {
-    m_content->setPlainText(displayedSubagentLines().join(QLatin1Char('\n')));
+    // 经基类 setContentText 入账（进度卡恒折叠，懒物化下整体重组只重写 QString）
+    setContentText(displayedSubagentLines().join(QLatin1Char('\n')));
 }
 
 QString ToolBlock::singleLineSummary() const
@@ -564,7 +573,9 @@ void ToolBlock::refreshSummaryLabel()
     // 左右边距 12/10 是本类构造时传给 initHeader 的自有值，仍留在本处（不是抄来的）。
     static constexpr int kHeaderChrome = 12 + 10 + kGlyphSize + kHeaderSpacing * 3;
     // 成败字形位点亮时（终态卡）再占一个字形位宽 + 1 段间距；live 期隐藏不计
-    const int outcomeExt = m_outcomeLabel->isVisible() ? kGlyphSize + kHeaderSpacing : 0;
+    // 判据用「未被隐藏」而非 isVisible：后者含祖先可见性，首帧布局时整条链
+    // 尚未 show，会把徽标预留宽算成 0 裁掉尾部（台账 16e3236 批实测）。
+    const int outcomeExt = m_outcomeLabel->isHidden() ? 0 : kGlyphSize + kHeaderSpacing;
     const int avail = qMax(40, width() - kHeaderChrome - outcomeExt - leadWidth
                                   - m_titleLabel->sizeHint().width());
 

@@ -1,4 +1,5 @@
 #include "CollapsibleBlock.h"
+#include "LiteLog.h" // 懒物化观测点：物化/释放各一行 DEBUG（低频用户动作，日志体量可忽略）
 #include "ThemeAware.h"
 
 #include <QEvent>
@@ -13,6 +14,7 @@
 #include <QScrollBar>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QStyle>
 #include <QTimer>
@@ -62,10 +64,29 @@ QLabel *CollapsibleBlock::createTitleLabel(const QString &objectName)
 
 void CollapsibleBlock::initContent(const QString &objectName)
 {
-    // 与 FluExpander 同源：无外层布局、纯手动几何；内容 stackUnder 到头部之下，
-    // 展开时从头部背后滑出，收起时藏回头部下方（头部不透明底色负责遮挡）。
+    // 与 FluExpander 同源：不透明头部 + 内容区 stackUnder 到头部之下，展开时从头部
+    // 背后滑出，收起时藏回头部下方（头部不透明底色负责遮挡），无外层布局纯手动几何。
+    // 懒创建（内存优化）：折叠块占会话块的绝大多数且用户几乎从不展开，而每个
+    // QTextBrowser 常驻 = 自身/viewport/两条滚动条四件 widget + QTextControl + 文档片段
+    // + 布局对象，长会话里按块数线性累积（10 小时会话实测数百 MB）。此处只登记
+    // objectName 并装头部点击过滤；控件本体推迟到 ensureContent（首次展开）、
+    // 折叠动画归零 releaseContent 销毁，折叠态只持 m_contentText 一份纯文本。
+    // 块级 QSS 的 #objectName 选择器经 Qt 样式表级联匹配子控件：懒建控件挂进块内
+    // 即被 polish 应用，无需逐控件 bind（块级 bind 在子类构造尾 initTheme 已完成）。
+    m_contentObjectName = objectName;
+    // 头部点击过滤与最小高不依赖内容区，立即装：折叠态点头部是展开入口
+    m_header->installEventFilter(this);
+    setMinimumHeight(m_header->height());
+}
+
+void CollapsibleBlock::ensureContent()
+{
+    // 守卫用 m_contentArea 而非 m_content：列表形态（TodoCard）构造期已建内容区且
+    // m_content 恒空，守 m_content 会误物化空文本控件顶掉列表（台账 16e3236 批实测）
+    if (m_contentArea)
+        return;
     m_content = new QTextBrowser(this);
-    m_content->setObjectName(objectName);
+    m_content->setObjectName(m_contentObjectName);
     m_content->setFrameShape(QFrame::NoFrame);
     m_content->setOpenExternalLinks(true);
     m_content->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -79,6 +100,52 @@ void CollapsibleBlock::initContent(const QString &objectName)
     // 内容写入后延迟测量完整高度（等文档内部布局完成）
     connect(m_content->document(), &QTextDocument::contentsChanged,
             this, &CollapsibleBlock::scheduleMeasure);
+
+    // 回填真值源。阻塞 contentsChanged：展开路径 startExpandAnimation 会显式测量，
+    // 此处若再排一个 singleShot 测量属重复
+    if (!m_contentText.isEmpty())
+    {
+        QSignalBlocker blocker(m_content->document());
+        m_content->setPlainText(m_contentText);
+    }
+    m_content->setVisible(m_expanded || m_contentHeight > 0);
+    // 按当前块宽/展开态定位一次（resizeEvent 只在下次尺寸变化时才跑）
+    m_content->resize(width(), m_fullContentHeight);
+    m_content->move(0, headerHeight() + m_contentHeight - m_fullContentHeight);
+    LOG_DEBUG << "[collapse] materialize name=" << m_contentObjectName
+              << " chars=" << m_contentText.size();
+}
+
+void CollapsibleBlock::releaseContent()
+{
+    if (!m_contentArea)
+        return;
+    // 真值源是 m_contentText，文档只是副本：直接销毁无需回读。动画 finished 回调栈内
+    // 不直接 delete，交事件循环；指针先置空，后续路径全部守空安全
+    m_contentArea->hide();
+    m_contentArea->deleteLater();
+    m_contentArea = nullptr;
+    m_content = nullptr;
+    LOG_DEBUG << "[collapse] release name=" << m_contentObjectName;
+}
+
+void CollapsibleBlock::setContentText(const QString &text)
+{
+    // 真值源先落账，再同步显示副本（折叠态 m_content 为空，只累账）
+    m_contentText = text;
+    if (m_content)
+        m_content->setPlainText(text);   // contentsChanged → scheduleMeasure（既有链）
+}
+
+void CollapsibleBlock::appendContentText(const QString &delta)
+{
+    m_contentText += delta;
+    if (m_content)
+    {
+        QTextCursor cur = m_content->textCursor();
+        cur.movePosition(QTextCursor::End);
+        cur.insertText(delta);
+    }
 }
 
 QScrollArea *CollapsibleBlock::initScrollContent(const QString &objectName)
@@ -115,7 +182,9 @@ void CollapsibleBlock::initCollapsed()
 {
     m_expanded = false;
     m_contentHeight = 0;
-    m_contentArea->hide();
+    // 列表形态（TodoCard）构造期即建内容区；文本形态懒物化下此处尚无控件可藏
+    if (m_contentArea)
+        m_contentArea->hide();
 }
 
 QString CollapsibleBlock::liveText() const
@@ -178,6 +247,10 @@ QPropertyAnimation *CollapsibleBlock::ensureHeightAnimation()
         m_anim->setEasingCurve(QEasingCurve::OutCubic);
         connect(m_anim, &QPropertyAnimation::finished, this, [this]() {
             m_animating = false;
+            // 折叠动画归零即释放内容区（懒物化）；展开态 finished 不动。中途被反向
+            // 重定向时 stop() 不发 finished（finished 只在自然到终点时发），不会误删
+            if (!m_expanded && m_contentHeight == 0)
+                releaseContent();
         });
     }
     return m_anim;
@@ -197,6 +270,9 @@ void CollapsibleBlock::setExpanded(bool expanded)
 {
     if (m_expanded == expanded)
         return;
+    // 文本形态懒物化：展开前先把内容区建出来并回填（列表形态 TodoCard 构造期已建，no-op）
+    if (expanded)
+        ensureContent();
     m_expanded = expanded;
 
     // 展开期禁止 resizeEvent 触发重测，避免动画终点随测量结果跳变
@@ -226,7 +302,9 @@ void CollapsibleBlock::setContentHeight(int h)
 
     // 完全收起时隐藏内容：头部 border 为半透明 rgba，
     // 内容末行底边恰与头部底缘重合，透过去会漏出一线文字
-    m_contentArea->setVisible(m_expanded || h > 0);
+    //（懒物化：折叠归零后 m_contentArea 已释放，下次展开 ensureContent 重建）
+    if (m_contentArea)
+        m_contentArea->setVisible(m_expanded || h > 0);
 
     // 自身：布局管理的控件，靠 minimumHeight 驱动布局，同时同步 resize 立即生效
     resize(width(), m_header->height() + h);
@@ -280,8 +358,12 @@ void CollapsibleBlock::resizeEvent(QResizeEvent *event)
     // 即 contentHeight 增大时内容从头部背后向下滑出，缩小时无可见区变化导致的重排
     m_header->resize(event->size().width(), headerHeight());
     m_header->move(0, 0);
-    m_contentArea->resize(event->size().width(), m_fullContentHeight);
-    m_contentArea->move(0, headerHeight() + m_contentHeight - m_fullContentHeight);
+    // 文本形态懒物化：折叠态内容区可能尚未建/已释放，有则定位、无则等 ensureContent 自定位
+    if (m_contentArea)
+    {
+        m_contentArea->resize(event->size().width(), m_fullContentHeight);
+        m_contentArea->move(0, headerHeight() + m_contentHeight - m_fullContentHeight);
+    }
 
     // 块宽变化后子类副效应（ToolBlock：关键参数省略宽度随块宽重算）
     onGeometryApplied();
@@ -301,11 +383,21 @@ void CollapsibleBlock::scheduleMeasure()
     // 此时 m_animating 已复位，测量结果会覆盖动画终点高度导致回弹
     if (m_animating)
         return;
+    // 折叠态/未物化直接返回（自 ThinkingBlock 覆写上提为基类行为）：流式期间文档每次
+    // 变更都触发 contentsChanged→scheduleMeasure，而折叠态内容不可见，测出的高度只服务
+    // 展开动画起点，startExpandAnimation 会重测补上。跳过即省掉每个折叠块的全文档布局
+    // pass——折叠块占会话块的绝大多数且用户几乎从不展开。
+    // 列表形态 TodoCard 覆写本函数、不经此处；懒物化后折叠态 m_content 恒为空
+    if (!m_expanded || !m_content)
+        return;
     QTimer::singleShot(0, this, &CollapsibleBlock::measureContent);
 }
 
 void CollapsibleBlock::measureContent()
 {
+    // 折叠态/未物化无文档可测（scheduleMeasure 已守，此为子类直调兜底）
+    if (!m_expanded || !m_content)
+        return;
     // 宽度未确定时延后重试
     const int w = width();
     if (w <= 0)

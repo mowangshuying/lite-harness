@@ -41,6 +41,14 @@ public:
     void setExpanded(bool expanded);
     bool isExpanded() const { return m_expanded; }
 
+    // ---- 折叠态内容懒物化（内存优化）----
+    // 内容区控件（QTextBrowser + 视口 + 滚动条 + 文档 + 布局）只在展开期存在，
+    // 折叠块只持 m_contentText 一份纯文本。真值源恒为 m_contentText，文档是展开期
+    // 的显示副本——外部读取（复制/测试）一律走 contentText()，勿读文档。
+    QString contentText() const { return m_contentText; }
+    // 内容区是否已物化：展开态恒 true；折叠态仅折叠动画归零前为 true
+    bool hasContentWidget() const { return m_contentArea != nullptr; }
+
     int contentHeight() const { return m_contentHeight; }
     void setContentHeight(int h);
 
@@ -62,9 +70,17 @@ protected:
     QLabel *createGlyphLabel(const QString &objectName);
     // 标题标签（宽度自适应，文本由子类设置/轮播）
     QLabel *createTitleLabel(const QString &objectName);
-    // 内容区（文本形态）：NoFrame / 外链可开 / 横条恒关 / 竖条按需 / 按控件宽折行，
-    // stackUnder 到头部之下；同时安装头部点击过滤与 contentsChanged 延迟测量
+    // 内容区（文本形态）登记：记录 objectName 并装头部点击过滤与最小高（折叠态点头部
+    // 是展开入口）；QTextBrowser 本体懒创建到首次展开（ensureContent）、折叠动画归零
+    // 即销毁（releaseContent）——折叠块不常驻四件 widget + 文档 + 布局，长会话内存
+    // 不再按块数线性累积。块级 QSS 的 #objectName 选择器经 Qt 样式表级联匹配子控件，
+    // 懒建控件挂进块内即被 polish 应用，无需逐控件 bind。控件装配细节见 ensureContent。
     void initContent(const QString &objectName);
+    // 内容写入统一入口（子类禁直写 m_content->setPlainText/insertText）：
+    // setContentText 整篇替换、appendContentText 增量追加；折叠态只累账不碰文档
+    //（无 contentsChanged、无测量、无布局），展开态同步写文档走既有测量链
+    void setContentText(const QString &text);
+    void appendContentText(const QString &delta);
     // 内容区（列表形态，TodoCard）：QScrollArea 承载子类自建的行容器，
     // NoFrame / 横条恒关 / 竖条按需，与 initContent 共享叠放与点击过滤装配；
     // 返回指针供子类 setWidget 组装列表，自然高度测量需子类覆写 measureContent
@@ -118,7 +134,9 @@ protected:
     QLabel *m_arrowLabel = nullptr;
     QTextBrowser *m_content = nullptr;  // 文本形态内容（Thinking/Tool），尺寸固定为
                                         // min(自然高度, 上限)，动画期间仅靠 move 滑出；
-                                        // 列表形态子类不持有
+                                        // 列表形态子类不持有；懒物化——折叠态恒为空
+                                        //（展开经 ensureContent 创建、折叠归零 releaseContent 销毁），
+                                        // 子类访问前须确认展开态或守空
     QWidget *m_contentArea = nullptr;   // 内容区通用指针（指向 m_content 或 QScrollArea），
                                         // 滑动几何 / 可见性 / 遮挡动画只操作此指针
 
@@ -156,4 +174,9 @@ private:
     int scrollbarExtentWidth() const;
     // 内容区通用挂接：stackUnder 头部之下 + 块最小高度 + 头部点击过滤（两种形态共用）
     void attachContentArea(QWidget *area);
+    // ---- 折叠态内容懒物化 ----
+    void ensureContent();               // 首次展开：创建内容区控件并回填 m_contentText
+    void releaseContent();              // 折叠动画归零：销毁内容区（deleteLater），真值源保留
+    QString m_contentObjectName;        // 懒创建时的 objectName（initContent 登记）
+    QString m_contentText;              // 内容真值源（折叠态唯一常驻的内容开销）
 };
