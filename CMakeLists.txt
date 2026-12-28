@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s19.2）：CMake project VERSION 只收数字点分，故存数字段 19.2，
+# 版本号与阶段 tag 对齐（当前 s19.3）：CMake project VERSION 只收数字点分，故存数字段 19.3，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -110,7 +110,17 @@ cmake_minimum_required(VERSION 3.20)
 # InsetBrowser 顶掉 QScrollArea → 守卫改 m_contentArea）、工具徽标裁字（TagLabel 补 minimumSizeHint 与 sizeHint
 # 同口径不可压缩 + refreshSummaryLabel outcomeExt 判占位改 !isHidden()，isVisible 含祖先传导态回放期恒假少扣 24px，
 # 同 ChatStatusStrip 裁决）；tst_collapsiblelazy 45→49 钉回归；细节与本地包数字见台账。
-project(lite-harness VERSION 19.2)
+# s19.3 是阶段 s19 内第三个补丁发布版（两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据——
+# tst_updaterules 两段形断言沿用）；本次发布是 noqss 全链退役（用户裁决「还是使用 QSS，不用 noqss 了」）：revert 链
+# 11 批回退 noqss 迁移批链（ThemeColors 色板/followTheme/自绘件全退，stylesheet/ 57 个 qss 与 ThemeAware::bind 加载链
+# 恢复），db8bf73 部分回退（ThemeAware/BasePage/LiteHarness NavAlign 回 fork FluStyleSheetUtils、内联复刻
+# StyleSheetUtils.h 删除；菜单类迁移保留——新 fork db5a44ce 同样已删旧菜单类）；正交功能批按 QSS 基线重放：
+# 懒物化（initContent 登记式、ensureContent 首展懒建 QTextBrowser——块级 QSS 经 polish 级联匹配子控件无需逐控件
+# bind、releaseContent 折叠归零销毁、守卫用 m_contentArea——s19.1 TodoCard 空白回归教训）、outcomeExt isHidden
+# 判占位；SendMsgButton 图标首刷与遮罩 parent、VersionBox 纯指针批保留不回退。fork placeholder 修复按 QSS 形态
+# 重做（三主题 FluLineEdit.qss placeholder-text-color light 112 / dark 145 / aod 150，指针 a900cf93 已获用户批复）；
+# tst_collapsiblelazy 按 QSS 结构改写 46 断言（删 refreshTheme/TagLabel 两个 noqss 专属钉），CI 下界 4585→4626；细节见台账。
+project(lite-harness VERSION 19.3)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -214,7 +224,7 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
 set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.2）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.3）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 

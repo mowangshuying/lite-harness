@@ -17,7 +17,7 @@
 - **后台 bash**：`run_in_background` 异步执行，结果以 `<task_notification>`（`<summary>` 摘要）注入后续回合；完成后 ≤1s 级 tick 自动开空回合收割（第 4 事件源）
 - **错误恢复**：429/5xx/idle 超时指数退避，连续 529 过载可换 `fallbackModelId` 兜底模型；max_tokens 两拍（升档重打 + 续打提示）；流错误以 `[Error]` 降级入历史（UI 报错照旧可见）
 - **工作流编排（s16）**：`workflow` 工具启动宿主预注册编排流程（当前唯一条目 `review-changes` 审查工作流）；六原语 agent/parallel/pipeline/phase/log/workflow 零线程异步状态机，journal 落盘、`resume_from_run_id` 续跑未变步骤直接命中缓存；宿主单飞卫兵 + 异步延迟回填；策略三态门 deny 硬拒 / confirm 弹卡（异步回合 fail-closed）/ allow 放行
-- **三主题**：light / dark / atomOneDark，代码配色（noqss：色板单源 `ThemeColors.h` + `followTheme`），运行时热切换
+- **三主题**：light / dark / atomOneDark，QSS 样式表（`stylesheet/<theme>/<Widget>.qss`，`ThemeAware::bind` 单源），运行时热切换
 - **中英文界面**：中文源文本 + Qt Linguist 英文译文（`i18n/`），设置页切换、重启生效；译文内嵌单 exe，FluentUI 官方中文随库资源
 - **模型选择**：下拉切换（生效清单与缺省项由 `config.json` 键 `app/providers` / `app/modelOptions` / `app/defaultModel` 决定；**s18.5 起未配置即空清单**——内置默认项 `kBuiltinModelOptions` 已删，不再回退，由用户自行添加），API 经设置页「模型管理」弹窗配置（服务商选择/新增/删除、服务地址与 API Key、每模型思考/强度/显示/上下文窗口偏好）
 
@@ -61,7 +61,7 @@ cmake -B build -S . -DCMAKE_PREFIX_PATH=C:\Qt\6.9.0\msvc2022_64
 cmake --build build --config Release
 ```
 
-输出：`build/bin/lite-harness.exe`（版本 s19.2）。源文件由 CMake `GLOB CONFIGURE_DEPENDS` 自动收集，新增文件重跑 configure 即可（QSS 链已随 noqss 迁移整体退役，仓内无样式表文件）。
+输出：`build/bin/lite-harness.exe`（版本 s19.3）。源文件由 CMake `GLOB CONFIGURE_DEPENDS` 自动收集，新增文件重跑 configure 即可（`stylesheet/` 三主题 QSS 同走 GLOB 入 `:/stylesheet/` 资源）。
 
 构建**必须全目标**（勿加 `--target lite-harness`）：FluentUI 子项目的 install 规则在 configure 期即注册进全树安装清单，单目标构建缺 `Gallery.exe`/`cmark.exe` 会让后续 cpack 硬错误中止。
 
@@ -91,7 +91,7 @@ ctest --test-dir build -C Release --output-on-failure
 cpack --config build/CPackConfig.cmake -B build
 ```
 
-产物：`build/lite-harness-s19.2-win64.zip`（约 54MB），解压后运行 `lite-harness-s19.2-win64/bin/lite-harness.exe` 即可。
+产物：`build/lite-harness-s19.3-win64.zip`（约 54MB），解压后运行 `lite-harness-s19.3-win64/bin/lite-harness.exe` 即可。
 
 ## 仓库结构
 
@@ -120,7 +120,7 @@ cpack --config build/CPackConfig.cmake -B build
 
 ## 发布
 
-版本单源 = CMake `project VERSION`（数字段 `19.2`）；展示名、zip 名、tag 名统一加 `s` 前缀（`s19.2`）自动同名。补丁位 `.13` 沿用 `s13.1`/`s16.1`/`s17.1`/`s17.2` 先例（`s17.13.1` 是阶段 s17 内第十三个发布版、带第三段修订位）；`s18` 起版本主段是 lite-harness 自有发布阶段（lcc 参照阶段到 `s17` 为止）；s18 为单段形态，s18.1 起启用第二段补丁位（阶段内第一个补丁发布版）。补丁位只表发布次序、不要求连号：`s17.4` 经用户裁决跳过且后续不再启用。升版本必须 `git grep` 同步文档里写死的示例版本号；打 tag 即公开发布、实质不可撤回；**附注 tag 的正文就是 GitHub Release 简介的单源**。完整规矩见 [AGENTS.md](AGENTS.md)「发布（tag 与 Release）」节。
+版本单源 = CMake `project VERSION`（数字段 `19.3`）；展示名、zip 名、tag 名统一加 `s` 前缀（`s19.3`）自动同名。补丁位 `.13` 沿用 `s13.1`/`s16.1`/`s17.1`/`s17.2` 先例（`s17.13.1` 是阶段 s17 内第十三个发布版、带第三段修订位）；`s18` 起版本主段是 lite-harness 自有发布阶段（lcc 参照阶段到 `s17` 为止）；s18 为单段形态，s18.1 起启用第二段补丁位（阶段内第一个补丁发布版）。补丁位只表发布次序、不要求连号：`s17.4` 经用户裁决跳过且后续不再启用。升版本必须 `git grep` 同步文档里写死的示例版本号；打 tag 即公开发布、实质不可撤回；**附注 tag 的正文就是 GitHub Release 简介的单源**。完整规矩见 [AGENTS.md](AGENTS.md)「发布（tag 与 Release）」节。
 
 ## 致谢
 
