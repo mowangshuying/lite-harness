@@ -141,37 +141,6 @@ SidebarPalette sidebarPalette(FluTheme theme)
     return c;
 }
 
-// 面板收起钮（文件内辅助类，**刻意不带 Q_OBJECT**：无信号槽省 moc）。原
-// #sidebarHideBtn 的 transparent 底/border:none/border-radius:4px/padding:2px +
-// :hover/:pressed 淡染随 QSS 退役——QToolButton 裸奔走原生 QStyle 会画出与面板底
-// 不一致的圆角浅底（真机实证），常态透明 + hover/pressed 淡染（色板
-// btnHoverBg/btnPressedBg——批 1 备了三态但消费点漏接）由本类 paintEvent 现取。
-class HideButton : public QToolButton
-{
-public:
-    explicit HideButton(QWidget* parent = nullptr) : QToolButton(parent) {}
-
-protected:
-    void paintEvent(QPaintEvent* event) override
-    {
-        Q_UNUSED(event);
-        const auto pal = sidebarPalette(FluThemeUtils::getUtils()->getTheme());
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        if (isDown() || underMouse())
-        {
-            p.setPen(Qt::NoPen);
-            p.setBrush(isDown() ? pal.btnPressedBg : pal.btnHoverBg);
-            p.drawRoundedRect(rect(), 4, 4);
-        }
-        const QPixmap pm = icon().pixmap(iconSize());
-        if (!pm.isNull())
-            p.drawPixmap(QRect((width() - pm.width()) / 2, (height() - pm.height()) / 2,
-                               pm.width(), pm.height()),
-                         pm);
-    }
-};
-
 // 滚动条（#sbScroll QScrollBar:vertical 组的自绘等价）：track 透明、handle 6px
 // 圆角 3、min-height 28、上下 margin 2。交互（拖动/翻页）沿用 QScrollBar 原生
 // 状态机，本类只接管绘制。
@@ -725,8 +694,9 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     head->setSpacing(6);
     auto* panelTitle = new QLabel(tr("会话面板"), this);
     panelTitle->setObjectName(QStringLiteral("sbPanelTitle"));
-    m_hideBtn = new HideButton(this);
+    m_hideBtn = new QToolButton(this);
     m_hideBtn->setObjectName(QStringLiteral("sidebarHideBtn"));
+    m_hideBtn->setAutoRaise(true);
     m_hideBtn->setIconSize(QSize(14, 14));
     m_hideBtn->setCursor(Qt::PointingHandCursor);
     m_hideBtn->setToolTip(tr("收起侧边栏"));
