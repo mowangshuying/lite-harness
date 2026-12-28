@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s19.1）：CMake project VERSION 只收数字点分，故存数字段 19.1，
+# 版本号与阶段 tag 对齐（当前 s19.2）：CMake project VERSION 只收数字点分，故存数字段 19.2，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -101,7 +101,16 @@ cmake_minimum_required(VERSION 3.20)
 # tst_collapsiblelazy 45 条源码书写顺序断言）——长会话回放实测（同机同口径：300 块×21KB 合成夹具，UIA 点导航打开、
 # CPU 连续空闲判定回放完成、不插 UIA 深遍历，改动前后各 2 次）：Private 210→150MB（-29%），回放 CPU 27.1s→4.25s
 # （-84%），墙钟 ≈36s→≈12s；细节与测量偏差登记见台账。
-project(lite-harness VERSION 19.1)
+# s19.2 是阶段 s19 的第二个补丁发布版（两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据——
+# tst_updaterules 两段形态断言沿用）；本次发布收口 s19.1 后全部 UI 回归修复批：遮罩式弹窗 parent 约定（FluMessageBox
+# 遮罩铺满父控件，/clear 与语言设置确认框传页面致遮罩只盖半窗 → window()，全库排查另两形态无漏网）、FluLineEdit
+# placeholder 字色（fork 合入：Qt6 未显式设 PlaceholderText 角色时回落 Disabled/Text，dark/aod 禁用档 31% 白深色底
+# 几乎不可见 → textPlaceholder 三主题档 light 112 / dark 145 / aod 150 与 app 侧 ChatMsgEdit 同值互指）、任务清单
+# 展开空白（懒物化批 ensureContent 幂等守卫误用文本形态专属 m_content，列表形态恒空致守卫失效、展开误建空
+# InsetBrowser 顶掉 QScrollArea → 守卫改 m_contentArea）、工具徽标裁字（TagLabel 补 minimumSizeHint 与 sizeHint
+# 同口径不可压缩 + refreshSummaryLabel outcomeExt 判占位改 !isHidden()，isVisible 含祖先传导态回放期恒假少扣 24px，
+# 同 ChatStatusStrip 裁决）；tst_collapsiblelazy 45→49 钉回归；细节与本地包数字见台账。
+project(lite-harness VERSION 19.2)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -205,7 +214,7 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
 set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.1）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.2）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
