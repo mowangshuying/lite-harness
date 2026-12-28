@@ -247,7 +247,7 @@ void ThinkingBlock::refreshTheme()
     styleLabel(m_previewLabel, look.preview, 12, false);
     // 内容区：淡染底 + 2px 左条 + 字色。原 QSS padding: 4px 8px 以 documentMargin 单值收口
     //（水平对齐原 8px；垂直 4→8 的差在折叠展开观感里不可辨）
-    InsetBrowser *inset = m_content; // 基类成员已是 InsetBrowser*，无需转型（转型曾打在基类实例上=越界写）
+    auto *inset = static_cast<InsetBrowser *>(m_content);
     inset->setInsetLook(look.contentBg, look.contentBorder);
     QPalette pal = inset->palette();
     pal.setColor(QPalette::Text, look.contentText);
