@@ -41,7 +41,7 @@
 #include "InputDialog.h"
 #include "ThemeAware.h"
 #include <FluScrollBar.h>        // 导航列内浮动滚动条（底色对齐追加块的目标控件）
-#include "StyleSheetUtils.h"     // getStyleSheetDir/getQssByFileName：按 dir/theme/文件名 读追加块原文
+#include <FluStyleSheetUtils.h>  // getStyleSheetDir/getQssByFileName：按 dir/theme/文件名 读追加块原文
 #include <QTimer>   // singleShot(0) 延一拍执行磁盘数据目录递归删除
 #include <QDebug>   // qWarning：目录删除失败仅告警容忍（外部编辑器占用等）
 #include <algorithm> // std::stable_sort（Qt6 已移除 qStableSort）
@@ -718,20 +718,20 @@ void LiteHarness::applyNavAlignOverrides()
         return;
 
     // 路径与 FluentUI 控件自加载完全同源：dir(=:/stylesheet/) + 小写主题名 + 文件名
-    const QString dir = StyleSheetUtils::getStyleSheetDir();
+    const QString dir = FluStyleSheetUtils::getUtils()->getStyleSheetDir();
     const QString theme = FluThemeUtils::getThemeName();
     constexpr const char *kMarker = "/*lh-nav-align*/";
 
     // 1) 导航本体与 widget1/2/3（追加块见 stylesheet/<theme>/LiteHarnessNavAlign.qss）
     const QString navChunk =
-        StyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessNavAlign.qss");
+        FluStyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessNavAlign.qss");
     if (!navChunk.isEmpty())
         appendOwnSheetOverride(m_navView, kMarker, navChunk);
 
     // 2) 导航列内浮动滚动条 trunk（构造即存在、随导航常驻，findChildren 一次全覆盖；
     //    仅 nav 子树，聊天页等其他滚动条不受影响）
     const QString barChunk =
-        StyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessScrollBarAlign.qss");
+        FluStyleSheetUtils::getQssByFileName(dir + theme + "/LiteHarnessScrollBarAlign.qss");
     if (!barChunk.isEmpty())
     {
         const auto bars = m_navView->findChildren<FluScrollBar *>();

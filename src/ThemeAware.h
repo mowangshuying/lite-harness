@@ -29,7 +29,7 @@ public:
     /// 绑定 QSS 文件与主题联动。须在 widget 构造尾部调用——此时派生成员
     /// 已全部就绪，extraRefresh 里的虚派发/成员访问安全（规避基类构造期
     /// 调虚函数的时序债，见 BasePage 注释）。QSS 文件名解析规则同
-    /// StyleSheetUtils::setQssByFileName（stylesheet/<theme>/<文件名>.qss）。
+    /// FluStyleSheetUtils::setQssByFileName（stylesheet/<theme>/<文件名>.qss）。
     static void bind(const QString &qssFileName, QWidget *widget,
                      const std::function<void()> &extraRefresh = {});
 };

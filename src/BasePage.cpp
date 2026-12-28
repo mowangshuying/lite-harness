@@ -1,5 +1,4 @@
 #include "BasePage.h"
-#include "StyleSheetUtils.h"
 #include <FluUtils.h>
 
 BasePage::BasePage(QWidget *parent) : FluWidget(parent)
@@ -15,5 +14,5 @@ BasePage::~BasePage()
 
 void BasePage::onThemeChanged()
 {
-    StyleSheetUtils::setQssByFileName("BasePage.qss", this, FluThemeUtils::getUtils()->getTheme());
+    FluStyleSheetUtils::setQssByFileName("BasePage.qss", this, FluThemeUtils::getUtils()->getTheme());
 }
