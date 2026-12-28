@@ -2870,3 +2870,12 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **发布动作**：chore(release) 提交 → push main → main CI 绿 → 附注 tag s19.1（`--cleanup=verbatim`，读回字符数校验）→ push tag（tag CI 构建上传 Release 资产，digest 另行登记）。
 
 - **CI 资产登记（tag CI run 52198274176 success，main CI run 52195475141 success）**：Release `lite-harness s19.1`（draft=False、prerelease=False、published=2026-12-28T01:09:54Z），正文来自附注 tag（536 字符、两 `###` 标题在位）；资产 `lite-harness-s19.1-win64.zip` **56239823 字节**、digest=`sha256:fd2c4bcf7aa5efcb3cb261c92fd430a9763d01a6871d3845efbb5ef5a961110e`——应用内自更新校验取此值；本地包 56,743,318 字节/SHA256 1a055fef… 为另一产物，分开登记。
+
+## 修复登记：弹窗遮罩 parent 约定——/clear 与语言设置只盖页面（2026-12-28）
+
+- **授权**：用户报「/clear 命令弹窗没有遮罩整个窗口，只是遮罩住了会话页」（附截图），修复复测通过后要求「检查下所有的弹窗并修复」。
+- **根因**：`FluMessageBox` 的遮罩几何是 `setGeometry(0,0,父宽,父高)` + 父件 Resize 事件过滤联动，铺满的是**父控件**（源码注释自带约定 "parent can't be null. can use window()"）；`InputDialog` / `ModelManageDialog` 同款骨架（`InputDialog.h` 已登记「parent 传主窗口」约定，更新卡 1301 行有传 this 裁切取证）。页面级槽函数把 `this`（页面控件）当 parent，遮罩即只盖该页面区域，左导航与右侧面板照旧可点。
+- **改动**：`src/ChatSessionPage.cpp` `confirmClearSession()`（/clear 确认框）与 `src/SettingsPage.cpp` 语言设置卡各一处 parent `this` → `window()`，成因注释互指先例；`I18n::requestRestart(this)` 不动（内部自取 `parent->window()`）。
+- **全量排查（遮罩式弹窗三类调用点逐点判定）**：`LiteHarness.cpp:507/543/773`（重命名/删除会话/退出确认，`this` = 主窗口 ✓）；`ModelManageDialog.cpp` 内 `FluMessageBox` ×14 与 `InputDialog::getInputText` ×5（`this` = 顶层 QDialog，其自身 exec 已铺满主窗 ✓）；`SettingsPage` 各卡 `window()` / `anchor` 传参链与更新卡 null 守卫 ✓；`ChatSessionPage:1100` 本批已修。语言设置是唯一漏网点。
+- **验证**：两轮 Release 全目标构建 0 错误（`rel-build.log` / `rel-build2.log`，exe 时间戳 9:15:23 / 9:24:03 各更新到本轮）；ctest 两轮 `1/1 lite-harness-tests Passed`（7.92s / 7.59s，exit=0），本批零测试改动、断言数不变，CI 下界不上调。真机复测：新 exe 输入 /clear 与设置页切语言，弹窗遮罩盖住整窗（含左导航、右侧面板），用户确认「正常了」。
+- **提交**：`fix(dialog)` 提交 → `docs(ledger)` 登记 → push main。
