@@ -2939,3 +2939,14 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **实现**：CMakeLists NSIS 配置块（DISPLAY_NAME/标题带版本单源/`res/LiteHarness.ico` 图标/固定注册表键 `lite-harness` 支撑跨版本 uninstall-before-install/完成页直启/DPI aware/项目主页）；CI yml Package 步骤加 makensis 守卫（runner 预装、缺则 choco 兜底）并核验双包、tag 流水线新增 Upload installer 步骤（zip 步骤行为零改动仍是 Release 创建者）；AGENTS.md 打包节/CI 行、doc.md、README 同步双产物口径。
 - **本机验证**：NSIS 3.11 portable（SourceForge 带 token 直链 2,361,546 字节——裸链回 HTML 重定向页，从页面提取真链；解压即用不装系统不入库）。cpack 出安装包 **50,267,986 字节**，nsi 核验 `InstallDir "\lite-harness"` + `RequestExecutionLevel admin` + `Name "lite-harness s19.5"`；非提权静默安装 exit 2 属 admin 形态预期（提权后 /S /D= 可用）。tests 实跑 **pass=5145 fail=0 skip=1**。
 - **本批未发布**：feat 提交 bf4c7b2 只入库；发布与 tag 待用户明示授权（下一发布起 Release 将含 zip+exe 双资产）。
+
+## 发布登记：s19.5——TodoCard 崩溃修复版（2026-12-29）
+
+- **授权**：用户先要本地验证包（「先打包一个吧」，按 packaging≠release 纪律只出包不 bump），验证「没问题了」后明示「发布版本 s19.5」。
+- **段数闸门**：两段补丁位形态，parseVersion 自 s18 起认一/二/三段，无需放宽判据（tst_updaterules 两段形断言沿用）；**跳过 s19.4 系用户指定**——补丁位只表发布次序不要求连号（s17.4 跳过先例，Release 简介与 CMakeLists 说明块均记因）。
+- **发布内容**：s19.3 的崩溃修复——任务清单「展开→折叠→再展开」即崩（releaseContent 守卫误泛化，两侧守卫刻意不对称入档，见上节修复登记）。
+- **bump 面（逐行 git grep，13 处）**：CMakeLists 5（头注、历史链 `→ s19.3 → s19.5`、s19.5 说明块、project VERSION 19.5、LITE_VERSION 注释）、README 3、doc.md 3 行 4 处、App.cpp/SettingsPage.cpp 注释各 1。grep 余量均为历史链/s19.3 说明块/崩溃回归注释/台账登记段，正当保留。
+- **验证**：全量 Release 构建 0 真错误（exe 5:39:44、36,468,736 字节）；ctest `100% tests passed`（6.32s）带夹具实跑 **pass=5143 fail=0 skip=1**（发布批当时口径；NSIS 批共存钉 +2 后为 5145）、collapsiblelazy **48/48**；cpack 出 `lite-harness-s19.5-win64.zip` **57,371,097 字节**、SHA256 `31c0e6603417e7709c75e6b985b758ae37663f0d84e909bf2a6ff726de90981b`、条目 75（65 文件+10 目录条目，结构同前批）；exe UTF-16 探针 `s19.5` 命中 1、`s19.3`/`s19.2` 零残留。
+- **P0（从解压包启动）**：包内 exe 起窗、`:/i18n/Controls.zh-CN.qm` 加载、未配 apiBaseUrl/apiToken 仅构造期 qWarning 不闪退（恰为清单篇 P0 预期条目）、CloseMainWindow 干净退出无残留；包内 exe 与构建 exe 同字节。
+- **发布动作**：chore(release) 提交 89186fe → push main → main CI run 52391654147 success（Build 21m1s；前序 run 52389809192 被 concurrency cancelled 属连续 push 正常取代）→ 附注 tag s19.5（`--cleanup=verbatim`，字节级读回 trim 后 **445 字符**、两 `###` 标题在位、无 H1）→ push tag（tag 对象 97a01c52）。
+- **CI 资产登记（tag CI run 52395374081 success）**：Release `lite-harness s19.5`（draft=False、prerelease=False、published=2026-12-28T22:26:56Z），正文来自附注 tag；资产 `lite-harness-s19.5-win64.zip` **56,234,038 字节**、digest=`sha256:5026c9b605be88716078feff400bd59c91d666ef73db66a66bba00ce4cbb5631`——应用内自更新校验取此值；本地包 57,371,097 字节/SHA256 31c0e660… 为另一产物，分开登记。**本 Release 仅 zip 无安装包**：tag 指向 89186fe，NSIS 双产物批（bf4c7b2）的 CI 上传步骤在其后，下一版起 Release 含 zip+exe 双资产。
