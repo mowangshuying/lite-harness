@@ -2991,3 +2991,14 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **随发布落地的三缺陷修复**：见上条「缺陷登记」——打包只收 Unspecified 组件、NSIS 片段移入 `cmake/nsis/*.nsh` 经 `!include`（反斜杠路径 + 引号双转义）、日志目录 CWD 钉到 exe 目录。
 - **submodule 指针终态**：`HEAD` / `origin/main` / `s19.6` 三处 `thirdparty/FluentUI` 指针一致（发布闸门，本批无 fork 侧改动）。
 - **验证链**：全量 Release 构建 0 真错误；ctest `100% tests passed`、`updaterules pass=116 fail=0`；nshprobe（include 置于 Section 内，与 project.nsi 762/843 行同上下文）静默安装 exit 0、`$INSTDIR\{config,log}` 正确、四个怪目录全无、`BUILTIN\Users:(OI)(CI)(M)` 落位并被 config 继承；P0 启动烟雾 CWD 钉到别处后日志落 `build/log`（243→244）、CWD 相对 `../log` 未产生。
+
+
+## 发布登记：s19.7——仅版本号重发（2026-12-29）
+
+- **授权**：用户本轮明确要求「就仅仅更改版本号，然后发布，打上新的 tag s19.7」（三选一中的 C：重发 s19.6 代码）。
+- **段数闸门**：s19.7 两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据（tst_updaterules 两段形断言沿用）。
+- **bump 面（当前树逐行 git grep：13 处 + 2 处上游漏改修正）**：CMakeLists.txt 5 处（头注当前版本/数字段——顺带修正 s19.6 批漏改的「数字段 19.5」、历史链追加 `→ s19.7`、新增 s19.7 说明块（如实写「仅版本号重发、代码与 s19.6 完全一致」）、`project VERSION 19.7`、LITE_VERSION 注释）、README.md 3 处（版本 s19.7、安装包名、数字段/前缀示例）、doc.md 3 行 4 处（示例版本、版本号行数字段与版本名、关于页检查项数字段与显示串——顺带修正页脚示例在 s19.6 批漏改的 `lite-harness s19.5`）、App.cpp 与 SettingsPage.cpp 注释示例各 1。首轮 13 次编辑中 2 处因同文件并发写入被拒（CMakeLists 历史链、doc.md 第 824 行），单独重做后落地；零残留核验：旧串只剩历史链 / s19.6 说明块 / 新块「与 s19.6 一致」共 4 处合法引用。
+- **验证**：全量 Release 构建 BUILD_EXIT=0（exe 36,434,432 字节，含 re-configure）；无夹具 ctest pass=4021 fail=0 skip=36（exit 0）与 `1/1 Passed`；带夹具 pass=5056 fail=1 skip=1（唯一 fail 为本机 worktree 8.3 短名环境性，历批相同）；exe UTF-16 探针 `s19.7` 命中 1、独立 `s19.6`/`s19.5` 零残留；cpack（NSIS 3.13，本机 winget 安装）出 `lite-harness-s19.7-win64.exe` **49,686,151 字节**、SHA256 `affd2660e102f9fe4bc0009829d241b9d4c10449855c7f047b633d44bae108fe`。
+- **P0（build/bin exe，本机不运行安装器）**：ALIVE_AFTER_12S=True、标题 `lite-harness`、关于页 UIA 命中 `s19.7` ×1、旧版本标签 0、CloseMainWindow 干净退出 EXITCODE=0。安装器安装复核不在本机做（CI Package 步验 exe）。
+- **本机打包链前置**：winget 装 NSIS 3.13（`C:\Program Files (x86)\NSIS\makensis.exe`，SourceForge 直链、哈希校验通过）；先用 19.6 代码把构建→ctest→cpack 整条链跑通（`lite-harness-s19.6-win64.exe` 49,686,337 字节）再 bump。
+- **发布动作**：chore(release) 提交 → push main → main CI 绿 → 附注 tag s19.7（`--cleanup=verbatim`，读回字符数校验）→ push tag（tag CI 构建上传 NSIS 安装包，digest 另行登记）。
