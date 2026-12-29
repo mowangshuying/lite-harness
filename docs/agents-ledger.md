@@ -2930,3 +2930,12 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **测试补钉**：tst_collapsiblelazy 46→**48**（`if (!m_content)` 先于 deleteLater 顺序钉 + `if (!m_contentArea)` 反钉——原版测试只钉 ensureContent 侧，本批两侧都钉死）；main.cpp floor 同步 48。
 - **实测**：增量构建 0 真错误（exe 5:29:09）；ctest `100% tests passed`（6.91s），带夹具实跑 **pass=5143 fail=0 skip=1**（junction 权限既有现象），collapsiblelazy **48/48**。CI 下界 4626 不上调（4626/5143≈89.95%，+2 在约 10% 余量内，口径见测试节）。AGENTS.md CollapsibleBlock 行补「守卫刻意不对称」纪律；记忆 collapsible_lazy_guard_contentarea 重写为不对称口径。
 - **发布建议**：s19.3 的 Release 资产与自更新通道均含此崩溃，建议发 **s19.4** 补丁版覆盖发布——待用户明示授权（发布动作不随修复批自动启动）。
+
+## 功能登记：CPack 双产物——NSIS 安装包批（2026-12-29）
+
+- **动因（用户要求）**：「调研实现安装包而不是简简单单的zip」；追问「安装路径不应该装到 C:\\Programs\\lite-harness 下吗」确立形态裁决。
+- **调研定案**：CPack NSIS generator（`CPACK_GENERATOR "ZIP;NSIS"`，同一次 cpack、同一 staging 树双产物，完全复用现有 install() 规则链零改动）。**红线先证后做**：`UpdateRules::pickAssetName`（UpdateRules.h）严格按 `-win64.zip` 后缀+tag 过滤，Release 追加同名 `.exe` 资产永不被自更新误选——存量实例零风险；tst_updaterules 补两条共存钉（.exe 不抢 zip、installer-only fail-closed），套件 203→**205**、floor 195→197。
+- **用户裁决（勿改回）**：安装路径走**所有用户传统路线**——模板默认 `` + `RequestExecutionLevel admin`，即装 `C:\Program Files\lite-harness`，双击弹一次 UAC 属正常流程。我先做的 per-user 方案（`\Programs` + `CPACK_NSIS_DEFINES` 注入 `RequestExecutionLevel user` 覆盖模板硬编码，NSIS 取最后声明、模板注册表全走 SHCTX 故 HKCU 自适应）技术上验证可行但被否，CMakeLists 注释与记忆均已记因。
+- **实现**：CMakeLists NSIS 配置块（DISPLAY_NAME/标题带版本单源/`res/LiteHarness.ico` 图标/固定注册表键 `lite-harness` 支撑跨版本 uninstall-before-install/完成页直启/DPI aware/项目主页）；CI yml Package 步骤加 makensis 守卫（runner 预装、缺则 choco 兜底）并核验双包、tag 流水线新增 Upload installer 步骤（zip 步骤行为零改动仍是 Release 创建者）；AGENTS.md 打包节/CI 行、doc.md、README 同步双产物口径。
+- **本机验证**：NSIS 3.11 portable（SourceForge 带 token 直链 2,361,546 字节——裸链回 HTML 重定向页，从页面提取真链；解压即用不装系统不入库）。cpack 出安装包 **50,267,986 字节**，nsi 核验 `InstallDir "\lite-harness"` + `RequestExecutionLevel admin` + `Name "lite-harness s19.5"`；非提权静默安装 exit 2 属 admin 形态预期（提权后 /S /D= 可用）。tests 实跑 **pass=5145 fail=0 skip=1**。
+- **本批未发布**：feat 提交 bf4c7b2 只入库；发布与 tag 待用户明示授权（下一发布起 Release 将含 zip+exe 双资产）。
