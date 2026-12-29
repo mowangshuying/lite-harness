@@ -378,11 +378,12 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # CPack 双产物（AGENTS.md「打包」节实证链）：--config 必带否则报 generator not specified；
+      # CPack 安装包批（AGENTS.md「打包」节实证链）：--config 必带否则报 generator not specified；
       # cpack 不触发编译，staging 取上一步 Release 产物 build/bin/lite-harness.exe。
-      # ZIP=自更新链唯一入口；NSIS .exe=安装包（all-users，装 C:\Program Files\lite-harness，用户裁决）。
+      # 产物仅 NSIS .exe（all-users，装 C:\Program Files\lite-harness，用户裁决）——zip 已停发，
+      # 自更新链判据同步为 -win64.exe（UpdateRules::pickAssetName，tst_updaterules 择优钉）。
       # NSIS 守卫：windows-2022 镜像预装 makensis（PATH 可达）；镜像变动致缺时 choco 兜底安装。
-      - name: Package (CPack ZIP + NSIS)
+      - name: Package (CPack NSIS installer)
         shell: pwsh
         run: |
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
@@ -391,7 +392,6 @@ jobs:
             $env:PATH = "$env:ProgramFiles\NSIS;$env:ProgramFiles (x86)\NSIS;$env:PATH"
           }
           cpack --config build/CPackConfig.cmake -B build
-          Get-Item build\lite-harness-*-win64.zip
           Get-Item build\lite-harness-*-win64.exe
 
       # Release 标题与简介的单源 = **附注 tag 的正文**（发版必须 `git tag -a`）。
@@ -415,25 +415,11 @@ jobs:
           "LITE_NOTES_EOF" >> $env:GITHUB_OUTPUT
           Write-Output "Release 简介取自 tag ${tag} 附注（$($body.Length) 字）"
 
-      # 蓝本同款 tag 分流：分支/PR 推送跑到上一步即验收完成；tag 推送把 zip 传为该 tag 的
+      # 蓝本同款 tag 分流：分支/PR 推送跑到上一步即验收完成；tag 推送把安装包传为该 tag 的
       # Release（svenstaro 动作对不存在的 Release 自动创建）。file_glob 开启时资产名取
-      # zip basename（含版本号），免在 yml 硬编码版本、守住「版本号单源」。
+      # exe basename（含版本号），免在 yml 硬编码版本、守住「版本号单源」。
+      # 安装包批改造：zip 停发后本步是唯一资产出口（旧「Upload installer 追加步」已并入删除）。
       - name: New Release
-        if: startsWith(github.event.ref, 'refs/tags/')
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ./build/lite-harness-*-win64.zip
-          file_glob: true
-          tag: ${{ github.ref }}
-          overwrite: true
-          release_name: lite-harness ${{ github.ref_name }}
-          body: ${{ steps.notes.outputs.body }}
-
-      # 安装包资产（NSIS 批）：上一步 zip 是 Release 创建者兼自更新唯一入口，行为零改动；
-      # 本步只把同名 .exe 追加进同一 Release。pickAssetName 严格按 "-win64.zip" 过滤，
-      # .exe 永不被自更新误选（tst_updaterules 共存钉），故追加安全。
-      - name: Upload installer
         if: startsWith(github.event.ref, 'refs/tags/')
         uses: svenstaro/upload-release-action@v2
         with:
@@ -442,4 +428,6 @@ jobs:
           file_glob: true
           tag: ${{ github.ref }}
           overwrite: true
+          release_name: lite-harness ${{ github.ref_name }}
+          body: ${{ steps.notes.outputs.body }}
 

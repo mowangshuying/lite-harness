@@ -415,12 +415,11 @@ if (LITE_PACKAGE)
 	set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
 	set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 	set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-s${PROJECT_VERSION}-win64")
-	# 双产物：ZIP 是绿色包（自更新链唯一入口——UpdateRules::pickAssetName 严格按
-	# "-win64.zip" 后缀过滤，NSIS 的 .exe 同名产物不会被误选，见 tst_updaterules 共存钉）；
-	# NSIS 是安装包（新用户：安装目录选择/开始菜单快捷方式/卸载器，同一 staging 树复用
-	# 上方 install 规则，CPACK_NSIS_EXECUTABLES_DIRECTORY 默认 bin 与我们的 bin/ 布局天然一致）。
-	set(CPACK_GENERATOR "ZIP;NSIS")
-	set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+	# 安装包批改造（用户裁决：停发 zip，Release 只挂 NSIS 安装包）：自更新链已从「下载 zip
+	# 就地换体」改为「下载 .exe → 校验 → 提权静默运行安装器 → 本实例退出 → 装完自动重启」
+	# （UpdateManager::runInstaller，pickAssetName 判据同步改 -win64.exe）。zip 时代的双产物
+	# 口径作废，成因与迁移链见台账安装包批。
+	set(CPACK_GENERATOR "NSIS")
 	# ---- NSIS 安装器外观与行为 ----
 	set(CPACK_NSIS_DISPLAY_NAME "lite-harness")                      # Apps & features 显示名
 	set(CPACK_NSIS_PACKAGE_NAME "lite-harness s${PROJECT_VERSION}")  # 安装器顶部标题（版本号随单源）
@@ -437,5 +436,29 @@ if (LITE_PACKAGE)
 	# 即装到 C:\Program Files\lite-harness，双击安装弹一次 UAC 属正常流程；模板注册表/快捷方式走
 	# SHCTX，admin 级即 HKLM——Apps & features 全机器可见。per-user($LOCALAPPDATA\Programs) 方案
 	# 曾试（免 UAC）被否，勿改回；细节见台账。
+	# 自更新交接在安装器侧的两条配套（时序依据见 UpdateManager.cpp 头注释；路径一律正斜杠——
+	# CMake 双引号串里 "\b" 是退格转义，反斜杠形态会把 "$INSTDIR\bin" 悄悄变成坏串）：
+	# ① 预等 2.5s：runInstaller 拉起安装器后本实例才走 close/exit，进程终止与文件句柄释放
+	#    晚于安装器首个 File 指令，不等会撞锁部分失败（手动安装无进程在跑，多等无感）；
+	# ② 数据根 config/ 与日志 log/ 都在安装目录下（<exe>/../config 单源），Program Files 对
+	#    非提权进程只读——不授权 Users 则安装版实例写不了设置/会话/日志/自更新暂存，整个
+	#    产品形态不可用。先预建再 /T 递归授权（首启 mkpath 在无写权限目录下会直接失败）。
+	# CPack 写出 CPackConfig.cmake 时不对值内 `"` 再转义（实测），裸 `\"` 会在 cpack 读回时
+	# 破坏引号配对、list join 把引号位换成 `;`（project.nsi 得 `CreateDirectory ;$INSTDIR/config;`
+	# 即此坑）——故引号一律写双转义 `\\\"`（值落 `\"`，读回还原 `"`）。NSIS 注释用 `#` 不用 `;`
+	# （`;` 是 CMake 列表分隔符，同族坑）。
+	set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "
+# 自更新交接：等旧实例退出、释放 exe 文件锁
+  Sleep 2500
+")
+	set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "
+# 数据根与日志预建 + Users(*S-1-5-32-545) 组 Modify 继承授权（安装版形态的生命线）
+  CreateDirectory \\\"$INSTDIR/config\\\"
+  CreateDirectory \\\"$INSTDIR/log\\\"
+  nsExec::ExecToLog '\\\"$SYSDIR/icacls.exe\\\" \\\"$INSTDIR\\\" /grant \\\"*S-1-5-32-545:(OI)(CI)M\\\" /T /C'
+# 静默模式 FINISHPAGE_RUN 不生效——自更新链靠这两行拉起新实例（交互模式跳过）
+  IfSilent 0 +2
+  Exec \\\"$INSTDIR/bin/lite-harness.exe\\\"
+")
 	include(CPack)
 endif()
