@@ -153,28 +153,19 @@ public:
         return joined(sessionAgentsDirFor(sessionRoot), agentsFileName());
     }
 
-    // ---- 自更新暂存区与待切换标记（s17.12，判据单源 UpdateRules.h）----
-    // 落点刻意选在数据根内 `<configRoot>/.lite-harness/.update`，两条理由都是硬的：
-    // ① 与安装根同卷——换体的改名步骤必须是同卷重命名，跨卷会退化成「复制再删」，
-    //    既慢又失去原子性（失败时留下半新半死的安装树）；
-    // ② 数据根不在发布 zip 里（实测 zip 只含 bin/plugins/translations），换体永不触碰本
-    //    目录，marker 因此能活过换体、被下一个实例读到。
+    // ---- 自更新暂存区（安装包批改造，判据单源 UpdateRules.h）----
+    // 落点刻意选在数据根内 `<configRoot>/.lite-harness/.update`：与安装树同卷、且不在
+    // 发布包内容里（包只含 bin/plugins/translations），安装器覆盖安装树时不会动它。
+    // 形态沿革：zip 换体时代这里还有 staging/ 解包目录与 pending-swap.json marker 两个口，
+    // 随「下载 .exe → 提权静默运行安装器」的新路线整体退役（成因与实测链见台账）。
     // 本头仍只做字符串派生：mkpath 与读写时机一律归 UpdateManager 消费点。
     static QString updateDirFor(const QString &root)
     {
         return joined(storeRootFor(root), QStringLiteral(".update"));
     }
-    static QString updateStagingDirFor(const QString &root)
-    {
-        return joined(updateDirFor(root), QStringLiteral("staging"));
-    }
     static QString updateArchivePathFor(const QString &root)
     {
-        return joined(updateDirFor(root), QStringLiteral("incoming.zip"));
-    }
-    static QString updateMarkerPathFor(const QString &root)
-    {
-        return joined(updateDirFor(root), QStringLiteral("pending-swap.json"));
+        return joined(updateDirFor(root), QStringLiteral("incoming.exe"));
     }
 
     // ---- 会话每日 token 消耗账本（新会话页热力图数据源，见 ActivityLedger.h）----

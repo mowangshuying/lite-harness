@@ -1,22 +1,24 @@
 // tst_updaterules.cpp —— 自更新判据纯头直测（src/UpdateRules.h，header-only 零 IO）
-// 被测：版本解析与数值比较 / 发布资产择优 / digest 归一与比对 / zip 条目→安装树映射
-//       / 换体计划与回滚顺序 / 可自更新性判定。
+// 被测：版本解析与数值比较 / 发布资产择优（NSIS 安装包判据）/ digest 归一与比对 /
+//       端点与 UA / 下载进度分母判据 / 可自更新性判定。
 //
 // 本套件为什么必须存在（不是凑覆盖率）：自更新是「一次做错、用户环境不可恢复」的操作，
 // 而下面每条判据出错时程序都不会报错，只会安静地把环境搞坏：
 //   · 版本比较若走字典序，`"s17.9" > "s17.11"` 为真——补丁位形态是本仓既定事实
 //     （s17.10、s17.11 已发布），于是 17.11 的用户永远看不到 17.12 之后，或反向误判把
-//     旧包当新版换上去。
-//   · zip 条目映射不设白名单：一个损坏或恶意的包写 `../config/config.json` 就能直接毁掉
-//     数据根（会话/记忆/设置全没）。实测发布 zip 里确实不含 config/，但「不在包里」
-//     不等于「进不来」，拒绝必须发生在映射层而不是指望打包方。
-//   · digest 缺失时若放行：等于「没校验也照样换体」，校验和形同虚设。
-//   · 包内根目录名硬编码：它带版本号随每次发布变化，写死等于下次更新必然解错路径。
-//   · 回滚/清理顺序不确定：半新半死的安装态无法预期，计划必须可重放。
+//     旧包当新版装上去。
+//   · 资产判据宽松：安装器以 admin 运行，下错包=任意代码提权执行——错平台/错版本/
+//     错后缀的资产都必须在择优层被拒，这比 zip 时代「下错包只是换体失败」严重一个量级。
+//   · digest 缺失时若放行：等于「没校验也照样安装」，而安装器是提权执行的，校验和
+//     是唯一防线，缺失必须 fail-closed。
 // 这些在冒烟里全都看不出来（点一下「更新」照样转圈、照样报成功），只能逐条断言。
 //
+// 形态沿革：s17.12~s19.5 走 zip 下载+就地换体，本套件曾钉 zip 条目映射（zip-slip 白名单）、
+// 换体计划与回滚顺序、marker 残留清理判据等段。发布形态改为仅 NSIS 安装包（用户裁决：
+// 停发 zip）后，这些判据随 UpdateRules.h 对应段一起退役，成因链见台账安装包批。
+//
 // 零夹具依赖（不读 LITE_TEST_TMPROOT）：所有盘上事实以值或清单传入，本头零 IO，
-// 任何环境全量执行。网络下载、tar 解压、改名换体、重启交接属 IO 侧
+// 任何环境全量执行。网络下载、提权拉起安装器、重启交接属 IO 侧
 // （UpdateManager.cpp 链 Qt6::Network 因而进不了 ctest），验证手段是编译期等价 + 冒烟。
 
 #include "TestHarness.h"
@@ -25,25 +27,10 @@
 
 #include <QString>
 #include <QStringList>
-#include <QVector>
 
 namespace {
 
 using TestHarness::check; // 判据密度高，逐条写 TestHarness:: 前缀会淹没判据本身
-
-// 真实包形态的样本条目清单（与 cpack 产物实测结构同形：单一版本化根 + bin/plugins/translations）
-const char *kPkgRoot = "lite-harness-s17.11-win64";
-
-QStringList sampleEntries()
-{
-    return {
-        QStringLiteral("lite-harness-s17.11-win64/bin/lite-harness.exe"),
-        QStringLiteral("lite-harness-s17.11-win64/bin/Qt6Core.dll"),
-        QStringLiteral("lite-harness-s17.11-win64/bin/qt.conf"),
-        QStringLiteral("lite-harness-s17.11-win64/plugins/platforms/qwindows.dll"),
-        QStringLiteral("lite-harness-s17.11-win64/translations/qtbase_zh_CN.qm"),
-    };
-}
 
 } // namespace
 
@@ -162,7 +149,7 @@ int tst_updaterules()
     check(UpdateRules::compareVersions(QStringLiteral("s9"), QStringLiteral("s10")) < 0,
           "compareVersions: single segments compare numerically, not lexicographically");
 
-    // ---- ③ 是否该更新：宁可不更新，也不基于垃圾串换体 ----
+    // ---- ③ 是否该更新：宁可不更新，也不基于垃圾串动手 ----
     check(UpdateRules::isUpdateAvailable(QStringLiteral("s17.11"), QStringLiteral("s17.12")),
           "isUpdateAvailable: newer remote tag offers an update");
     check(!UpdateRules::isUpdateAvailable(QStringLiteral("s17.11"), QStringLiteral("s17.11")),
@@ -194,42 +181,44 @@ int tst_updaterules()
     check(UpdateRules::isUpdateAvailable(QStringLiteral("s17.13.1"), QStringLiteral("s17.13.2")),
           "isUpdateAvailable: s17.13.1 -> s17.13.2 offers the next revision");
 
-    // ---- ④ 资产择优：错平台的包一旦下下来，校验前就已经开始动手 ----
+    // ---- ④ 资产择优（安装包判据）：安装器以 admin 运行，下错包=提权执行错代码 ----
+    // 判据曾是 "-win64.zip"（换体形态）；停发 zip 后同步改为 "-win64.exe"，
+    // 且**旧 zip 资产必须不再被选中**——zip 换体在 Program Files 下不可行，
+    // 把 zip 拖下来只会以 digest_mismatch 之外的方式失败或做出半新半旧的事。
     const QStringList assets = {
         QStringLiteral("lite-harness-s17.12-darwin.tar.gz"),
-        QStringLiteral("lite-harness-s17.12-win64.zip"),
+        QStringLiteral("lite-harness-s17.12-win64.exe"),
         QStringLiteral("lite-harness-s17.12-linux-x64.tar.gz"),
     };
     check(UpdateRules::pickAssetName(assets, QStringLiteral("s17.12"))
-              == QStringLiteral("lite-harness-s17.12-win64.zip"),
-          "pickAssetName: selects the win64 zip among other platforms");
+              == QStringLiteral("lite-harness-s17.12-win64.exe"),
+          "pickAssetName: selects the win64 installer among other platforms");
     check(UpdateRules::pickAssetName(assets, QString())
-              == QStringLiteral("lite-harness-s17.12-win64.zip"),
-          "pickAssetName: empty tag still filters by -win64.zip suffix");
+              == QStringLiteral("lite-harness-s17.12-win64.exe"),
+          "pickAssetName: empty tag still filters by -win64.exe suffix");
     check(UpdateRules::pickAssetName(assets, QStringLiteral("s17.11")).isEmpty(),
-          "pickAssetName: tag mismatch yields no asset rather than a wrong-version download");
+          "pickAssetName: tag mismatch yields no asset rather than a wrong-version installer");
     check(UpdateRules::pickAssetName(
-              {QStringLiteral("lite-harness-s17.12.zip")}, QString()).isEmpty(),
-          "pickAssetName: a zip without the -win64 suffix is not accepted");
-    // 安装包共存钉（NSIS 批红线）：同一 Release 挂同名 .exe 安装包时自更新必须仍取 zip——
-    // 判据是严格 "-win64.zip" 后缀，.exe 永不入选（误选会把安装器当解包换体输入）；
-    // 只有 .exe 的 Release 必须 fail-closed 报无资产，而非拿安装器凑数
+              {QStringLiteral("lite-harness-s17.12.exe")}, QString()).isEmpty(),
+          "pickAssetName: an exe without the -win64 suffix is not accepted");
+    // 退役反钉：zip 时代资产在新判据下必须落选（存量旧 Release 的 zip 不会被新实例误下）
+    check(UpdateRules::pickAssetName(
+              {QStringLiteral("lite-harness-s17.12-win64.zip")}, QStringLiteral("s17.12")).isEmpty(),
+          "pickAssetName: legacy -win64.zip assets are no longer selected (installer-only era)");
+    // 同名双资产（过渡期 Release 可能 zip+exe 并存）：必须取 exe
     const QStringList dual = {
         QStringLiteral("lite-harness-s17.12-win64.exe"),
         QStringLiteral("lite-harness-s17.12-win64.zip"),
     };
     check(UpdateRules::pickAssetName(dual, QStringLiteral("s17.12"))
-              == QStringLiteral("lite-harness-s17.12-win64.zip"),
-          "pickAssetName: co-located NSIS .exe installer never outranks the self-update zip");
-    check(UpdateRules::pickAssetName(
-              {QStringLiteral("lite-harness-s17.12-win64.exe")}, QStringLiteral("s17.12")).isEmpty(),
-          "pickAssetName: installer-only release yields no self-update asset (fail closed)");
+              == QStringLiteral("lite-harness-s17.12-win64.exe"),
+          "pickAssetName: co-located legacy zip never outranks the installer exe");
     const QStringList dup = {
-        QStringLiteral("lite-harness-s17.12-win64.zip"),
-        QStringLiteral("lite-harness-s17.11-win64.zip"),
+        QStringLiteral("lite-harness-s17.12-win64.exe"),
+        QStringLiteral("lite-harness-s17.11-win64.exe"),
     };
     check(UpdateRules::pickAssetName(dup, QString())
-              == QStringLiteral("lite-harness-s17.11-win64.zip"),
+              == QStringLiteral("lite-harness-s17.11-win64.exe"),
           "pickAssetName: multiple hits resolve to the sorted first (no API-order drift)");
     check(UpdateRules::pickAssetName(QStringList(), QStringLiteral("s17.12")).isEmpty(),
           "pickAssetName: empty asset list yields nothing");
@@ -259,194 +248,31 @@ int tst_updaterules()
     check(!UpdateRules::digestMatches(QString(), hex),
           "digestMatches: empty computed digest never passes (fail-closed)");
     check(!UpdateRules::digestMatches(hex, QString()),
-          "digestMatches: missing API digest never passes -- no digest means no swap");
+          "digestMatches: missing API digest never passes -- no digest means no install");
 
-    // ---- ⑥ zip 条目归一：zip-slip 与绝对路径在这里挡掉 ----
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("a/b/c.dll")) == QStringLiteral("a/b/c.dll"),
-          "normalizeEntryPath: plain path passes through");
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("a\\b\\c.dll")) == QStringLiteral("a/b/c.dll"),
-          "normalizeEntryPath: backslashes normalized (tar and zip disagree)");
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("./a/b.dll")) == QStringLiteral("a/b.dll"),
-          "normalizeEntryPath: leading ./ stripped");
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("../../etc/passwd")).isEmpty(),
-          "normalizeEntryPath: parent traversal rejected");
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("pkg/bin/../../config/config.json")).isEmpty(),
-          "normalizeEntryPath: traversal buried mid-path rejected (not just prefix-checked)");
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("/abs/path.dll")).isEmpty(),
-          "normalizeEntryPath: absolute path rejected");
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("C:/Windows/x.dll")).isEmpty(),
-          "normalizeEntryPath: drive-letter path rejected");
-    check(UpdateRules::normalizeEntryPath(QString()).isEmpty(), "normalizeEntryPath: empty rejected");
-
-    // ---- ⑦ 包内根推导：随版本变化的目录名绝不能写死 ----
-    check(UpdateRules::derivePackageRoot(sampleEntries()) == QLatin1String(kPkgRoot),
-          "derivePackageRoot: single versioned root discovered from the listing");
-    check(UpdateRules::derivePackageRoot({QStringLiteral("rootA/bin/a.exe"),
-                                          QStringLiteral("rootB/bin/b.exe")})
-              .isEmpty(),
-          "derivePackageRoot: multiple roots rejected (malformed package)");
-    check(UpdateRules::derivePackageRoot({QStringLiteral("lite-harness.exe")}).isEmpty(),
-          "derivePackageRoot: bare file at archive root is not our package shape");
-    check(UpdateRules::derivePackageRoot({QStringLiteral("root/bin/../config/x.json")}).isEmpty(),
-          "derivePackageRoot: a traversal entry poisons the root derivation too");
-    check(UpdateRules::derivePackageRoot(QStringList()).isEmpty(),
-          "derivePackageRoot: empty listing yields no root");
-
-    // ---- ⑧ 映射到安装树：数据根 config/ 与 log/ 必须被白名单挡在外面 ----
-    const QString root = QLatin1String(kPkgRoot);
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/bin/lite-harness.exe"), root)
-              == QStringLiteral("bin/lite-harness.exe"),
-          "mapEntryToInstallRel: bin payload maps under the install root");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/plugins/platforms/qwindows.dll"), root)
-              == QStringLiteral("plugins/platforms/qwindows.dll"),
-          "mapEntryToInstallRel: nested plugin path preserved");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/config/config.json"), root).isEmpty(),
-          "mapEntryToInstallRel: config/ (the data root) is REFUSED -- sessions and settings die otherwise");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/log/whatever.log"), root).isEmpty(),
-          "mapEntryToInstallRel: log/ is refused");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/README.md"), root).isEmpty(),
-          "mapEntryToInstallRel: a file directly under the package root is refused");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/bin/"), root).isEmpty(),
-          "mapEntryToInstallRel: directory entries are refused (swap only moves files)");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("otherRoot/bin/a.exe"), root).isEmpty(),
-          "mapEntryToInstallRel: entries outside the derived root are refused");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/bin/../config/config.json"), root).isEmpty(),
-          "mapEntryToInstallRel: traversal aiming at the data root is refused");
-    check(UpdateRules::mapEntryToInstallRel(
-              QStringLiteral("lite-harness-s17.11-win64/bin/a.exe"), QString()).isEmpty(),
-          "mapEntryToInstallRel: empty package root refuses everything");
-    // 白名单本身是判据：数据根不在名单里，且新增目录不会意外进名单
-    check(!UpdateRules::replaceableTopDirs().contains(QStringLiteral("config")),
-          "replaceableTopDirs: config is absent (allowlist, not denylist)");
-    check(UpdateRules::replaceableTopDirs().contains(QStringLiteral("bin")),
-          "replaceableTopDirs: bin present");
-
-    // ---- ⑧b 目录条目判定：必须在归一化之前问 ----
-    check(UpdateRules::isDirectoryEntry(QStringLiteral("root/bin/")),
-          "isDirectoryEntry: trailing slash marks a directory");
-    check(UpdateRules::isDirectoryEntry(QStringLiteral("root/bin\\")),
-          "isDirectoryEntry: backslash form too (tar and zip disagree on separators)");
-    check(!UpdateRules::isDirectoryEntry(QStringLiteral("root/bin/x.exe")),
-          "isDirectoryEntry: a file is not a directory");
-    check(!UpdateRules::isDirectoryEntry(QString()), "isDirectoryEntry: empty is not a directory");
-    // 归一化会吃掉尾斜杠，所以目录判定不能放在归一之后——否则正常包被判成坏包
-    check(UpdateRules::normalizeEntryPath(QStringLiteral("root/bin/")) == QStringLiteral("root/bin"),
-          "normalizeEntryPath: trailing slash is dropped, which is why isDirectoryEntry reads the RAW entry");
-
-    // ---- ⑨ 换体计划：确定性、去重、备份命名、回滚逆序、一条不落白名单即整批作废 ----
-    const QStringList pkgEntries = {
-        QStringLiteral("lite-harness-s17.11-win64/bin/lite-harness.exe"),
-        QStringLiteral("lite-harness-s17.11-win64/bin/Qt6Core.dll"),
-        QStringLiteral("lite-harness-s17.11-win64/bin/"), // 目录条目：应被跳过而非报错
-        QStringLiteral("lite-harness-s17.11-win64/bin/lite-harness.exe"), // 重复项
-    };
-    const QVector<UpdateRules::SwapItem> plan = UpdateRules::planSwap(pkgEntries, root);
-    check(plan.size() == 2, "planSwap: directory entries skipped and duplicates collapsed");
-    check(plan.at(0).liveTarget == QStringLiteral("bin/lite-harness.exe"),
-          "planSwap: live target is install-relative (package root stripped)");
-    check(plan.at(0).stagedSource == QStringLiteral("lite-harness-s17.11-win64/bin/lite-harness.exe"),
-          "planSwap: staged source keeps the package-relative path (it lives under the staging root)");
-    check(plan.at(0).stagedSource != plan.at(0).liveTarget,
-          "planSwap: staged and live paths are deliberately different roots (confusing them copies nothing)");
-    check(plan.at(0).backupPath == QStringLiteral("bin/lite-harness.exe.update-backup"),
-          "planSwap: backup is a sibling name (same directory, so rename stays on one volume)");
-    check(plan.at(0).backupPath == plan.at(0).liveTarget + UpdateRules::backupSuffix(),
-          "planSwap: backup naming goes through the single-sourced suffix, not a literal");
-    check(UpdateRules::planSwap(QStringList(), root).isEmpty(), "planSwap: empty input yields empty plan");
-    check(UpdateRules::planSwap(pkgEntries, QString()).isEmpty(),
-          "planSwap: a missing package root yields no plan rather than a mis-rooted one");
-    // 半份计划换体 = 一部分新、一部分旧，比不更新糟糕得多：一条不落白名单就整批拒绝
-    QStringList poisoned = pkgEntries;
-    poisoned.append(QStringLiteral("lite-harness-s17.11-win64/config/config.json"));
-    check(UpdateRules::planSwap(poisoned, root).isEmpty(),
-          "planSwap: ONE entry outside the allowlist voids the WHOLE plan (never a partial swap)");
-    QStringList traversal = { QStringLiteral("lite-harness-s17.11-win64/bin/../../config/x.json") };
-    check(UpdateRules::planSwap(traversal, root).isEmpty(),
-          "planSwap: a traversal entry voids the plan instead of being skipped");
-    QStringList foreignRoot = { QStringLiteral("otherBuild/bin/x.exe") };
-    check(UpdateRules::planSwap(foreignRoot, root).isEmpty(),
-          "planSwap: entries under a different package root void the plan");
-
-    const QStringList roll = UpdateRules::rollbackOrder(plan);
-    check(roll.size() == 2, "rollbackOrder: one entry per planned item");
-    check(roll.at(0) == QStringLiteral("bin/Qt6Core.dll.update-backup"),
-          "rollbackOrder: reverses the plan (last renamed is restored first)");
-    check(roll.at(1) == QStringLiteral("bin/lite-harness.exe.update-backup"),
-          "rollbackOrder: full reverse order");
-
-    const QStringList clean = UpdateRules::cleanupOrder(plan);
-    check(clean.size() == 2 && clean.at(0) == QStringLiteral("bin/lite-harness.exe.update-backup"),
-          "cleanupOrder: lists backups in forward order for the next instance to delete");
-    check(UpdateRules::rollbackOrder(plan) != UpdateRules::cleanupOrder(plan),
-          "rollback and cleanup orders are distinct (rollback reverses, cleanup does not)");
-
-    // ---- ⑩ 可自更新性：开发态必须拒绝，否则发布包会盖进构建树 ----
-    check(UpdateRules::canSelfUpdate(true, true, true),
-          "canSelfUpdate: release layout with writable root is allowed");
-    check(!UpdateRules::canSelfUpdate(false, true, true),
+    // ---- ⑥ 可自更新性：开发态必须拒绝，否则安装器会在构建树上跑 ----
+    // 第三参数 isWritableInstallRoot 已随 zip 换体退役：写安装树的是提权后的安装器，
+    // Program Files 对运行实例只读是**常态**而非拒绝理由（config/log 写权限由安装器
+    // icacls 授权解决，见 CMakeLists 安装包批注释）。
+    check(UpdateRules::canSelfUpdate(true, true),
+          "canSelfUpdate: release layout with config root is allowed");
+    check(!UpdateRules::canSelfUpdate(false, true),
           "canSelfUpdate: dev layout (no Qt runtime beside exe) is refused");
-    check(!UpdateRules::canSelfUpdate(true, false, true),
+    check(!UpdateRules::canSelfUpdate(true, false),
           "canSelfUpdate: missing config root is refused (data root location unknown)");
-    check(!UpdateRules::canSelfUpdate(true, true, false),
-          "canSelfUpdate: read-only install is refused");
-    check(!UpdateRules::canSelfUpdate(false, false, false),
+    check(!UpdateRules::canSelfUpdate(false, false),
           "canSelfUpdate: all-false is refused");
-    check(UpdateRules::refusalReason(true, true, true).isEmpty(),
+    check(UpdateRules::refusalReason(true, true).isEmpty(),
           "refusalReason: allowed layout reports no reason");
-    check(UpdateRules::refusalReason(false, true, true) == QStringLiteral("dev_layout"),
+    check(UpdateRules::refusalReason(false, true) == QStringLiteral("dev_layout"),
           "refusalReason: dev layout names itself (UI must not say a generic failure)");
-    check(UpdateRules::refusalReason(true, false, true) == QStringLiteral("no_config_root"),
+    check(UpdateRules::refusalReason(true, false) == QStringLiteral("no_config_root"),
           "refusalReason: missing config root names itself");
-    check(UpdateRules::refusalReason(true, true, false) == QStringLiteral("read_only_install"),
-          "refusalReason: read-only install names itself");
-    // 多条同时不满足时报第一条：顺序即优先级，dev_layout 最先（开发态是最常见误触面）
-    check(UpdateRules::refusalReason(false, false, false) == QStringLiteral("dev_layout"),
+    // 两条同时不满足时报第一条：顺序即优先级，dev_layout 最先（开发态是最常见误触面）
+    check(UpdateRules::refusalReason(false, false) == QStringLiteral("dev_layout"),
           "refusalReason: precedence is dev_layout first");
 
-    // ---- ⑩a 残留清理的版本闸门：备份是旧版唯一副本，错删等于自毁 ----
-    check(UpdateRules::shouldCleanResidue(QStringLiteral("s17.12"), QStringLiteral("s17.12")),
-          "shouldCleanResidue: same version means the swap took effect, residue is safe to delete");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s17.12"), QStringLiteral("s17.11")),
-          "shouldCleanResidue: version mismatch NEVER deletes backups (they are the only working copy)");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s17.12"), QStringLiteral("s18.0")),
-          "shouldCleanResidue: a newer running version is also a mismatch, not 'close enough'");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s17.9"), QStringLiteral("s17.10")),
-          "shouldCleanResidue: patch-digit trap applies here too (no string equality shortcut)");
-    check(!UpdateRules::shouldCleanResidue(QString(), QStringLiteral("s17.12")),
-          "shouldCleanResidue: missing marker version refuses to delete");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s17.12"), QString()),
-          "shouldCleanResidue: missing running version refuses to delete");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("garbage"), QStringLiteral("garbage")),
-          "shouldCleanResidue: two identical garbage strings do not count as a match");
-    // 三段：这条是发 s17.13.1 之后最贵的一条。换到 .1 没生效时，备份是旧版可执行体的
-    // 唯一副本——若闸门只比前两段，`s17.13.1` 与 `s17.13` 会被判成同一个版本而把副本删掉。
-    check(UpdateRules::shouldCleanResidue(QStringLiteral("s17.13.1"), QStringLiteral("s17.13.1")),
-          "shouldCleanResidue: three-segment match cleans residue");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s17.13.1"), QStringLiteral("s17.13")),
-          "shouldCleanResidue: the third segment participates - s17.13 running is NOT the s17.13.1 swap");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s17.13"), QStringLiteral("s17.13.1")),
-          "shouldCleanResidue: and the other direction is a mismatch too");
-    check(UpdateRules::shouldCleanResidue(QStringLiteral("s17.13"), QStringLiteral("s17.13.0")),
-          "shouldCleanResidue: a zero third segment matches the two-segment spelling");
-    // 一段（s18）：闸门等值与跨形态补零，补丁位仍参与。
-    check(UpdateRules::shouldCleanResidue(QStringLiteral("s18"), QStringLiteral("s18")),
-          "shouldCleanResidue: single-segment match cleans residue");
-    check(UpdateRules::shouldCleanResidue(QStringLiteral("s18"), QStringLiteral("s18.0")),
-          "shouldCleanResidue: s18.0 running matches the single-segment s18 swap");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s18"), QStringLiteral("s18.1")),
-          "shouldCleanResidue: s18.1 running is NOT the s18 swap (patch participates)");
-    check(!UpdateRules::shouldCleanResidue(QStringLiteral("s18.1"), QStringLiteral("s18")),
-          "shouldCleanResidue: and the other direction is a mismatch too");
-
-    // ---- ⑩b 端点字符串：拼错的后果是「静默没有更新」，UI 上看不出来 ----
+    // ---- ⑦ 端点字符串：拼错的后果是「静默没有更新」，UI 上看不出来 ----
     check(UpdateRules::releaseApiUrl(QStringLiteral("mowangshuying/lite-harness"))
               == QStringLiteral("https://api.github.com/repos/mowangshuying/lite-harness/releases/latest"),
           "releaseApiUrl: canonical Releases endpoint for the shipped slug");
@@ -474,7 +300,7 @@ int tst_updaterules()
     check(UpdateRules::assetSizeOrUnknown(0) == -1 && UpdateRules::assetSizeOrUnknown(-5) == -1,
           "assetSizeOrUnknown: a missing size becomes -1, never 0 (0 would render a 100% instant progress)");
 
-    // ---- ⑩-b 进度分母判据（环与说明位文案共用，s17.12）----
+    // ---- ⑧ 进度分母判据（环与说明位文案共用，s17.12）----
     // 这条判据出错时不抛异常、不返回失败，只是把一个还在下的包显示成「已下完」或反过来。
     check(UpdateRules::progressPercentOrUnknown(50, 100) == 50,
           "progressPercentOrUnknown: a known denominator yields the plain percentage");
@@ -523,110 +349,6 @@ int tst_updaterules()
     // 真实包体尺寸：55,858,237 字节是本机实测 CI 资产大小，中途值必须落在 (0,100) 内。
     check(UpdateRules::progressPercentOrUnknown(27929118, 55858237) == 49,
           "progressPercentOrUnknown: a real asset size yields a plausible mid-download percentage");
-    // ---- ⑪ 待切换标记：内容来自磁盘，后果是删文件，必须最严 ----
-    check(UpdateRules::backupSuffix() == QStringLiteral(".update-backup"),
-          "backupSuffix: the literal is single-sourced (write side and cleanup side must agree)");
-    check(UpdateRules::isDeletableBackupPath(QStringLiteral("bin/lite-harness.exe.update-backup")),
-          "isDeletableBackupPath: a bin backup under a real directory is deletable");
-    check(UpdateRules::isDeletableBackupPath(QStringLiteral("plugins/platforms/qwindows.dll.update-backup")),
-          "isDeletableBackupPath: nested plugin backup is deletable");
-    check(!UpdateRules::isDeletableBackupPath(QStringLiteral("config/config.json.update-backup")),
-          "isDeletableBackupPath: a backup claiming to sit in the DATA ROOT is refused");
-    check(!UpdateRules::isDeletableBackupPath(QStringLiteral("log/app.log.update-backup")),
-          "isDeletableBackupPath: log/ backups refused");
-    check(!UpdateRules::isDeletableBackupPath(QStringLiteral("bin/lite-harness.exe")),
-          "isDeletableBackupPath: a live file without the backup suffix is never deleted");
-    check(!UpdateRules::isDeletableBackupPath(QStringLiteral("../outside.exe.update-backup")),
-          "isDeletableBackupPath: traversal backup refused");
-    check(!UpdateRules::isDeletableBackupPath(QStringLiteral("lite-harness.exe.update-backup")),
-          "isDeletableBackupPath: a bare filename with no top directory is refused");
-    check(!UpdateRules::isDeletableBackupPath(QString()),
-          "isDeletableBackupPath: empty path refused");
-    check(!UpdateRules::isDeletableBackupPath(QStringLiteral("C:/bin/x.exe.update-backup")),
-          "isDeletableBackupPath: absolute/drive form refused even with a valid suffix");
-
-    // 往返：写入与解析必须成对，否则下次启动读不回自己写的 marker，残留永远删不掉
-    QJsonObject markerJson;
-    const QStringList writtenBackups = {
-        QStringLiteral("bin/lite-harness.exe.update-backup"),
-        QStringLiteral("bin/Qt6Core.dll.update-backup"),
-    };
-    UpdateRules::writeMarker(&markerJson, QStringLiteral("s17.11"), QStringLiteral("s17.12"),
-                             QStringLiteral("lite-harness-s17.12-win64"), writtenBackups);
-    const UpdateRules::Marker roundtrip = UpdateRules::parseMarker(markerJson);
-    check(roundtrip.valid, "parseMarker: a freshly written marker round-trips as valid");
-    check(roundtrip.backups == writtenBackups,
-          "parseMarker: backup list survives the round trip in order (cleanup deletes exactly what swap made)");
-    check(roundtrip.toVersion == QStringLiteral("s17.12"), "parseMarker: target version preserved");
-    check(roundtrip.packageRoot == QStringLiteral("lite-harness-s17.12-win64"),
-          "parseMarker: package root preserved");
-    UpdateRules::writeMarker(nullptr, QStringLiteral("s17.11"), QStringLiteral("s17.12"),
-                             QStringLiteral("r"), writtenBackups); // 空指针不得崩
-
-    // 三段 marker：发 s17.13.1 之后 marker 里存的就是三段串。schema 版本**故意不升**——
-    // 已发布实例写的两段 marker 必须还能读（否则换体没生效时残留删不掉、备份被永久滞留），
-    // 兼容性靠 parseVersion 同时接受两种形态，而不是靠放宽 schema 闸门。
-    QJsonObject threeSegMarker;
-    UpdateRules::writeMarker(&threeSegMarker, QStringLiteral("s17.13"), QStringLiteral("s17.13.1"),
-                             QStringLiteral("lite-harness-s17.13.1-win64"), writtenBackups);
-    const UpdateRules::Marker threeSeg = UpdateRules::parseMarker(threeSegMarker);
-    check(threeSeg.valid,
-          "parseMarker: a three-segment marker round-trips valid without bumping the schema");
-    check(threeSeg.toVersion == QStringLiteral("s17.13.1"),
-          "parseMarker: three-segment target version preserved verbatim");
-    check(UpdateRules::shouldCleanResidue(threeSeg.toVersion, QStringLiteral("s17.13.1")),
-          "parseMarker + residue gate: the marker written for s17.13.1 unlocks cleanup on s17.13.1");
-
-    // 一段 marker（s18）：schema 同样不升——已发布实例写的两段/三段 marker 必须还能读，
-    // 兼容性靠 parseVersion 同时接受各形态，而不是靠放宽 schema 闸门。
-    QJsonObject oneSegMarker;
-    UpdateRules::writeMarker(&oneSegMarker, QStringLiteral("s17.13.1"), QStringLiteral("s18"),
-                             QStringLiteral("lite-harness-s18-win64"), writtenBackups);
-    const UpdateRules::Marker oneSeg = UpdateRules::parseMarker(oneSegMarker);
-    check(oneSeg.valid,
-          "parseMarker: a single-segment marker round-trips valid without bumping the schema");
-    check(oneSeg.toVersion == QStringLiteral("s18"),
-          "parseMarker: single-segment target version preserved verbatim");
-    check(UpdateRules::shouldCleanResidue(oneSeg.toVersion, QStringLiteral("s18")),
-          "parseMarker + residue gate: the marker written for s18 unlocks cleanup on s18");
-
-    // 作废路径：任一异常 → 整体 invalid（绝不部分照办）
-    QJsonObject tampered = markerJson;
-    QJsonArray badList = tampered.value(QStringLiteral("backups")).toArray();
-    badList.append(QStringLiteral("config/config.json.update-backup")); // 夹带一条数据根路径
-    tampered[QStringLiteral("backups")] = badList;
-    check(!UpdateRules::parseMarker(tampered).valid,
-          "parseMarker: ONE undeletable entry invalidates the WHOLE marker (never partially obeyed)");
-
-    QJsonObject wrongSchema = markerJson;
-    wrongSchema[QStringLiteral("schema")] = UpdateRules::markerSchemaVersion() + 1;
-    check(!UpdateRules::parseMarker(wrongSchema).valid,
-          "parseMarker: unknown schema version is refused, not guessed forward");
-
-    QJsonObject badTo = markerJson;
-    badTo[QStringLiteral("to")] = QStringLiteral("garbage");
-    check(!UpdateRules::parseMarker(badTo).valid,
-          "parseMarker: unparsable target version invalidates the marker");
-
-    QJsonObject badFrom = markerJson;
-    badFrom[QStringLiteral("from")] = QStringLiteral("not-a-version");
-    check(!UpdateRules::parseMarker(badFrom).valid,
-          "parseMarker: a present-but-malformed from version invalidates the marker");
-
-    QJsonObject noBackups = markerJson;
-    noBackups[QStringLiteral("backups")] = QJsonArray();
-    check(!UpdateRules::parseMarker(noBackups).valid,
-          "parseMarker: an empty backup list is anomalous, not 'nothing to clean'");
-
-    check(!UpdateRules::parseMarker(QJsonObject()).valid,
-          "parseMarker: absent/empty object is invalid (fail-closed on missing marker)");
-
-    QJsonObject nonStringBackups = markerJson;
-    QJsonArray numeric;
-    numeric.append(123);
-    nonStringBackups[QStringLiteral("backups")] = numeric;
-    check(!UpdateRules::parseMarker(nonStringBackups).valid,
-          "parseMarker: non-string backup entries are refused, not stringified into a path");
 
     return TestHarness::failCount() - failBefore;
 }

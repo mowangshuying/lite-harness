@@ -1054,7 +1054,7 @@ void UpdateSettingCard::retranslate()
     setTitleInfo(tr("版本更新"), QString());
     m_checkButton->setText(tr("检查更新"));
     m_applyButton->setText(tr("下载并更新"));
-    m_restartButton->setText(tr("重启"));
+    m_restartButton->setText(tr("安装并重启"));
     applyStatus(); // 状态文案由令牌重生成，不在这里另拼一套
 }
 
@@ -1075,8 +1075,6 @@ void UpdateSettingCard::startUpdateCheck(bool forced)
     m_applyButton->setEnabled(false);
     applyStatus();
     m_restartButton->setEnabled(false);
-    // m_swapApplied 刻意不复位：换体已落盘时再检查→再下载→再点重启，若旗标被清掉就会
-    // 二次 applySwap——其改名腾位步先 remove(backup)，删掉的正是旧版可执行体的唯一副本。
     m_updateManager->checkLatest();
 }
 
@@ -1099,24 +1097,18 @@ QString UpdateSettingCard::statusText() const
     }
     if (token == QLatin1String("verifying"))
         return tr("正在校验 SHA256…");
-    if (token == QLatin1String("extracting"))
-        return tr("校验通过，正在解包…");
-    if (token == QLatin1String("swapping"))
-        return tr("正在换体…");
-    if (token == QLatin1String("ready_to_restart"))
-        // 换体未做、重启未问：说清「点重启才落盘」，不写成已更新。
-        return tr("已就绪，点击重启完成更新（%1）").arg(m_remoteTag);
-    if (token == QLatin1String("restart_pending"))
-        // 换体已成功，只是重启被取消或没拉起来。说成「更新失败」会诱导用户重装，是更坏的结果。
-        return tr("已更新到 %1，重启后生效").arg(m_remoteTag);
+    if (token == QLatin1String("ready_to_install"))
+        // 安装包已校验、安装未跑：说清「点安装才生效」，不写成已更新。
+        return tr("已就绪，点击安装并重启（%1，需管理员授权）").arg(m_remoteTag);
+    if (token == QLatin1String("installing"))
+        // 安装器已提权拉起、本实例正在退出——终态文案，进程马上就没。
+        return tr("正在安装 %1，应用将自动重启").arg(m_remoteTag);
 
     // 失败态：每条都给得出「为什么」，绝不与「已是最新」共用一句文案。
     if (token == QLatin1String("dev_layout"))
         return tr("开发态构建，已禁用");
     if (token == QLatin1String("no_config_root"))
         return tr("未找到数据根 config，已拒绝");
-    if (token == QLatin1String("read_only_install"))
-        return tr("安装目录不可写，无法更新");
     if (token == QLatin1String("bad_repo_slug"))
         return tr("更新源配置有误");
     if (token == QLatin1String("no_win64_asset"))
@@ -1124,25 +1116,19 @@ QString UpdateSettingCard::statusText() const
     if (token == QLatin1String("no_digest"))
         return tr("发布缺少 SHA256 校验和，已拒绝");
     if (token == QLatin1String("digest_mismatch"))
-        return tr("校验和不匹配，已丢弃未换体");
-    if (token == QLatin1String("package_layout_rejected"))
-        return tr("包内路径越界，已拒绝换体");
-    if (token == QLatin1String("another_instance_swapping"))
-        return tr("另一个实例正在换体，稍后再试");
-    if (token == QLatin1String("pending_marker"))
-        return tr("存在未完成的更新残留，已拒绝换体（请先重启完成上一次更新）");
-    if (token == QLatin1String("swap_declined"))
-        return tr("已暂存未换体，可重试");
+        return tr("校验和不匹配，已丢弃未安装");
+    if (token == QLatin1String("installer_declined"))
+        return tr("安装已取消（未授予管理员权限），可直接重试");
+    if (token == QLatin1String("exit_guard_cancelled"))
+        return tr("安装器已在运行，退出被取消——装完后请手动重启应用");
+    if (token == QLatin1String("installer_missing"))
+        return tr("安装包丢失，请重新下载");
     if (token.startsWith(QLatin1String("network:")))
         return tr("检查失败：%1").arg(token.section(QLatin1Char(':'), 1).trimmed());
     if (token.startsWith(QLatin1String("download:")))
         return tr("下载中断：%1").arg(token.section(QLatin1Char(':'), 1).trimmed());
     if (token.startsWith(QLatin1String("open_failed:")))
         return tr("暂存文件写入失败：%1").arg(token.section(QLatin1Char(':'), 1).trimmed());
-    if (token.startsWith(QLatin1String("rename_failed:")) || token.startsWith(QLatin1String("copy_failed:")))
-        return tr("换体失败已回滚（%1）").arg(token.section(QLatin1Char(':'), 1).trimmed());
-    if (token.startsWith(QLatin1String("tar_")))
-        return tr("解包失败（%1）未换体").arg(token);
     if (token == QLatin1String("cancelled"))
         return tr("已取消");
     if (token.isEmpty())
@@ -1164,14 +1150,8 @@ void UpdateSettingCard::applyStatus()
     //    不落盘，好包被误报校验和不匹配（管理器侧另有 busy 卫兵兜底）。
     const QString &token = m_stateToken;
     const bool busy = token == QLatin1String("checking") || token == QLatin1String("downloading")
-                      || token == QLatin1String("verifying") || token == QLatin1String("extracting")
-                      || token == QLatin1String("swapping");
+                      || token == QLatin1String("verifying") || token == QLatin1String("installing");
     m_checkButton->setEnabled(!busy);
-    // ② 已换体则「重启」恒可点：换体已落盘、只差一次重启，任何后续检查/下载/失败
-    //    都不该把这条唯一生效通路关掉（此前 startUpdateCheck 无条件禁它，检查一失败
-    //    用户就在 UI 上无路可走，只能手动关程序）。
-    if (m_swapApplied)
-        m_restartButton->setEnabled(true);
 }
 
 void UpdateSettingCard::applyProgressRing()
@@ -1229,11 +1209,8 @@ void UpdateSettingCard::onStageChanged(UpdateManager::Stage stage, const QString
     case UpdateManager::Stage::Checking:    m_stateToken = QStringLiteral("checking"); break;
     case UpdateManager::Stage::Downloading: m_stateToken = QStringLiteral("downloading"); break;
     case UpdateManager::Stage::Verifying:   m_stateToken = QStringLiteral("verifying"); break;
-    case UpdateManager::Stage::Extracting:  m_stateToken = QStringLiteral("extracting"); break;
-    case UpdateManager::Stage::Swapping:    m_stateToken = QStringLiteral("swapping"); break;
-    case UpdateManager::Stage::Swapped:
-    case UpdateManager::Stage::Restarting:  m_stateToken = QStringLiteral("restart_pending"); break;
-    case UpdateManager::Stage::ReadyToSwap: return; // 紧接着的 onStaged 会落文案，这里不抢
+    case UpdateManager::Stage::ReadyToInstall: return; // 紧接着的 onStaged 会落文案，这里不抢
+    case UpdateManager::Stage::Installing:  m_stateToken = QStringLiteral("installing"); break;
     case UpdateManager::Stage::Failed:      return; // 同上：staged / checkFinished 负责出话
     case UpdateManager::Stage::Idle:        return;
     }
@@ -1258,8 +1235,8 @@ void UpdateSettingCard::onProgressChanged(qint64 received, qint64 total)
 
 void UpdateSettingCard::handleApplyClicked()
 {
-    // 这一步只做「下载 + 校验 + 解包到暂存区」，全程可弃、不碰安装树，所以不必再确认；
-    // 唯一不可逆的换体留在 onStaged 里问。
+    // 这一步只做「下载 + 校验」，全程可弃、不碰安装树，所以不必再确认；
+    // 唯一不可逆的提权安装留在 handleRestartClicked 里问。
     m_stateToken = QStringLiteral("downloading");
     m_progressText.clear();
     // 这里也必须清样本，不能只靠 startUpdateCheck 那次：失败重试路径（onStaged 把按钮放回来
@@ -1270,8 +1247,6 @@ void UpdateSettingCard::handleApplyClicked()
     m_applyButton->setEnabled(false); // 下载期禁用防重入（常驻可见，不收起）
     applyStatus();
     m_restartButton->setEnabled(false);
-    // m_swapApplied 不复位，理由同 startUpdateCheck：旗标只随换体成功置 true，
-    // 进程存活期内没有任何路径使它「为 true 但实际未换体」，复位只会放行二次换体。
     m_updateManager->stageUpdate(m_updateManager->remoteAssetUrl(),
                                  m_updateManager->remoteDigest(),
                                  m_updateManager->remoteSize());
@@ -1290,9 +1265,9 @@ void UpdateSettingCard::onStaged(bool ok, const QString &error)
         return;
     }
 
-    // 下载、校验、解包都过了：换体是唯一不可逆步骤，不自动执行，也不自动弹框。
-    // 重启按钮在这里解禁——常态禁用（未下载完成不可点），staged 后由用户主动点击触发确认框。
-    m_stateToken = QStringLiteral("ready_to_restart");
+    // 下载与校验都过了：提权安装是唯一不可逆步骤，不自动执行，也不自动弹框。
+    // 「安装并重启」按钮在这里解禁——常态禁用（未下载完成不可点），staged 后由用户主动点击触发确认框。
+    m_stateToken = QStringLiteral("ready_to_install");
     m_applyButton->setEnabled(false);
     m_restartButton->setEnabled(true);
     applyStatus();
@@ -1306,50 +1281,48 @@ void UpdateSettingCard::handleRestartClicked()
     QWidget *anchor = window();
     if (!anchor) {
         // FluMessageBox 的约定是 parent 不可为 null（构造里直接 m_parentWidget->size()）。
-        m_stateToken = QStringLiteral("restart_pending");
+        // 无锚点时跳过确认框直接走安装器（runInstaller 内同样跳过 close 守卫，只剩 qApp->exit）。
+        QString failure;
+        if (!m_updateManager->runInstaller(nullptr, &failure))
+            m_stateToken = failure;
         applyStatus();
         return;
     }
-    // 换体是否已落盘决定问法：已换体时只问重启，绝不重跑 applySwap——暂存目录在换体末尾已被
-    // removeRecursively，重跑必 copy_failed 触发回滚，把已换好的新体删掉、把旧体改回原位。
-    const QString info = m_swapApplied
-        ? tr("%1 已换体，重启后生效，重启会中断未完成的回合。现在重启？").arg(m_remoteTag)
-        : tr("%1 已下载并校验通过，换体后需重启生效，重启会中断未完成的回合。现在更新并重启？")
-              .arg(m_remoteTag);
-    FluMessageBox box(tr("更新已就绪"), info, anchor);
-    // 默认键钉「取消」：与 LiteHarness::closeEvent 同一条数据丢失防线——FluMessageBox 不给按钮
-    // 设默认键，裸用回车会命中排首位的「确定」。
+    // 提权安装是唯一不可逆步骤：确认框必须把三个后果说全——要管理员授权（UAC）、本应用
+    // 立即退出、装完自动重启。默认键钉「取消」：与 closeEvent 同一条数据丢失防线——
+    // FluMessageBox 不给按钮设默认键，裸用回车会命中排首位的「确定」。
+    FluMessageBox box(tr("安装并重启"),
+                      tr("%1 已下载并校验通过。点「确定」后将请求管理员授权，本应用随即退出，"
+                         "安装完成后自动重启；未完成的回合会被中断。现在安装？").arg(m_remoteTag),
+                      anchor);
     if (auto *cancel = box.findChild<FluPushButton *>())
         cancel->setDefault(true);
     if (box.exec() != QDialog::Accepted) {
-        // 取消时的令牌必须按 m_swapApplied 分流，不能一律 swap_declined：已换体后那句
-        // 「已暂存未换体，可重试」与实际状态相反，会把用户引向重装或再点「下载并更新」，
-        // 而这条路径上重跑 stageUpdate 只是白下一遍——实际只差一次重启。
-        m_stateToken = m_swapApplied ? QStringLiteral("restart_pending")
-                                     : QStringLiteral("swap_declined");
+        // 用户没点安装：安装包仍在校验位，令牌回 ready_to_install，按钮保持可点——
+        // 不存在「已换体只差重启」的中间态（换体形态已随 zip 一起退役），无需分流话术。
+        m_stateToken = QStringLiteral("ready_to_install");
         applyStatus();
         return;
     }
 
-    if (!m_swapApplied) {
-        QString failure;
-        if (!m_updateManager->applySwap(&failure)) {
-            m_stateToken = failure;
-            m_applyButton->setEnabled(false);
-            m_restartButton->setEnabled(false);
-            applyStatus();
-            return;
-        }
-        m_swapApplied = true;
-    }
-    m_applyButton->setEnabled(false);
-    // 重启被主窗口 close() 守卫挡下（有回合在跑且用户不退出）时保持可点：换体与 marker 已在位，
-    // 用户可再点一次；下次正常启动也会由 cleanupResidueAtStartup 收尾。
-    m_restartButton->setEnabled(true);
-    if (!m_updateManager->requestRestartAfterSwap(window())) {
-        m_stateToken = QStringLiteral("restart_pending");
+    QString failure;
+    if (!m_updateManager->runInstaller(window(), &failure)) {
+        // UAC 被拒/守卫取消：stage 未变（仍 ReadyToInstall），「安装并重启」保持可点直接重试，
+        // 不必重下载；installer_missing/not_staged：状态机已落 Failed，须重新走「下载并更新」。
+        m_stateToken = failure;
+        const bool retryInstall = failure == QLatin1String("installer_declined")
+                                  || failure == QLatin1String("exit_guard_cancelled");
+        m_restartButton->setEnabled(retryInstall);
+        m_applyButton->setEnabled(!retryInstall);
         applyStatus();
+        return;
     }
+    // 安装器已提权拉起，qApp->exit(932) 已在管理器里发起——这里只落终态文案，事件循环
+    // 随即收束。能走到下一行的前提是守卫取消（runInstaller 返回 false），故此处恒为成功路径。
+    m_stateToken = QStringLiteral("installing");
+    m_applyButton->setEnabled(false);
+    m_restartButton->setEnabled(false);
+    applyStatus();
 }
 
 void SettingsPage::showEvent(QShowEvent *event)

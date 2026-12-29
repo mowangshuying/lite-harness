@@ -136,7 +136,7 @@
 <context>
     <name>ChatSessionPage</name>
     <message>
-        <location filename="../src/ChatSessionPage.cpp" line="+111"/>
+        <location filename="../src/ChatSessionPage.cpp" line="+118"/>
         <source>这个会话还没有消息</source>
         <translation>This session has no messages yet</translation>
     </message>
@@ -225,13 +225,13 @@ Output:
     </message>
     <message>
         <location line="+120"/>
-        <location line="+130"/>
+        <location line="+169"/>
         <location line="+19"/>
         <source>处理中…</source>
         <translation>Working…</translation>
     </message>
     <message>
-        <location line="-127"/>
+        <location line="-161"/>
         <source>清空会话消息</source>
         <translation>Clear Session Messages</translation>
     </message>
@@ -251,7 +251,7 @@ Output:
         <translation>Messages and context have been fully cleared.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+54"/>
         <source>历史加载失败</source>
         <translation>Failed to Load History</translation>
     </message>
@@ -261,7 +261,7 @@ Output:
         <translation>Session history could not be read, so the session opened empty. The file may be corrupted or held by another program.</translation>
     </message>
     <message>
-        <location line="+589"/>
+        <location line="+650"/>
         <source>新会话</source>
         <translation>New Session</translation>
     </message>
@@ -1206,7 +1206,7 @@ No consumption recorded</translation>
     <message>
         <location filename="../src/SendMsgButton.cpp" line="+19"/>
         <location line="+1"/>
-        <location line="+17"/>
+        <location line="+24"/>
         <location line="+1"/>
         <source>发送</source>
         <translation>Send</translation>
@@ -1442,54 +1442,54 @@ No consumption recorded</translation>
     <name>SettingsPage</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="+496"/>
-        <location line="+673"/>
+        <location line="+650"/>
         <source>外观与行为</source>
         <translation>Appearance &amp; Behavior</translation>
     </message>
     <message>
-        <location line="-667"/>
-        <location line="+669"/>
+        <location line="-644"/>
+        <location line="+646"/>
         <source>应用主题</source>
         <translation>App theme</translation>
     </message>
     <message>
-        <location line="-669"/>
-        <location line="+669"/>
+        <location line="-646"/>
+        <location line="+646"/>
         <source>选择应用显示的主题。</source>
         <translation>Select which theme to display.</translation>
     </message>
     <message>
-        <location line="-667"/>
-        <location line="+668"/>
+        <location line="-644"/>
+        <location line="+645"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
-        <location line="-667"/>
-        <location line="+668"/>
+        <location line="-644"/>
+        <location line="+645"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
-        <location line="-667"/>
-        <location line="+668"/>
+        <location line="-644"/>
+        <location line="+645"/>
         <source>AtomOneDark</source>
         <translation>AtomOneDark</translation>
     </message>
     <message>
-        <location line="-636"/>
-        <location line="+638"/>
+        <location line="-613"/>
+        <location line="+615"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location line="-638"/>
-        <location line="+638"/>
+        <location line="-615"/>
+        <location line="+615"/>
         <source>选择界面显示的语言。</source>
         <translation>Select which language to display.</translation>
     </message>
     <message>
-        <location line="-623"/>
+        <location line="-596"/>
         <source>语言设置</source>
         <translation>Language Settings</translation>
     </message>
@@ -1500,120 +1500,120 @@ No consumption recorded</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+612"/>
+        <location line="+585"/>
         <source>工作目录</source>
         <translation>Working Directory</translation>
     </message>
     <message>
-        <location line="-599"/>
-        <location line="+603"/>
+        <location line="-572"/>
+        <location line="+576"/>
         <source>上下文</source>
         <translation>Context</translation>
     </message>
     <message>
-        <location line="-590"/>
-        <location line="+594"/>
+        <location line="-563"/>
+        <location line="+567"/>
         <source>最大轮次</source>
         <translation>Max Rounds</translation>
     </message>
     <message>
-        <location line="-580"/>
-        <location line="+584"/>
+        <location line="-553"/>
+        <location line="+557"/>
         <source>权限</source>
         <translation>Permissions</translation>
     </message>
     <message>
-        <location line="-580"/>
-        <location line="+581"/>
+        <location line="-553"/>
+        <location line="+554"/>
         <source>工具执行权限审批</source>
         <translation>Tool Execution Approval</translation>
     </message>
     <message>
-        <location line="-581"/>
-        <location line="+581"/>
+        <location line="-554"/>
+        <location line="+554"/>
         <source>命中询问规则时是否需要你批准。</source>
         <translation>Whether a tool call that hits an ask rule needs your approval.</translation>
     </message>
     <message>
-        <location line="-579"/>
-        <location line="+580"/>
+        <location line="-552"/>
+        <location line="+553"/>
         <source>关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny 策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。</source>
         <translation>When off, tools run directly without an approval card. The bash deny list, workflow deny policies and workspace-escape checks are unaffected. Takes effect on the next tool call; no restart needed.</translation>
     </message>
     <message>
-        <location line="-578"/>
-        <location line="+580"/>
+        <location line="-551"/>
+        <location line="+553"/>
         <source>需要审批</source>
         <translation>Requires approval</translation>
     </message>
     <message>
-        <location line="-579"/>
-        <location line="+580"/>
+        <location line="-552"/>
+        <location line="+553"/>
         <source>无需审批</source>
         <translation>No approval needed</translation>
     </message>
     <message>
-        <location line="-561"/>
-        <location line="+564"/>
+        <location line="-534"/>
+        <location line="+537"/>
         <source>联网搜索</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-560"/>
-        <location line="+561"/>
+        <location line="-533"/>
+        <location line="+534"/>
         <source>搜索服务</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-561"/>
-        <location line="+561"/>
+        <location line="-534"/>
+        <location line="+534"/>
         <source>web_search 工具使用的搜索后端。</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-557"/>
-        <location line="+558"/>
+        <location line="-530"/>
+        <location line="+531"/>
         <source>未配置（默认项）走本机 open-websearch daemon，需先执行 `open-websearch serve`；Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。</source>
         <translation>Unset (the default) uses the local open-websearch daemon, which you must start first with `open-websearch serve`; Brave / Tavily also need the search API Key below, and SearXNG also needs the service endpoint below.</translation>
     </message>
     <message>
-        <location line="-555"/>
-        <location line="+558"/>
+        <location line="-528"/>
+        <location line="+531"/>
         <source>默认（open-websearch）</source>
         <translation>Default (open-websearch)</translation>
     </message>
     <message>
-        <location line="-509"/>
-        <location line="+516"/>
+        <location line="-482"/>
+        <location line="+489"/>
         <source>模型服务</source>
         <translation>Model Service</translation>
     </message>
     <message>
-        <location line="-495"/>
-        <location line="+500"/>
+        <location line="-468"/>
+        <location line="+473"/>
         <source>更新</source>
         <translation>Update</translation>
     </message>
     <message>
-        <location line="-488"/>
-        <location line="+494"/>
+        <location line="-461"/>
+        <location line="+467"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location line="-489"/>
+        <location line="-462"/>
         <source>lite-harness</source>
         <translation>lite-harness</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+489"/>
+        <location line="+462"/>
         <source>@2026 lite harness. 保留所有权利。</source>
         <translation>@2026 lite harness. All rights reserved.</translation>
     </message>
     <message>
-        <location line="-477"/>
-        <location line="+479"/>
+        <location line="-450"/>
+        <location line="+452"/>
         <source>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</source>
         <translation>LiteHarness is a lightweight C++ coding-agent harness that fills the gap of harness implementations in the C++ ecosystem. As a hands-on learning project, it demonstrates step by step how to build a harness from scratch with Qt and modern C++.</translation>
     </message>
@@ -1709,12 +1709,12 @@ No consumption recorded</translation>
 <context>
     <name>ThinkingBlock</name>
     <message>
-        <location filename="../src/ThinkingBlock.cpp" line="+61"/>
+        <location filename="../src/ThinkingBlock.cpp" line="+62"/>
         <source>已完成思考</source>
         <translation>Thinking complete</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+84"/>
         <source>思考中</source>
         <translation>Thinking</translation>
     </message>
@@ -1785,7 +1785,7 @@ No consumption recorded</translation>
     <message>
         <location line="+2"/>
         <source>已恢复</source>
-        <translation type="unfinished"></translation>
+        <translation>Restored</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -1795,7 +1795,7 @@ No consumption recorded</translation>
     <message>
         <location line="+2"/>
         <source>已检索</source>
-        <translation type="unfinished"></translation>
+        <translation>Retrieved</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -1941,7 +1941,7 @@ No consumption recorded</translation>
     <message>
         <location line="+2"/>
         <source>恢复失败</source>
-        <translation type="unfinished"></translation>
+        <translation>Restore failed</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -1951,7 +1951,7 @@ No consumption recorded</translation>
     <message>
         <location line="+2"/>
         <source>检索失败</source>
-        <translation type="unfinished"></translation>
+        <translation>Retrieval failed</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -2064,7 +2064,7 @@ No consumption recorded</translation>
         <translation>──── Subagent final result ────</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+43"/>
         <source>子代理执行中</source>
         <translation>Subagent running</translation>
     </message>
@@ -2074,7 +2074,7 @@ No consumption recorded</translation>
         <translation>Turn %1</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+42"/>
         <source>已中断</source>
         <translation>Interrupted</translation>
     </message>
@@ -2110,7 +2110,7 @@ No consumption recorded</translation>
         <translation>Teammate %1 idle</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+57"/>
         <source>队友 %1 已交付</source>
         <translation>Teammate %1 delivered</translation>
     </message>
@@ -2148,7 +2148,7 @@ No consumption recorded</translation>
 <context>
     <name>UpdateSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-460"/>
+        <location filename="../src/SettingsPage.cpp" line="-433"/>
         <location line="+68"/>
         <source>版本更新</source>
         <translation>Version Update</translation>
@@ -2167,12 +2167,17 @@ No consumption recorded</translation>
     </message>
     <message>
         <location line="-60"/>
-        <location line="+61"/>
         <source>重启</source>
         <translation>Restart</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+61"/>
+        <location line="+237"/>
+        <source>安装并重启</source>
+        <translation>Install &amp;&amp; Restart</translation>
+    </message>
+    <message>
+        <location line="-206"/>
         <source>正在检查更新…</source>
         <translation>Checking for updates…</translation>
     </message>
@@ -2202,27 +2207,42 @@ No consumption recorded</translation>
         <translation>Verifying SHA256…</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>校验通过，正在解包…</source>
-        <translation>Verification passed, unpacking…</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>正在换体…</source>
-        <translation>Swapping files…</translation>
+        <location line="+3"/>
+        <source>已就绪，点击安装并重启（%1，需管理员授权）</source>
+        <translation>Ready. Click "Install &amp;&amp; Restart" to apply (%1, admin approval required)</translation>
     </message>
     <message>
         <location line="+3"/>
-        <source>已就绪，点击重启完成更新（%1）</source>
-        <translation>Ready - click Restart to apply the update (%1)</translation>
+        <source>正在安装 %1，应用将自动重启</source>
+        <translation>Installing %1 - the app will restart automatically</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>已更新到 %1，重启后生效</source>
-        <translation>Updated to %1; restart to apply</translation>
+        <location line="+14"/>
+        <source>校验和不匹配，已丢弃未安装</source>
+        <translation>Checksum mismatch, package discarded without installing</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
+        <source>安装已取消（未授予管理员权限），可直接重试</source>
+        <translation>Installation cancelled (admin permission not granted) - you can retry directly</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>安装器已在运行，退出被取消——装完后请手动重启应用</source>
+        <translation>The installer is already running and the exit was cancelled - please restart the app manually after the installation finishes</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>安装包丢失，请重新下载</source>
+        <translation>Installer package missing, please download again</translation>
+    </message>
+    <message>
+        <location line="+170"/>
+        <source>%1 已下载并校验通过。点「确定」后将请求管理员授权，本应用随即退出，安装完成后自动重启；未完成的回合会被中断。现在安装？</source>
+        <translation>%1 has been downloaded and verified. Choosing OK will request admin approval; the app then exits and restarts automatically once the installation finishes. In-progress turns will be interrupted. Install now?</translation>
+    </message>
+    <message>
+        <location line="-186"/>
         <source>开发态构建，已禁用</source>
         <translation>Disabled in a dev build</translation>
     </message>
@@ -2230,11 +2250,6 @@ No consumption recorded</translation>
         <location line="+2"/>
         <source>未找到数据根 config，已拒绝</source>
         <translation>Rejected: data root config not found</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>安装目录不可写，无法更新</source>
-        <translation>Install directory is not writable; cannot update</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -2252,32 +2267,7 @@ No consumption recorded</translation>
         <translation>Rejected: release has no SHA256 checksum</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>校验和不匹配，已丢弃未换体</source>
-        <translation>Checksum mismatch; discarded, no swap</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>包内路径越界，已拒绝换体</source>
-        <translation>Rejected swap: a package path escapes the target directory</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>另一个实例正在换体，稍后再试</source>
-        <translation>Another instance is swapping; try again later</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>存在未完成的更新残留，已拒绝换体（请先重启完成上一次更新）</source>
-        <translation>Unfinished update residue exists; swap refused (restart to complete the previous update first)</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>已暂存未换体，可重试</source>
-        <translation>Staged but not swapped; you can retry</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+10"/>
         <source>检查失败：%1</source>
         <translation>Check failed: %1</translation>
     </message>
@@ -2290,16 +2280,6 @@ No consumption recorded</translation>
         <location line="+2"/>
         <source>暂存文件写入失败：%1</source>
         <translation>Failed to write the staged file: %1</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>换体失败已回滚（%1）</source>
-        <translation>Swap failed and was rolled back (%1)</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>解包失败（%1）未换体</source>
-        <translation>Extraction failed (%1); no swap</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -2321,26 +2301,11 @@ No consumption recorded</translation>
         <source>状态</source>
         <translation>Status</translation>
     </message>
-    <message>
-        <location line="+159"/>
-        <source>%1 已换体，重启后生效，重启会中断未完成的回合。现在重启？</source>
-        <translation>%1 has been swapped. It takes effect after a restart, which will interrupt any unfinished turn. Restart now?</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>更新已就绪</source>
-        <translation>Update Ready</translation>
-    </message>
-    <message>
-        <location line="-2"/>
-        <source>%1 已下载并校验通过，换体后需重启生效，重启会中断未完成的回合。现在更新并重启？</source>
-        <translation>%1 has been downloaded and verified. The swap takes effect after a restart, which will interrupt any unfinished turn. Update and restart now?</translation>
-    </message>
 </context>
 <context>
     <name>WebSearchEndpointSettingCard</name>
     <message>
-        <location line="-749"/>
+        <location line="-579"/>
         <location line="+27"/>
         <source>服务端点</source>
         <translation></translation>
