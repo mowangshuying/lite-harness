@@ -2981,3 +2981,13 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **CPack NSIS 转义链终态（四坑，全部实测）**：CPack 写 CPackConfig.cmake 时**原样写出值**，cpack 读回再按 CMake 规则解一遍——① 引号写 `\\\"`（值 `\"`，读回 `"`）；② 反斜杠给一层会被 `\c`/`\n` 当转义吃掉并把 set 串提前截断，必须**双写**（值两个、读回一个）；③ NSIS 注释用 `#` 不用 `;`（CMake 列表分隔符）；④ NSIS `!include` 不认正斜杠绝对路径（could not find），且 .nsh 注释只认 `;`/`#`（`//` 第 1 行即报错）。**终版方案**：两段多行 NSIS 片段移入 `cmake/nsis/{pre,post}install.nsh`（原生语法、不经转义链），EXTRA 串只剩 `!include` 行——路径经 `file(TO_NATIVE_PATH)` 取反斜杠形态后 `string(REPLACE "\\" "\\\\")` 逐个双写，引号沿用 `\\\"`。独立探针（include 放 Section 内，与 project.nsi 762/843 行同上下文）实证：makensis 零错误、静默安装 exit 0、`$INSTDIR\{config,log}` 正确、四个怪目录全无、`BUILTIN\Users:(OI)(CI)(M)` 落位并被 config 继承。
 - **本机实测（s19.6 候选包）**：全量 Release 构建 0 真错误（exe 17:50:45）；ctest `100% tests passed`、tests.exe EXIT=0、`updaterules pass=116 fail=0`；UTF-16 探针 exe 内 `s19.6` 命中 1、`s19.5` 零残留；cpack 出 `lite-harness-s19.6-win64.exe` **50,188,065 字节**，SHA256 `334395fa2872bba2a20246d670f6be7f62968f85d2f908fbf2423f35c1ca3c2f`（本地包，CI 资产另记）；project.nsi 762/843 两处 `!include` 为反斜杠路径。用户机器上缺陷产物已清（两个空目录删除；`C:\Program Files\log` 含 1 个应用日志文件未动，待用户处置）。
 - **发布登记**：s19.6 = 阶段 s19 内第五个补丁发布版，首个仅安装包版本；main CI / tag CI 结果与 CI 资产 digest 见下条登记。
+
+
+## 发布登记：s19.6（首个仅安装包版本，三缺陷修复随发布落地）
+
+- **发布物**：tag `s19.6`（附注，`--cleanup=verbatim`，正文 699 字符逐字读回校验通过、无 H1、两个 H3 齐），指向 `9bcb94f`（`chore(release): bump s19.5 → s19.6`）。main CI run 52496663038 `success` 后 push tag；tag CI run 52499669005 结果：`completed / success`。
+- **CI 资产（自更新权威 digest）**：`lite-harness-s19.6-win64.exe` 49,261,483 字节，SHA256 185f5e27925db776ed576129866cbba9c5760797353a92f546deec5b31cb86f2。本地包 50,188,065 字节 / SHA256 `334395fa2872bba2a20246d670f6be7f62968f85d2f908fbf2423f35c1ca3c2f`，与 CI 产物分开登记（CI 为准）。
+- **版本面**：15 处 bump 全落（`s19.5` 仅存历史语境）；UTF-16 探针 exe 内 `s19.6` 命中 1、`s19.5` 零残留。
+- **随发布落地的三缺陷修复**：见上条「缺陷登记」——打包只收 Unspecified 组件、NSIS 片段移入 `cmake/nsis/*.nsh` 经 `!include`（反斜杠路径 + 引号双转义）、日志目录 CWD 钉到 exe 目录。
+- **submodule 指针终态**：`HEAD` / `origin/main` / `s19.6` 三处 `thirdparty/FluentUI` 指针一致（发布闸门，本批无 fork 侧改动）。
+- **验证链**：全量 Release 构建 0 真错误；ctest `100% tests passed`、`updaterules pass=116 fail=0`；nshprobe（include 置于 Section 内，与 project.nsi 762/843 行同上下文）静默安装 exit 0、`$INSTDIR\{config,log}` 正确、四个怪目录全无、`BUILTIN\Users:(OI)(CI)(M)` 落位并被 config 继承；P0 启动烟雾 CWD 钉到别处后日志落 `build/log`（243→244）、CWD 相对 `../log` 未产生。
