@@ -82,6 +82,11 @@ int main(int argc, char *argv[])
     // __init 内部路径写死 "../log/<时间戳>.log"（相对 CWD，即 exe 目录的上一级），
     // 而 QFile::open 不建目录：目录缺失 → open 失败 → 它连 handler 都不装、静默全丢。
     // 故先按同一路径 mkpath 兜底；不改第三方源码（仓内惯例）。
+    // CWD 先钉到 exe 目录：`../log` 是相对 CWD 的，zip 时代从 bin 双击 CWD 恰好是 exe 目录故
+    // 落 `<包根>/log`；安装版经快捷方式/安装器完成页拉起时 CWD 是任意的（首个安装版实测落到
+    // `C:\Program Files\log`，因继承安装器提权才建得进去）。钉 CWD 后日志恒落
+    // `<exe 目录>/../log` = 安装目录下 log/，与安装器预建并授权的目录同一落点。
+    QDir::setCurrent(QCoreApplication::applicationDirPath());
     QDir().mkpath(QStringLiteral("../log"));
     FluLogUtils::__init();
 
@@ -98,7 +103,7 @@ int main(int argc, char *argv[])
         qWarning() << "config: uiFontScale" << fontScaleRaw << "is out of range, fallback to" << fontScalePercent;
 
     // 版本号进运行时：LITE_VERSION 宏由 CMake target_compile_definitions 注入
-    // （= project VERSION 拼 s 前缀，唯一真源，如 "s19.5"），供设置页等展示点取用
+    // （= project VERSION 拼 s 前缀，唯一真源，如 "s19.6"），供设置页等展示点取用
     QCoreApplication::setApplicationVersion(QStringLiteral(LITE_VERSION));
 
     // i18n 第八轮：translator 须在任何窗口构造前装载，控件构造期 tr() 即取目标

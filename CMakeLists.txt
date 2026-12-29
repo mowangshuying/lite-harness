@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s19.5）：CMake project VERSION 只收数字点分，故存数字段 19.5，
+# 版本号与阶段 tag 对齐（当前 s19.6）：CMake project VERSION 只收数字点分，故存数字段 19.5，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3 → s19.5，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3 → s19.5 → s19.6，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -127,7 +127,12 @@ cmake_minimum_required(VERSION 3.20)
 # 归零时误毁列表内容区，再展开 ensureContent 守空误建 QTextBrowser、m_scroll 悬空访问 viewport 即崩）。两侧守卫
 # 刻意不对称入档：ensureContent 守 m_contentArea 防列表误物化（s19.1 空白教训）、releaseContent 守 m_content 防
 # 列表误毁；tst_collapsiblelazy 两侧各钉 46→48（顺序钉+反钉），AGENTS.md 记不对称纪律；细节见台账。
-project(lite-harness VERSION 19.5)
+# s19.6 是阶段 s19 内第五个补丁发布版（两段补丁位形态，parseVersion 自 s18 起认一/二/三段，本次 bump 无需放宽判据——
+# tst_updaterules 两段形断言沿用）；本次发布是首个**仅安装包**版本（用户裁决停发 zip）：自更新链从「下载 zip 就地换体」
+# 改为「下载 -win64.exe → SHA256 校验 → 提权静默运行安装器 → 本实例退出 → 装完自动重启」（UpdateManager::runInstaller），
+# 安装器侧配套 Sleep 2500 等 exe 锁 / icacls 授权 Users 写 config+log / IfSilent 拉起新实例；Release 只挂 NSIS 安装包。
+# zip 时代旧实例（≤s19.5）判据只认 zip、收不到本 Release，须手动下载安装包升级（写进 Release 简介）。
+project(lite-harness VERSION 19.6)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -231,7 +236,7 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
 set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.5）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.6）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
@@ -436,29 +441,29 @@ if (LITE_PACKAGE)
 	# 即装到 C:\Program Files\lite-harness，双击安装弹一次 UAC 属正常流程；模板注册表/快捷方式走
 	# SHCTX，admin 级即 HKLM——Apps & features 全机器可见。per-user($LOCALAPPDATA\Programs) 方案
 	# 曾试（免 UAC）被否，勿改回；细节见台账。
-	# 自更新交接在安装器侧的两条配套（时序依据见 UpdateManager.cpp 头注释；路径一律正斜杠——
-	# CMake 双引号串里 "\b" 是退格转义，反斜杠形态会把 "$INSTDIR\bin" 悄悄变成坏串）：
+	# 自更新交接在安装器侧的两条配套，实体在 cmake/nsis/{pre,post}install.nsh，这里只 !include：
 	# ① 预等 2.5s：runInstaller 拉起安装器后本实例才走 close/exit，进程终止与文件句柄释放
 	#    晚于安装器首个 File 指令，不等会撞锁部分失败（手动安装无进程在跑，多等无感）；
 	# ② 数据根 config/ 与日志 log/ 都在安装目录下（<exe>/../config 单源），Program Files 对
 	#    非提权进程只读——不授权 Users 则安装版实例写不了设置/会话/日志/自更新暂存，整个
 	#    产品形态不可用。先预建再 /T 递归授权（首启 mkpath 在无写权限目录下会直接失败）。
-	# CPack 写出 CPackConfig.cmake 时不对值内 `"` 再转义（实测），裸 `\"` 会在 cpack 读回时
-	# 破坏引号配对、list join 把引号位换成 `;`（project.nsi 得 `CreateDirectory ;$INSTDIR/config;`
-	# 即此坑）——故引号一律写双转义 `\\\"`（值落 `\"`，读回还原 `"`）。NSIS 注释用 `#` 不用 `;`
-	# （`;` 是 CMake 列表分隔符，同族坑）。
-	set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "
-# 自更新交接：等旧实例退出、释放 exe 文件锁
-  Sleep 2500
-")
-	set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "
-# 数据根与日志预建 + Users(*S-1-5-32-545) 组 Modify 继承授权（安装版形态的生命线）
-  CreateDirectory \\\"$INSTDIR/config\\\"
-  CreateDirectory \\\"$INSTDIR/log\\\"
-  nsExec::ExecToLog '\\\"$SYSDIR/icacls.exe\\\" \\\"$INSTDIR\\\" /grant \\\"*S-1-5-32-545:(OI)(CI)M\\\" /T /C'
-# 静默模式 FINISHPAGE_RUN 不生效——自更新链靠这两行拉起新实例（交互模式跳过）
-  IfSilent 0 +2
-  Exec \\\"$INSTDIR/bin/lite-harness.exe\\\"
-")
+	# 为什么不内联在 EXTRA 串里（本批实测四坑，勿回退）：CPack 写出 CPackConfig.cmake 时
+	# **原样写出值**，cpack 读回再按 CMake 规则解一遍——引号必须写双转义 `\\\"`（值 `\"`，
+	# 读回 `"`）；反斜杠给一层会被 `\c` 当转义吃掉并把 set 串提前截断，必须双写（值两个、
+	# 读回一个）；NSIS 注释用 `#` 不用 `;`（CMake 列表分隔符）；且 NSIS 指令里路径必须是反斜杠
+	# （`$INSTDIR/config` 会被吃掉 `/` 建成 `<INSTDIR>config`——首个安装版实测落在 Program Files
+	# 根下），`!include` 同样不认正斜杠绝对路径（实测 could not find）。多行片段走 .nsh 文件
+	# 一次绕开内容转义；include 路径经 TO_NATIVE_PATH 取反斜杠形态后逐个双写再入串。
+	file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/nsis/preinstall.nsh" _lh_nsh_pre)
+	file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/nsis/postinstall.nsh" _lh_nsh_post)
+	string(REPLACE "\\" "\\\\" _lh_nsh_pre "${_lh_nsh_pre}")
+	string(REPLACE "\\" "\\\\" _lh_nsh_post "${_lh_nsh_post}")
+	set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "!include \\\"${_lh_nsh_pre}\\\"")
+	set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "!include \\\"${_lh_nsh_post}\\\"")
+	# 只打包 Unspecified 组件：FluentUI 子项目把第三方（qtadvanceddocking）的 include/share
+	# 注册成了独立组件 headers/license，CPack 按组件分目录 staging，根级 install(CODE) 剥除段
+	# 挂在 Unspecified 下够不着兄弟目录——首个安装版实测把 230KB 的 ads 头文件与 license
+	# 装进了安装目录。这两个组件运行期零引用，直接排除出打包清单（剥除段保留兜 Unspecified 内泄漏）。
+	set(CPACK_COMPONENTS_ALL Unspecified)
 	include(CPack)
 endif()
