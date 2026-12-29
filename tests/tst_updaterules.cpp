@@ -211,6 +211,19 @@ int tst_updaterules()
     check(UpdateRules::pickAssetName(
               {QStringLiteral("lite-harness-s17.12.zip")}, QString()).isEmpty(),
           "pickAssetName: a zip without the -win64 suffix is not accepted");
+    // 安装包共存钉（NSIS 批红线）：同一 Release 挂同名 .exe 安装包时自更新必须仍取 zip——
+    // 判据是严格 "-win64.zip" 后缀，.exe 永不入选（误选会把安装器当解包换体输入）；
+    // 只有 .exe 的 Release 必须 fail-closed 报无资产，而非拿安装器凑数
+    const QStringList dual = {
+        QStringLiteral("lite-harness-s17.12-win64.exe"),
+        QStringLiteral("lite-harness-s17.12-win64.zip"),
+    };
+    check(UpdateRules::pickAssetName(dual, QStringLiteral("s17.12"))
+              == QStringLiteral("lite-harness-s17.12-win64.zip"),
+          "pickAssetName: co-located NSIS .exe installer never outranks the self-update zip");
+    check(UpdateRules::pickAssetName(
+              {QStringLiteral("lite-harness-s17.12-win64.exe")}, QStringLiteral("s17.12")).isEmpty(),
+          "pickAssetName: installer-only release yields no self-update asset (fail closed)");
     const QStringList dup = {
         QStringLiteral("lite-harness-s17.12-win64.zip"),
         QStringLiteral("lite-harness-s17.11-win64.zip"),

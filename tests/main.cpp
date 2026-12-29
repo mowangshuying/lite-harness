@@ -335,7 +335,7 @@ static const SuiteFloor kSuiteFloors[] = {
     {"sessionkeys", 44},
     {"projectinstructions", 60},
     {"agentssplit", 66},
-    {"updaterules", 195},
+    {"updaterules", 197},
     {"contexttrim", 48},         {"providerspec", 158},
     {"scrollsettle", 35},
     {"modelprefs", 73},

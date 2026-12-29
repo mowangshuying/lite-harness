@@ -378,13 +378,21 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # CPack ZIP（AGENTS.md「打包」节实证链）：--config 必带否则报 generator not specified；
+      # CPack 双产物（AGENTS.md「打包」节实证链）：--config 必带否则报 generator not specified；
       # cpack 不触发编译，staging 取上一步 Release 产物 build/bin/lite-harness.exe。
-      - name: Package (CPack ZIP)
+      # ZIP=自更新链唯一入口；NSIS .exe=安装包（all-users，装 C:\Program Files\lite-harness，用户裁决）。
+      # NSIS 守卫：windows-2022 镜像预装 makensis（PATH 可达）；镜像变动致缺时 choco 兜底安装。
+      - name: Package (CPack ZIP + NSIS)
         shell: pwsh
         run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            Write-Output "makensis not found, installing NSIS via chocolatey"
+            choco install nsis -y --no-progress
+            $env:PATH = "$env:ProgramFiles\NSIS;$env:ProgramFiles (x86)\NSIS;$env:PATH"
+          }
           cpack --config build/CPackConfig.cmake -B build
           Get-Item build\lite-harness-*-win64.zip
+          Get-Item build\lite-harness-*-win64.exe
 
       # Release 标题与简介的单源 = **附注 tag 的正文**（发版必须 `git tag -a`）。
       # 此前本步不传 release_name/body，自动创建的 Release 天生裸奔——s12.5/s12.6 的 name 为
@@ -421,4 +429,17 @@ jobs:
           overwrite: true
           release_name: lite-harness ${{ github.ref_name }}
           body: ${{ steps.notes.outputs.body }}
+
+      # 安装包资产（NSIS 批）：上一步 zip 是 Release 创建者兼自更新唯一入口，行为零改动；
+      # 本步只把同名 .exe 追加进同一 Release。pickAssetName 严格按 "-win64.zip" 过滤，
+      # .exe 永不被自更新误选（tst_updaterules 共存钉），故追加安全。
+      - name: Upload installer
+        if: startsWith(github.event.ref, 'refs/tags/')
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: ./build/lite-harness-*-win64.exe
+          file_glob: true
+          tag: ${{ github.ref }}
+          overwrite: true
 

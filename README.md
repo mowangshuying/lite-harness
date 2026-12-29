@@ -91,7 +91,7 @@ ctest --test-dir build -C Release --output-on-failure
 cpack --config build/CPackConfig.cmake -B build
 ```
 
-产物：`build/lite-harness-s19.5-win64.zip`（约 54MB），解压后运行 `lite-harness-s19.5-win64/bin/lite-harness.exe` 即可。
+产物（同一次 cpack 双包）：`build/lite-harness-s19.5-win64.zip`（绿色包，约 54MB，自更新链用的就是它）与 `build/lite-harness-s19.5-win64.exe`（NSIS 安装包，双击装到 `C:\Program Files\lite-harness`，含开始菜单快捷方式与卸载器）。绿色包解压后运行 `lite-harness-s19.5-win64/bin/lite-harness.exe` 即可。
 
 ## 仓库结构
 

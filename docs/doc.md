@@ -506,7 +506,7 @@ AgentLoopRequest 压缩入口门槛 conversationTokens > T'（T'=contextTokenBud
   `3rdparty/FluentUI` 是子目录（构建必需），`3rdparty/lcc` 为移植规格参考**不进构建图**；
   `3rdparty/sqlite*` 与 `cmake/FindSQLite3.cmake` 已 `git rm`（摘除子构建后全仓零引用，纯死码）。
 - 应用数据全部内嵌资源：图标 → `:/res/`、翻译 qm → `:/i18n/`、QSS → `:/stylesheet/`。
-  因此出包 = exe + Qt 运行时 + VC 运行库（CPack ZIP 唯一路径）。
+  因此出包 = exe + Qt 运行时 + VC 运行库（CPack 双产物：ZIP 为自更新唯一入口，NSIS exe 为所有用户安装包，装 `C:\Program Files\lite-harness`）。
 - CI（`.github/workflows/Windows-Qt6.9.0.yml`）**无 lint 步骤**：干净环境全量 configure +
   Release 全目标构建 + `ctest` 单测 + cpack 出 zip 即验收；tag `v*`/`s*` 末尾上传 GitHub Release。
   必须全目标构建（勿 `--target lite-harness`），原因见 AGENTS.md「构建」节。

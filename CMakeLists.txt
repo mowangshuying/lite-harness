@@ -415,7 +415,27 @@ if (LITE_PACKAGE)
 	set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
 	set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 	set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-s${PROJECT_VERSION}-win64")
-	set(CPACK_GENERATOR "ZIP")
+	# 双产物：ZIP 是绿色包（自更新链唯一入口——UpdateRules::pickAssetName 严格按
+	# "-win64.zip" 后缀过滤，NSIS 的 .exe 同名产物不会被误选，见 tst_updaterules 共存钉）；
+	# NSIS 是安装包（新用户：安装目录选择/开始菜单快捷方式/卸载器，同一 staging 树复用
+	# 上方 install 规则，CPACK_NSIS_EXECUTABLES_DIRECTORY 默认 bin 与我们的 bin/ 布局天然一致）。
+	set(CPACK_GENERATOR "ZIP;NSIS")
 	set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+	# ---- NSIS 安装器外观与行为 ----
+	set(CPACK_NSIS_DISPLAY_NAME "lite-harness")                      # Apps & features 显示名
+	set(CPACK_NSIS_PACKAGE_NAME "lite-harness s${PROJECT_VERSION}")  # 安装器顶部标题（版本号随单源）
+	set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\lite-harness.exe")    # 快捷方式图标取 exe 内嵌资源
+	set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/res/LiteHarness.ico")
+	set(CPACK_NSIS_MUI_UNIICON "${CMAKE_CURRENT_SOURCE_DIR}/res/LiteHarness.ico")
+	set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "${PROJECT_NAME}")        # 固定键：跨版本升级能找到旧安装
+	set(CPACK_PACKAGE_INSTALL_DIRECTORY "lite-harness")
+	set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)               # 检出旧版先询问卸载（配合固定键）
+	set(CPACK_NSIS_MUI_FINISHPAGE_RUN "lite-harness.exe")            # 完成页勾选直启
+	set(CPACK_NSIS_MANIFEST_DPI_AWARE ON)                            # 高 DPI 屏安装界面不模糊
+	set(CPACK_NSIS_URL_INFO_ABOUT "https://github.com/mowangshuying/lite-harness")
+	# 安装路径=所有用户传统形态（用户裁决）：模板默认 $PROGRAMFILES64 + RequestExecutionLevel admin，
+	# 即装到 C:\Program Files\lite-harness，双击安装弹一次 UAC 属正常流程；模板注册表/快捷方式走
+	# SHCTX，admin 级即 HKLM——Apps & features 全机器可见。per-user($LOCALAPPDATA\Programs) 方案
+	# 曾试（免 UAC）被否，勿改回；细节见台账。
 	include(CPack)
 endif()
