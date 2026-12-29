@@ -83,7 +83,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 历轮验收场景沉淀为冒烟清单 [`docs/doc.md` 第三部分](docs/doc.md#checklist)：按改动面选组（P0 必跑），提交前执行对应组。
 
-### 打包发布 ZIP
+### 打包发布（NSIS 安装包）
 
 先完成 Release 构建，再经 CPack 出可分发压缩包（自动部署 Qt 与 VC 运行时，无需安装 Qt）：
 
@@ -91,7 +91,7 @@ ctest --test-dir build -C Release --output-on-failure
 cpack --config build/CPackConfig.cmake -B build
 ```
 
-产物（同一次 cpack 双包）：`build/lite-harness-s19.5-win64.zip`（绿色包，约 54MB，自更新链用的就是它）与 `build/lite-harness-s19.5-win64.exe`（NSIS 安装包，双击装到 `C:\Program Files\lite-harness`，含开始菜单快捷方式与卸载器）。绿色包解压后运行 `lite-harness-s19.5-win64/bin/lite-harness.exe` 即可。
+产物：`build/lite-harness-s19.5-win64.exe`（NSIS 安装包，约 54MB，双击装到 `C:\Program Files\lite-harness`，含开始菜单快捷方式与卸载器；zip 绿色包已停发——应用内自更新用的就是这个安装包：下载 → SHA256 校验 → 提权静默运行安装器 → 自动重启）。
 
 ## 仓库结构
 
@@ -101,7 +101,7 @@ cpack --config build/CPackConfig.cmake -B build
 | `tests/` | ctest 纯函数单测（`TestHarness.h` 极简断言骨架 + `tst_<模块>.cpp`），产物 `build/tests/`，不进发布包 |
 | `i18n/` | 翻译源 `lite-harness_en_US.ts`（中文源→英文译文）与 `lite-harness_zh_CN.ts`（同文镜像，供 Linguist 审计），构建期 lrelease 内嵌 |
 | `scripts/` | 仓库维护脚本：`update-i18n.ps1`（成对刷新两份 `.ts`，勿跑 `lupdate` 目标） |
-| `.github/workflows/` | CI `Windows-Qt6.9.0.yml`：干净环境全量 Release 构建 + ctest + cpack 验收；`v*`/`s*` tag 末尾把 zip 上传为该 tag 的 GitHub Release |
+| `.github/workflows/` | CI `Windows-Qt6.9.0.yml`：干净环境全量 Release 构建 + ctest + cpack 验收；`v*`/`s*` tag 末尾把安装包 exe 上传为该 tag 的 GitHub Release |
 | `3rdparty/FluentUI` | UI 框架子模块（构建必需） |
 | `3rdparty/lcc` | 移植规格参考仓库子模块（不参与构建） |
 | `res/` | 应用图标（`LiteHarness.ico`）；Windows 资源脚本 `LiteHarness.rc` 在仓库根，不在本目录 |
@@ -120,7 +120,7 @@ cpack --config build/CPackConfig.cmake -B build
 
 ## 发布
 
-版本单源 = CMake `project VERSION`（数字段 `19.5`）；展示名、zip 名、tag 名统一加 `s` 前缀（`s19.5`）自动同名。补丁位 `.13` 沿用 `s13.1`/`s16.1`/`s17.1`/`s17.2` 先例（`s17.13.1` 是阶段 s17 内第十三个发布版、带第三段修订位）；`s18` 起版本主段是 lite-harness 自有发布阶段（lcc 参照阶段到 `s17` 为止）；s18 为单段形态，s18.1 起启用第二段补丁位（阶段内第一个补丁发布版）。补丁位只表发布次序、不要求连号：`s17.4` 经用户裁决跳过且后续不再启用。升版本必须 `git grep` 同步文档里写死的示例版本号；打 tag 即公开发布、实质不可撤回；**附注 tag 的正文就是 GitHub Release 简介的单源**。完整规矩见 [AGENTS.md](AGENTS.md)「发布（tag 与 Release）」节。
+版本单源 = CMake `project VERSION`（数字段 `19.5`）；展示名、安装包名、tag 名统一加 `s` 前缀（`s19.5`）自动同名。补丁位 `.13` 沿用 `s13.1`/`s16.1`/`s17.1`/`s17.2` 先例（`s17.13.1` 是阶段 s17 内第十三个发布版、带第三段修订位）；`s18` 起版本主段是 lite-harness 自有发布阶段（lcc 参照阶段到 `s17` 为止）；s18 为单段形态，s18.1 起启用第二段补丁位（阶段内第一个补丁发布版）。补丁位只表发布次序、不要求连号：`s17.4` 经用户裁决跳过且后续不再启用。升版本必须 `git grep` 同步文档里写死的示例版本号；打 tag 即公开发布、实质不可撤回；**附注 tag 的正文就是 GitHub Release 简介的单源**。完整规矩见 [AGENTS.md](AGENTS.md)「发布（tag 与 Release）」节。
 
 ## 致谢
 
