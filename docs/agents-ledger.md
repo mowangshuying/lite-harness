@@ -3041,3 +3041,20 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **验证链**：全量 Release 构建 BUILD_EXIT=0、0 真错误（exe 36,439,552 字节，mtime 12-30 09:39:14，含版本宏变更全量重编）；UTF-16 探针 exe 内 `s19.8` 命中 1、`s19.7`/`s19.6`/`s19.5` 零残留；无头 ctest `1/1 Passed`（5.81s）、直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`；P0：ALIVE_AFTER_12S=True、标题 `[lite-harness]`、CloseMainWindow=True 后 15s 未退出被 KILL（与 s19.7 批干净退出 EXITCODE=0 不同，疑首启扫描慢，非阻断，如实登记）。
 - **本机打包前置**：makensis 全盘缺失（s19.7 批 winget 3.13 已不在；winget 本 shell 不可用）——按 s19.6 批先例重下 portable NSIS 3.11 到会话 temp（portable 不入库）。**下载异常如实登记**：SourceForge 直链仅落 128,863 字节、Expand-Archive 报「找不到中央目录结尾记录」，但 `nsis-3.11\nsis-3.11\makensis.exe` 落地可用（-VERSION=v3.11）、cpack 编译安装包成功（exit 0）——异常与产出并存，发布资产以 CI 为准。
 - **本机包实测（非权威）**：`lite-harness-s19.8-win64.exe` **50,189,404 字节**、SHA256 `91374d626b1d7d60cf531f16916f086403f49d3965eefdd66a432d3d0522df4e`；staging 组件目录只剩 Unspecified（组件收口沿用）。
+
+
+## 修正批：主题下拉 AtomOneDark 中文译「暗色」（用户裁决）
+
+- **需求**：中文模式下主题下拉第三项显示英文 AtomOneDark，其余两项是「浅色/深色」——应显示中文。
+- **实现**：源串 `tr("AtomOneDark")` **不动**（en 恒等 AtomOneDark），`zh_CN.ts` 该条译文改为「暗色」承担翻译——撤销 v1「主题专名，各语言恒等」豁免。注释同步两处：addItem 处（723 行）与 provider 专名豁免口径引用处（869 行，provider 名仍恒等不进 tr()）。AGENTS.md i18n 规则补用户裁决例外。
+- **选择安全**：主题下拉按索引选择与回灌（`setCurrentIndex((int)theme)`、handler 用 index、持久化走 config），显示文案变化不影响切换逻辑；retranslate 路径（1369 行）同源串自动跟随。
+- **词条面**：无新增（源串未变，仅改 zh 译文值，未跑 lupdate）。
+- **实测**：增量构建 BUILD_EXIT=0（exe mtime 12-30 14:22:31，含 zh_CN.qm 重生成）；ctest `1/1 Passed`（7.65s，CTEST_EXIT=0）；实例重启 PID 17076 供用户目验。
+
+
+## 发布登记：s19.8 发布完成（关机中断后补记）
+
+- **时序注记**：tag 推送后用户指令 50 秒关机，关机前已写 pending 记忆；机器未实际关闭（用户继续使用），tag CI 在 GitHub 端独立完成——本条于验证后补记。
+- **发布动作链**：chore(release) `1918aeb`（bump 面 + 验证链见「发布准备批」条）→ main CI run **52656953096 success** → 附注 tag `s19.8`（`--cleanup=verbatim`，读回 **575/575 字符逐字相等**、H1=0、H3=2，指向 `1918aeb`）→ push tag → tag CI run **52659969992 completed/success**。
+- **CI 资产（自更新权威）**：Release "lite-harness s19.8" 资产 `lite-harness-s19.8-win64.exe` **49,263,199 字节**、digest `sha256:59f79c644a420d254f185d9899173fb0cd58d8b1c2b899102cdcbdc6073c5674`——应用内自更新校验取此值；本地包 50,189,404 字节 / SHA256 `91374d626b1d7d60cf531f16916f086403f49d3965eefdd66a432d3d0522df4e` 为另一产物，分开登记（见「发布准备批」条）。
+- **本批携带变更**（相对 s19.7，即 tag 正文）：① permissionApproval=无需审批联动禁止列表（五处调用点）；② 侧栏上下文五分区明细 + 三主题 QSS；③ bump 同步 15 处。
