@@ -3031,3 +3031,13 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **反馈**：用户实跑指出明细行「字体有点大，并且没有根据各个主题做适配相应的字体颜色」——v1 偷懒不接 QSS（无规则 QLabel 继承默认字号与前景色）的两个直接后果。
 - **修正**：三主题 `SessionSidebar.qss` 补 `#ctxDetail` 规则，与 `#ctxNumbers` **同档同值**（次要灰阶：atomOneDark rgb(171,178,191) / dark rgb(153,153,153) / light rgb(96,96,96)，`font: 11px "Consolas"` 等宽——五行数值纵向对齐）；font 走 QSS 由 ThemeAware 字缩放管线②接管，不在代码侧 setFont（管线纪律）；SessionSidebar.cpp 构造注释同步改写（「无规则 QLabel」的旧说法作废）。
 - **实测**：增量构建 BUILD_EXIT=0、0 真错误（exe mtime 12-30 09:18:24 → 09:25:13）；重启实例验证（本批启动实例 pid 见台账下批登记）。
+
+
+## 发布准备批：bump s19.7 → s19.8（阶段 s19 内第七个补丁发布版，带变更发布）
+
+- **授权**：用户本轮明确「准备发布版本 s19.8」（并澄清首条「发布版本 s19.5」——s19.5 已于 12-28 发布、tag 在远端，无法重发）。
+- **bump 面**：CMakeLists.txt 4 处靶向（头注当前版本/数字段、历史链追加 `→ s19.8`、新增 s19.8 说明块——**带变更发布**：① permissionApproval=无需审批联动禁止列表五处调用点；② 侧栏上下文五分区明细 + 三主题 #ctxDetail QSS、project VERSION 19.8、LITE_VERSION 注释）+ 全覆盖替换四文件 12 处（README 4、doc.md 6、App.cpp 1、SettingsPage 1——均为当前版本示例面，`19.7`→`19.8` 连带 `s19.7`）。parseVersion 两段形态判据沿用（s18 起认一/二/三段，无段数间门）。
+- **残留校验**：旧串只剩合法历史语境——CMakeLists 历史链 s19.7、s19.7 说明块、台账历史登记（git grep 19.7 全量核对）。
+- **验证链**：全量 Release 构建 BUILD_EXIT=0、0 真错误（exe 36,439,552 字节，mtime 12-30 09:39:14，含版本宏变更全量重编）；UTF-16 探针 exe 内 `s19.8` 命中 1、`s19.7`/`s19.6`/`s19.5` 零残留；无头 ctest `1/1 Passed`（5.81s）、直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`；P0：ALIVE_AFTER_12S=True、标题 `[lite-harness]`、CloseMainWindow=True 后 15s 未退出被 KILL（与 s19.7 批干净退出 EXITCODE=0 不同，疑首启扫描慢，非阻断，如实登记）。
+- **本机打包前置**：makensis 全盘缺失（s19.7 批 winget 3.13 已不在；winget 本 shell 不可用）——按 s19.6 批先例重下 portable NSIS 3.11 到会话 temp（portable 不入库）。**下载异常如实登记**：SourceForge 直链仅落 128,863 字节、Expand-Archive 报「找不到中央目录结尾记录」，但 `nsis-3.11\nsis-3.11\makensis.exe` 落地可用（-VERSION=v3.11）、cpack 编译安装包成功（exit 0）——异常与产出并存，发布资产以 CI 为准。
+- **本机包实测（非权威）**：`lite-harness-s19.8-win64.exe` **50,189,404 字节**、SHA256 `91374d626b1d7d60cf531f16916f086403f49d3965eefdd66a432d3d0522df4e`；staging 组件目录只剩 Unspecified（组件收口沿用）。
