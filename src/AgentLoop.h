@@ -155,7 +155,8 @@ public:
     void resolvePermission(bool allow);
     // 「本会话不再询问」：remember=true 且 allow=true 时把本次 (toolName, reason) 记入会话级放行表，
     // 此后同类 ASK 在 executeTool 门位直接放行、不再弹卡。只影响 ASK 询问门：硬拒表与宿主策略
-    // deny 走无前缀拦截串、不经 ASK，天然不受影响；表随本对象（会话）销毁，stop() 不清。
+    // deny 走无前缀拦截串、不经 ASK（deny 本身另受 permissionApproval 总开关控制——无需审批时
+    // 连 deny 也放行，见 AgentLoopHooks/Team 注入注释）；表随本对象（会话）销毁，stop() 不清。
     void resolvePermission(bool allow, bool remember);
 
     // s13 队友名册（侧栏观测面 b 的数据口）：ledger 纯读——teammateNames() 升序名单配
@@ -338,7 +339,8 @@ private:
     static QHash<QString, ToolHandler> baseFileToolHandlers(const QString &workDir);
 
     // 权限门·硬拒绝列表（仅 bash）：命中返回 "Blocked: {pattern} is on the deny list"，未命中返回空串
-    // （s04 起由内置 permission 钩子调用，逻辑与文案未变；s06 提为静态供子代理共用）
+    // （s04 起由内置 permission 钩子调用，逻辑与文案未变；s06 提为静态供子代理共用。
+    //  是否生效受 permissionApproval 总开关控制：无需审批时调用方跳过、禁止列表放行）
     static QString checkDenyList(const QString &command);
     // 权限门·询问规则：命中返回规则文案（钩子链据此携带 ASK 前缀触发 permissionRequired 暂停），未命中返回空串
     // （s06 起显式传入沙箱根：文件工具逃逸判定以该沙箱根为准，供子代理共用同一逻辑；

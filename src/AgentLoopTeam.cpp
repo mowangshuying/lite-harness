@@ -107,18 +107,18 @@ void AgentLoop::initTeamEngine()
     // bash 走硬禁止表（文案逐字同源 checkDenyList）；规则命中折成
     // "Permission required: <reason>" 判定文本回还队友模型。
     m_teams.setPermissionCheck([this](const QString &toolName, const QJsonObject &params) -> QString {
+        // 审批总开关（config.json 键 permissionApproval，单源 AgentConst::permissionApprovalEnabled，
+        // 与主循环 permission 钩子同源同语义）：关闭时本注入整体放行——「需询问」不再折成硬拒，
+        // bash 禁止列表也不再拦（用户裁决：无需审批=禁止列表一并放行，台账本批登记）。
+        // 注入⑤（钩子链）无需改动：它复用主循环 permission 钩子，开关关闭时那侧已返回空串。
+        if (!AgentConst::permissionApprovalEnabled())
+            return QString();
         if (toolName == ToolNames::BASH) {
             const QString danger =
                 checkDenyList(params.value(QStringLiteral("command")).toString());
             if (!danger.isEmpty())
                 return danger;
         }
-        // 审批总开关（config.json 键 permissionApproval，单源 AgentConst::permissionApprovalEnabled，
-        // 与主循环 permission 钩子同源同语义）：关闭时本注入不再把「需询问」折成硬拒——用户已裁决
-        // 无需审批，替审批的拦阻也该一并撤掉。上方 bash 硬拒绝黑名单不受开关影响。
-        // 注入⑤（钩子链）无需改动：它复用主循环 permission 钩子，开关关闭时那侧已返回空串。
-        if (!AgentConst::permissionApprovalEnabled())
-            return QString();
         // 围栏根与队友工具适配器同源（sandboxRoots）：worktree 落在会话根 .worktrees 下，
         // 会话根已统一锚到 config/，单根 m_workDir 口径会把队友在自己 worktree 内的读写弹成待审批。
         const QString reason = checkPermissionRules(sandboxRoots(m_workDir), toolName, params);
@@ -196,8 +196,11 @@ void AgentLoop::initTeamEngine()
                                 [this](const QJsonObject &params, const QString &cwd,
                                        std::function<void(const QString &result)> done) {
         const QString command = params.value(QStringLiteral("command")).toString();
-        const QString danger =
-            BashRunner::dangerWarning(command, AgentLoopDetail::bashDenyList());
+        // 禁止列表拦截受审批总开关控制（用户裁决：无需审批=禁止列表放行，台账本批登记），
+        // 与主循环 executeBashAsync 同口径。
+        const QString danger = AgentConst::permissionApprovalEnabled()
+            ? BashRunner::dangerWarning(command, AgentLoopDetail::bashDenyList())
+            : QString();
         if (!danger.isEmpty()) {
             done(danger);
             return;

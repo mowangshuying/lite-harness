@@ -1442,54 +1442,54 @@ No consumption recorded</translation>
     <name>SettingsPage</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="+496"/>
-        <location line="+650"/>
+        <location line="+651"/>
         <source>外观与行为</source>
         <translation>Appearance &amp; Behavior</translation>
     </message>
     <message>
-        <location line="-644"/>
-        <location line="+646"/>
+        <location line="-645"/>
+        <location line="+647"/>
         <source>应用主题</source>
         <translation>App theme</translation>
     </message>
     <message>
-        <location line="-646"/>
-        <location line="+646"/>
+        <location line="-647"/>
+        <location line="+647"/>
         <source>选择应用显示的主题。</source>
         <translation>Select which theme to display.</translation>
     </message>
     <message>
-        <location line="-644"/>
-        <location line="+645"/>
+        <location line="-645"/>
+        <location line="+646"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
-        <location line="-644"/>
-        <location line="+645"/>
+        <location line="-645"/>
+        <location line="+646"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
-        <location line="-644"/>
-        <location line="+645"/>
+        <location line="-645"/>
+        <location line="+646"/>
         <source>AtomOneDark</source>
         <translation>AtomOneDark</translation>
     </message>
     <message>
-        <location line="-613"/>
-        <location line="+615"/>
+        <location line="-614"/>
+        <location line="+616"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location line="-615"/>
-        <location line="+615"/>
+        <location line="-616"/>
+        <location line="+616"/>
         <source>选择界面显示的语言。</source>
         <translation>Select which language to display.</translation>
     </message>
     <message>
-        <location line="-596"/>
+        <location line="-597"/>
         <source>语言设置</source>
         <translation>Language Settings</translation>
     </message>
@@ -1500,120 +1500,120 @@ No consumption recorded</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location line="+585"/>
+        <location line="+586"/>
         <source>工作目录</source>
         <translation>Working Directory</translation>
     </message>
     <message>
-        <location line="-572"/>
-        <location line="+576"/>
+        <location line="-573"/>
+        <location line="+577"/>
         <source>上下文</source>
         <translation>Context</translation>
     </message>
     <message>
-        <location line="-563"/>
-        <location line="+567"/>
+        <location line="-564"/>
+        <location line="+568"/>
         <source>最大轮次</source>
         <translation>Max Rounds</translation>
     </message>
     <message>
-        <location line="-553"/>
-        <location line="+557"/>
+        <location line="-554"/>
+        <location line="+558"/>
         <source>权限</source>
         <translation>Permissions</translation>
     </message>
     <message>
-        <location line="-553"/>
-        <location line="+554"/>
+        <location line="-554"/>
+        <location line="+555"/>
         <source>工具执行权限审批</source>
         <translation>Tool Execution Approval</translation>
     </message>
     <message>
-        <location line="-554"/>
-        <location line="+554"/>
+        <location line="-555"/>
+        <location line="+555"/>
         <source>命中询问规则时是否需要你批准。</source>
         <translation>Whether a tool call that hits an ask rule needs your approval.</translation>
     </message>
     <message>
-        <location line="-552"/>
-        <location line="+553"/>
-        <source>关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny 策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。</source>
-        <translation>When off, tools run directly without an approval card. The bash deny list, workflow deny policies and workspace-escape checks are unaffected. Takes effect on the next tool call; no restart needed.</translation>
+        <location line="-553"/>
+        <location line="+554"/>
+        <source>关闭后工具不再弹审批卡、直接执行；禁止列表（bash 硬拒绝黑名单、workflow 的 deny 策略）也一并放行；工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。</source>
+        <translation>When off, tools run directly without approval cards; the deny lists (the bash hard-deny blacklist and the workflow deny policy) are released as well; workspace-boundary interception is unaffected. Takes effect on the next tool call, no restart needed.</translation>
     </message>
     <message>
         <location line="-551"/>
-        <location line="+553"/>
+        <location line="+554"/>
         <source>需要审批</source>
         <translation>Requires approval</translation>
     </message>
     <message>
-        <location line="-552"/>
-        <location line="+553"/>
+        <location line="-553"/>
+        <location line="+554"/>
         <source>无需审批</source>
         <translation>No approval needed</translation>
     </message>
     <message>
-        <location line="-534"/>
-        <location line="+537"/>
+        <location line="-535"/>
+        <location line="+538"/>
         <source>联网搜索</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-533"/>
-        <location line="+534"/>
+        <location line="-534"/>
+        <location line="+535"/>
         <source>搜索服务</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-534"/>
-        <location line="+534"/>
+        <location line="-535"/>
+        <location line="+535"/>
         <source>web_search 工具使用的搜索后端。</source>
         <translation></translation>
     </message>
     <message>
-        <location line="-530"/>
-        <location line="+531"/>
+        <location line="-531"/>
+        <location line="+532"/>
         <source>未配置（默认项）走本机 open-websearch daemon，需先执行 `open-websearch serve`；Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。</source>
         <translation>Unset (the default) uses the local open-websearch daemon, which you must start first with `open-websearch serve`; Brave / Tavily also need the search API Key below, and SearXNG also needs the service endpoint below.</translation>
     </message>
     <message>
-        <location line="-528"/>
-        <location line="+531"/>
+        <location line="-529"/>
+        <location line="+532"/>
         <source>默认（open-websearch）</source>
         <translation>Default (open-websearch)</translation>
     </message>
     <message>
-        <location line="-482"/>
-        <location line="+489"/>
+        <location line="-483"/>
+        <location line="+490"/>
         <source>模型服务</source>
         <translation>Model Service</translation>
     </message>
     <message>
-        <location line="-468"/>
-        <location line="+473"/>
+        <location line="-469"/>
+        <location line="+474"/>
         <source>更新</source>
         <translation>Update</translation>
     </message>
     <message>
-        <location line="-461"/>
-        <location line="+467"/>
+        <location line="-462"/>
+        <location line="+468"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location line="-462"/>
+        <location line="-463"/>
         <source>lite-harness</source>
         <translation>lite-harness</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+462"/>
+        <location line="+463"/>
         <source>@2026 lite harness. 保留所有权利。</source>
         <translation>@2026 lite harness. All rights reserved.</translation>
     </message>
     <message>
-        <location line="-450"/>
-        <location line="+452"/>
+        <location line="-451"/>
+        <location line="+453"/>
         <source>LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。</source>
         <translation>LiteHarness is a lightweight C++ coding-agent harness that fills the gap of harness implementations in the C++ ecosystem. As a hands-on learning project, it demonstrates step by step how to build a harness from scratch with Qt and modern C++.</translation>
     </message>
@@ -2148,7 +2148,7 @@ No consumption recorded</translation>
 <context>
     <name>UpdateSettingCard</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="-433"/>
+        <location filename="../src/SettingsPage.cpp" line="-434"/>
         <location line="+68"/>
         <source>版本更新</source>
         <translation>Version Update</translation>
@@ -2209,7 +2209,7 @@ No consumption recorded</translation>
     <message>
         <location line="+3"/>
         <source>已就绪，点击安装并重启（%1，需管理员授权）</source>
-        <translation>Ready. Click "Install &amp;&amp; Restart" to apply (%1, admin approval required)</translation>
+        <translation>Ready. Click &quot;Install &amp;&amp; Restart&quot; to apply (%1, admin approval required)</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -2305,7 +2305,7 @@ No consumption recorded</translation>
 <context>
     <name>WebSearchEndpointSettingCard</name>
     <message>
-        <location line="-579"/>
+        <location line="-580"/>
         <location line="+27"/>
         <source>服务端点</source>
         <translation></translation>

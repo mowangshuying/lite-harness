@@ -56,12 +56,23 @@ void AgentLoop::registerBuiltinHooks()
 
     // PreToolUse #1: permission —— s03 的 checkDenyList / checkPermissionRules 检查逻辑原样移入
     // 钩子（文案逐字不变）。permissionGranted=true（批准后续跑）只跳过询问规则；
-    // deny 列表检查始终执行——拒绝先于用户意志，且防御队列重放/迟到的续跑路径
+    // deny 列表检查受审批总开关控制——用户裁决（台账本批登记）：选择「无需审批」后禁止列表
+    // 也无需禁止，bash 硬拒黑名单与本钩子的 workflow deny 一并放行；「拒绝先于用户意志」
+    // 只保留在开关开启（需要审批）态。
     m_preToolUseHooks.append([this](const QJsonObject &toolCall, bool permissionGranted) -> QString {
         const QString toolName = AgentLoopDetail::callToolName(toolCall);
         const QJsonObject args = AgentLoopDetail::callToolArgs(toolCall);
 
-        if (toolName == ToolNames::BASH)
+        // s17.2 审批总开关（config.json 键 permissionApproval，单点取值
+        // AgentConst::permissionApprovalEnabled()）：关闭时五道门全部放行——三道「询问类」
+        // （ASK 规则 / mcp__ confirm / workflow confirm）不出卡、不挂队列，异步回合也不再
+        // fail-closed 返拒串（压根不需要审批，就不存在「无人可问」的困境）；两道「禁止类」
+        // （bash 硬拒黑名单 / workflow deny 定值硬拒）同样不再拦。执行层 dangerWarning 的
+        // deny 拦截（AgentLoopBash / AgentLoopTeam bash 适配器）受同一开关、同口径放行。
+        // 每次工具调用现取（经 AppSettings::value() 读缓存），故设置页改完下一个工具调用即生效。
+        const bool approvalNeeded = AgentConst::permissionApprovalEnabled();
+
+        if (toolName == ToolNames::BASH && approvalNeeded)
         {
             const QString blocked = checkDenyList(args.value(QStringLiteral("command")).toString());
             if (!blocked.isEmpty())
@@ -70,14 +81,6 @@ void AgentLoop::registerBuiltinHooks()
 
         if (permissionGranted)
             return QString(); // 已批准：跳过询问，日志等其余钩子照常执行
-
-        // s17.2 审批总开关（config.json 键 permissionApproval，单点取值
-        // AgentConst::permissionApprovalEnabled()）：关闭时下面三道「询问类」门（ASK 规则 /
-        // mcp__ confirm / workflow confirm）一律放行——不出卡、不挂队列，异步回合也不再
-        // fail-closed 返拒串（压根不需要审批，就不存在「无人可问」的困境）。
-        // 上方 bash 硬拒绝黑名单与 workflow 的 deny 态是定值硬拒、不是审批，不受本开关影响。
-        // 每次工具调用现取（经 AppSettings::value() 读缓存），故设置页改完下一个工具调用即生效。
-        const bool approvalNeeded = AgentConst::permissionApprovalEnabled();
 
         // 围栏根经 sandboxRoots(leadToolCwd()) 现取，与主循环文件四件套**同根**（baseFileToolHandlers
         // 执行时也现读 leadToolCwd()）：门与工具必须同口径，否则 Lead 持租约且绑定 worktree 时，
@@ -90,7 +93,7 @@ void AgentLoop::registerBuiltinHooks()
         {
             // lcc s15 af26862 异步回合 fail-closed：无人值守回合（wake/bg/cron）不得挂在永久审批卡上，
             // 返回定值长拒串（无 ASK: 前缀 → 走 executeTool 既有硬拒回填通道，不挂起队列、不出卡）。
-            // 逐字串单源 RecoveryRules::asyncApprovalDenied()。deny 表硬拒顺序在最前不受影响。
+            // 逐字串单源 RecoveryRules::asyncApprovalDenied()。
             if (m_asyncTurn)
                 return RecoveryRules::asyncApprovalDenied();
             return AgentLoopDetail::askPrefix() + reason; // 需询问：异步协议，由 executeTool 挂起队列
@@ -111,14 +114,15 @@ void AgentLoop::registerBuiltinHooks()
 
         // s16: Workflow 策略门（lcc s16 42a555d permission.py s16 三态）：按 args.name 查
         // Lane A 策略表——deny 定值硬拒 / 非 allow 询问（fail-closed：未登记名与空名皆 confirm）/
-        // allow 落末放行。异步回合与 ASK 门、MCP 门同口径改返定值长拒串；granted 短路续跑分支在
+        // allow 落末放行。整个门受审批总开关控制：无需审批时 deny 与 confirm 一并放行（用户裁决）。
+        // 异步回合与 ASK 门、MCP 门同口径改返定值长拒串；granted 短路续跑分支在
         // 上方已 return，批准重入时直接放行，不动此顺序。
-        if (toolName == ToolNames::WORKFLOW)
+        if (toolName == ToolNames::WORKFLOW && approvalNeeded)
         {
             const QString policy = m_workflow.policyFor(args.value(QStringLiteral("name")).toString());
             if (policy == QLatin1String("deny"))
                 return QStringLiteral("Permission denied by host policy"); // 定值硬拒回填通道
-            if (approvalNeeded && policy != QLatin1String("allow"))
+            if (policy != QLatin1String("allow"))
             {
                 if (m_asyncTurn)
                     return RecoveryRules::asyncApprovalDenied();

@@ -4,6 +4,7 @@
 #include "AgentLoop.h"
 #include "LiteLog.h"
 
+#include "AgentConstants.h" // 审批总开关 permissionApproval 单点取值（禁止列表放行判定）
 #include "AgentLoopInternal.h"
 #include "MessageContent.h" // s18.6 图片输入批：content 两形态的拼接口（纯串语义逐字不变）
 #include "ToolNames.h"
@@ -22,7 +23,9 @@ void AgentLoop::executeBashAsync(const QJsonObject &toolCall, const QJsonObject 
     // （对齐 lcc run_bash 的返回文案），同样触发 PostToolUse。
     // 后台模式跳过（lcc 黑名单在前台 run_bash 内、后台分支绕过；且配对已由占位闭合，
     // 此处绝不可再走 onToolFinished）。判定与文案单源于 BashRunner（与子代理共用）
-    if (!background)
+    // 审批总开关=无需审批（AgentConst::permissionApprovalEnabled()==false）时禁止列表放行
+    // ——用户裁决，与权限钩子/队友侧同口径（台账本批登记）。
+    if (!background && AgentConst::permissionApprovalEnabled())
     {
         const QString danger = BashRunner::dangerWarning(command, AgentLoopDetail::bashDenyList()); // lcc fddb23e 单源列表（G4）
         if (!danger.isEmpty())

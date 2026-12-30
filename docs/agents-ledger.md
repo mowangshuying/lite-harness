@@ -3003,3 +3003,13 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **本机打包链前置**：winget 装 NSIS 3.13（`C:\Program Files (x86)\NSIS\makensis.exe`，SourceForge 直链、哈希校验通过）；先用 19.6 代码把构建→ctest→cpack 整条链跑通（`lite-harness-s19.6-win64.exe` 49,686,337 字节）再 bump。
 - **发布动作**：chore(release) 提交 → push main → main CI 绿 → 附注 tag s19.7（`--cleanup=verbatim`，读回字符数校验）→ push tag（tag CI 构建上传 NSIS 安装包，digest 另行登记）。
 - **CI 资产登记（tag CI run 52534488159 success，main CI run 52531149845 success）**：Release "lite-harness s19.7"（draft=False、prerelease=False、published=2026-12-29T14:05:25Z），正文来自附注 tag（440 字符、两个 ### 标题在位）；资产 "lite-harness-s19.7-win64.exe" **49258037 字节**、digest=sha256:36568a832b1509635b17ca5bc31e3882cec63711c2380d12c28f5f466c7528dd——应用内自更新校验取此值；本地安装包 49,686,151 字节 / SHA256 affd2660e102f9fe4bc0009829d241b9d4c10449855c7f047b633d44bae108fe 为另一产物，分开登记。
+
+
+## 用户裁决落地：无需审批 = 禁止列表一并放行（permissionApproval 联动 deny 链）
+
+- **裁决**：用户裁定「一旦选择了无需审批，禁止列表也无需禁止了」——推翻 s17.2 起「deny 定值硬拒不属审批、不受总开关影响」的语义。`permissionApproval=false`（设置页「无需审批」）时，deny 链随询问门一并放行；工作区越界拦截是沙箱文件系统门、不属禁止列表，不受影响（工具执行层仍按沙箱根硬判）。
+- **门控点（deny 判据五处调用全收口）**：① 主循环权限钩子 bash `checkDenyList`（AgentLoopHooks.cpp，开关取值上移到钩子首行）；② 同钩子 workflow deny 定值硬拒（整门受 `approvalNeeded` 控制）；③ 队友/子代理权限门 `checkDenyList`（AgentLoopTeam setPermissionCheck，开关前置整体放行）；④ 主循环执行层 `BashRunner::dangerWarning`（AgentLoopBash executeBashAsync，`!background && approvalNeeded`）；⑤ 队友 bash 适配器 dangerWarning（三元门控）。MCP 门此前已受开关，不动。开关单源 `AgentConst::permissionApprovalEnabled()`（缺省 true——默认态行为与旧版逐字节等价，既有断言零改动全绿）。
+- **文档/文案同步**：AgentLoop.h 两处注释（resolvePermission 会话放行表语义 + checkDenyList 文档补开关说明）；SettingsPage 权限卡 tooltip（构造 + retranslate 两处，中文源改词）；AGENTS.md 三处规则措辞（AgentLoop 段「关闭只撤询问门，deny 表与 workflow 硬拒不变」→「关闭撤询问门且禁止列表一并放行」、workflow 段三态补「整体受开关」、BashDenyList 段补「命中是否拦截受开关」）。
+- **i18n**：`scripts/update-i18n.ps1` 实测 440 源文（+1 新 −1 废止；ExecutionPolicy 需 Bypass 跑 `-File`），en_US 英译、zh_CN 同文镜像均已填。
+- **实测**：全量 Release 构建 BUILD_EXIT=0、0 真错误（日志 113,492 字节，exe mtime 12-30 09:00:35）；tests exe 未重编属预期（改动面不在测试表覆盖的纯头内）；无头 ctest `1/1 Test #1: lite-harness-tests Passed`（6.08s，CTEST_EXIT=0），直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`、`SUITE updaterules pass=116 fail=0`、`SUITE bashrunner pass=48 fail=0`。门控逻辑在主循环接线本体（AgentLoop 家族零覆盖区），不产新断言——行为面靠既有套件回归。
+- **语义边界**：开关关闭后 deny 命中不再产生 `Blocked:` / `Permission denied by host policy` / `Error: Dangerous command blocked` 拒串；异步回合 fail-closed 长拒路径随询问门一并消失（无审批即无「无人可问」）；开关开启态一切照旧（含 permissionGranted 短路后 deny 仍拦）。

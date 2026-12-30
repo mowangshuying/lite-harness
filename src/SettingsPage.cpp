@@ -831,8 +831,9 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     m_permissionBox = new FluSettingsSelectBox;
     m_permissionBox->setTitleInfo(tr("工具执行权限审批"), tr("命中询问规则时是否需要你批准。"));
     m_permissionBox->setIcon(FluAwesomeType::Shield); // 权限语义（Lock 已被凭据卡占用）
-    m_permissionBox->setToolTip(tr("关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny "
-                                   "策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。"));
+    m_permissionBox->setToolTip(tr("关闭后工具不再弹审批卡、直接执行；禁止列表（bash 硬拒绝黑名单、"
+                                   "workflow 的 deny 策略）也一并放行；工作区越界拦截不受影响。"
+                                   "改完下一个工具调用即生效，无需重启。"));
     m_permissionBox->getComboBox()->addItem(tr("需要审批"));
     m_permissionBox->getComboBox()->addItem(tr("无需审批"));
     // 初值同步先于 connect：构造期 setCurrentIndex 不误触发写盘（与语言盒同纪律）
@@ -1384,8 +1385,9 @@ void SettingsPage::retranslateUi()
 
     m_permissionLabel->setText(tr("权限"));
     m_permissionBox->setTitleInfo(tr("工具执行权限审批"), tr("命中询问规则时是否需要你批准。"));
-    m_permissionBox->setToolTip(tr("关闭后工具不再弹审批卡、直接执行；bash 硬拒绝黑名单、workflow 的 deny "
-                                   "策略与工作区越界拦截不受影响。改完下一个工具调用即生效，无需重启。"));
+    m_permissionBox->setToolTip(tr("关闭后工具不再弹审批卡、直接执行；禁止列表（bash 硬拒绝黑名单、"
+                                   "workflow 的 deny 策略）也一并放行；工作区越界拦截不受影响。"
+                                   "改完下一个工具调用即生效，无需重启。"));
     m_permissionBox->getComboBox()->setItemText(0, tr("需要审批"));
     m_permissionBox->getComboBox()->setItemText(1, tr("无需审批"));
 
