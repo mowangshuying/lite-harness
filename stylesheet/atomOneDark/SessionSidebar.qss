@@ -103,6 +103,12 @@
     color: rgb(171, 178, 191);
     font: 11px "Consolas";
 }
+/* 五分区明细行：与 #ctxNumbers 同档同值（次要灰阶 + 11px 等宽，五行数值纵向对齐）；
+   font 走 QSS 由 ThemeAware 字缩放管线②接管——代码侧 setFont 不经管线，故不在代码侧改字号。 */
+#ctxDetail {
+    color: rgb(171, 178, 191);
+    font: 11px "Consolas";
+}
 
 /* ---- 运行状态灯（waiting 与消息流审批卡同语言：淡染底，无描边） ---- */
 /* 单侧 border 会让行内容右移 3px（行 setContentsMargins 8,0,8,0 之下 QSS 盒模型

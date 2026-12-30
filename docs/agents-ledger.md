@@ -3024,3 +3024,10 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **i18n**：`scripts/update-i18n.ps1` 实测 442 源文（+2 新），en_US 英译、zh_CN 同文镜像均已填，0 unfinished。
 - **实测**：全量 Release 构建 BUILD_EXIT=0、0 真错误（日志 20,528 字节，exe mtime 12-30 09:18:24）；tests exe 未重编属预期（改动面不在测试表覆盖的纯头内）；无头 ctest `1/1 Test #1: lite-harness-tests Passed`（5.80s，CTEST_EXIT=0），直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`、`SUITE usagetokens pass=82 fail=0`、`SUITE litepaths pass=32 fail=0`、`SUITE contexttrim pass=48 fail=0`、`SUITE bashrunner pass=48 fail=0`。明细组装在 AgentLoop/UI 接线区（零覆盖区），不产新断言，靠既有套件回归。
 - **边界**：明细数值是 `AgentConst::estimateTokens` 本地估算（与总数同锚），锚失效回退本地全量口径时明细与总数同步回退——不与服务端 usage.prompt_tokens 对账；上下文占用节不含「压缩上下文」按钮（截图为参考产品功能，未纳入本批范围）。
+
+
+## 修正批：上下文明细行接 QSS（用户实测反馈：字大/无主题色）
+
+- **反馈**：用户实跑指出明细行「字体有点大，并且没有根据各个主题做适配相应的字体颜色」——v1 偷懒不接 QSS（无规则 QLabel 继承默认字号与前景色）的两个直接后果。
+- **修正**：三主题 `SessionSidebar.qss` 补 `#ctxDetail` 规则，与 `#ctxNumbers` **同档同值**（次要灰阶：atomOneDark rgb(171,178,191) / dark rgb(153,153,153) / light rgb(96,96,96)，`font: 11px "Consolas"` 等宽——五行数值纵向对齐）；font 走 QSS 由 ThemeAware 字缩放管线②接管，不在代码侧 setFont（管线纪律）；SessionSidebar.cpp 构造注释同步改写（「无规则 QLabel」的旧说法作废）。
+- **实测**：增量构建 BUILD_EXIT=0、0 真错误（exe mtime 12-30 09:18:24 → 09:25:13）；重启实例验证（本批启动实例 pid 见台账下批登记）。

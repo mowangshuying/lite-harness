@@ -416,9 +416,10 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     // 空账纪律（随数字自状态条迁入）：首个读数到达前整段隐藏，不显示「0」骗人
     m_contextNumbers->setVisible(false);
     m_contextSection->body()->addWidget(m_contextNumbers);
-    // 明细行（五分区）：与数字行同空账纪律——构造期隐藏，明细读数到达才显示。无专属 QSS
-    // （与 ctxNumbers 同为无规则 QLabel，继承主题文字色），不做代码侧字号（qss 模块：代码
-    // setFont 不经字缩放管线，须自接 UiScale——v1 不动字号）。
+    // 明细行（五分区）：与数字行同空账纪律——构造期隐藏，明细读数到达才显示。样式在三主题
+    // SessionSidebar.qss 的 #ctxDetail（与 #ctxNumbers 同档同值：次要灰阶 + 11px Consolas，
+    // 用户裁决修正 v1 字大/无主题色两问题）——字号走 QSS 由 ThemeAware 字缩放管线②接管，
+    // 不做代码侧 setFont。
     m_contextDetail = new QLabel(m_contextSection);
     m_contextDetail->setObjectName(QStringLiteral("ctxDetail"));
     m_contextDetail->setVisible(false);
