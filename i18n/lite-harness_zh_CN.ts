@@ -1492,7 +1492,7 @@ Skill · %3（%4 个）
         <location line="-645"/>
         <location line="+646"/>
         <source>AtomOneDark</source>
-        <translation>AtomOneDark</translation>
+        <translation>暗色</translation>
     </message>
     <message>
         <location line="-614"/>

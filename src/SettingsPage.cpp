@@ -720,7 +720,7 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     m_appThemeBox->setIcon(FluAwesomeType::Color);
     m_appThemeBox->getComboBox()->addItem(tr("浅色"));
     m_appThemeBox->getComboBox()->addItem(tr("深色"));
-    m_appThemeBox->getComboBox()->addItem(tr("AtomOneDark")); // 主题专名，各语言恒等
+    m_appThemeBox->getComboBox()->addItem(tr("AtomOneDark")); // 主题显示名（用户裁决：zh_CN 译「暗色」，en 恒等——译文在 zh_CN.ts）
     m_appThemeBox->getComboBox()->setCurrentIndex((int)FluThemeUtils::getUtils()->getTheme());
     // context=this（第十一轮 F5）：随页面析构自动断开，全仓 lambda connect 唯一缺省处
     connect(m_appThemeBox->getComboBox(), &FluComboBox::currentIndexChanged, this, [=](int index) {
@@ -866,7 +866,8 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
                                           "需先执行 `open-websearch serve`；"
                                           "Brave / Tavily 还需下方搜索 API Key；SearXNG 还需下方服务端点。"));
     m_webSearchProviderBox->getComboBox()->addItem(tr("默认（open-websearch）"));
-    // provider 专名不进 tr()（同主题的 AtomOneDark 豁免口径：任何语言下恒等，用户据此对表服务商）
+    // provider 专名不进 tr()：任何语言下恒等，用户据此对表服务商（AtomOneDark 原同款豁免已被
+    // 用户裁决撤销——主题显示名 zh_CN 译「暗色」；provider 名仍恒等）
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Brave"));
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("Tavily"));
     m_webSearchProviderBox->getComboBox()->addItem(QStringLiteral("SearXNG"));
