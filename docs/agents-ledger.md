@@ -3068,3 +3068,14 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **实测**：首次构建失败 LNK1104（exe 被运行中实例锁）——**自查出过滤坑并落记忆**：`-like "$repo/build*"` 正斜杠通配永不匹配反斜杠进程路径，占用清理静默空转；改 exe 全路径 `-eq` 精确匹配后清掉 pid 17076，重建 BUILD_EXIT=0、0 真错误（exe mtime 12-30 14:40:34），实例重启 PID 728 供目验。
 - **测试**：ctest `1/1 Passed`（CTEST_EXIT=0）——改动面为 UI 接线（测试表零覆盖区），无新断言。
 - **边界**：明细行初始无缩进问题不存在——wrap2 布局自身 margins(5,5,5,5) + infoRow 50/0/10/0 与 vendor addWidget 的排版完全一致；`m_aboutLabel`（标题）与 header 行（icon/title/copyright/version）不涉及。
+
+
+## 发布准备批：bump s19.8 → s19.8.1（阶段 s19 内首个三段「修订位」发布版，带变更发布）
+
+- **授权**：用户本轮明确「发布新版本s19.8.1」。
+- **段数口径**：s19.8.1 三段「修订位」——parseVersion 自 s18 起认一/二/三段（s17.13.1 先例），判据沿用无需放宽；tst_updaterules 三段断言沿用；无跳版（s19.8 → s19.8.1 连号）。
+- **bump 面**：CMakeLists.txt 4 处靶向（头注当前版本/数字段 19.8.1、历史链追加 `→ s19.8.1`、新增 s19.8.1 说明块、project VERSION 19.8.1、LITE_VERSION 注释）+ 全覆盖替换四文件 12 处（README 4、doc.md 6、App.cpp 1、SettingsPage 1——均当前版本示例面，`19.8`→`19.8.1` 连带 `s19.8`）。
+- **残留校验**：独立 `19.8`（排除 19.8.1 后缀）只剩 CMakeLists s19.8 说明块（历史语境）与台账历史登记；四文件示例面抽查 `19.8.1` ×3/×3/×1/×1、独立 `19.8` ×0。
+- **携带变更**（相对 s19.8，即 tag 正文素材）：① 关于卡描述半宽换行修复（vendor FluSettingsVersionBox::addWidget 尾部 addStretch 吃掉剩余宽度，app 侧改经 getWrap2Layout 独占一行 Expanding 吃满宽度，vendor 零改动）；② 主题下拉 AtomOneDark 中文译「暗色」（用户裁决撤销专名豁免，zh_CN 译文承担，en 恒等；provider 专名仍恒等）。
+- **验证链**：全量 Release 构建 BUILD_EXIT=0、0 真错误（exe 36,439,040 字节，mtime 12-30 14:48:52，含版本宏变更全量重编）；UTF-16 探针 `s19.8.1` 命中 1、独立 `s19.8`（负向断言）零、`s19.7`/`s19.6`/`s19.5` 零残留；无头 ctest `1/1 Passed`（7.51s）、直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`；P0：ALIVE_AFTER_12S=True、标题 `[lite-harness]`、CloseMainWindow=True、干净退出 EXITCODE=0（控制台一句 "can't open file for write !" FluentUI 级提示，非致命，如实登记）。
+- **占用清理教训沿用**：build/bin 占用者清理用 exe 全路径 `-eq` 精确匹配（正斜杠 `-like` 通配匹配不到反斜杠进程路径的坑已落记忆，本批一次通过）。

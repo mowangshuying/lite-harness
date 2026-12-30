@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-# 版本号与阶段 tag 对齐（当前 s19.8）：CMake project VERSION 只收数字点分，故存数字段 19.8，
+# 版本号与阶段 tag 对齐（当前 s19.8.1）：CMake project VERSION 只收数字点分，故存数字段 19.8.1，
 # 展示/打包用的 s 前缀统一在 LITE_VERSION 宏与 CPACK_PACKAGE_FILE_NAME 两处拼接（历史：s00 前身即 v0.1.0）
 # 补丁位（.13）沿用 s13.1 / s16.1 / s17.1 / s17.2 先例；s18 起版本主段是 lite-harness 自有发布阶段，
 # 不再与 lcc 参照阶段一一对应（lcc 子模块 tag 到 s17 为止），见到主段 >17 勿判漏改。
 # 补丁位只表发布次序、不要求连号：s17.4 经用户裁决跳过且后续不再启用，故序列为
-# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3 → s19.5 → s19.6 → s19.7 → s19.8，
+# s17.1 → s17.2 → s17.3 → s17.5 → s17.6 → s17.7 → s17.8 → s17.9 → s17.10 → s17.11 → s17.12 → s17.13 → s17.13.1 → s18 → s18.1 → s18.2 → s18.3 → s18.5 → s18.6 → s18.7 → s18.7.1 → s18.7.2 → s18.7.3 → s18.7.5 → s18.7.6 → s18.7.7 → s18.7.8 → s18.7.9 → s18.8 → s18.8.1 → s18.8.2 → s18.8.3 → s18.8.5 → s19 → s19.1 → s19.2 → s19.3 → s19.5 → s19.6 → s19.7 → s19.8 → s19.8.1，
 # s17.13.1 启用第三段「修订位」（首个三段发布版），s18 回到单段阶段形态（parseVersion 同步放宽认一段，
 # 发前判据须同步放宽，见 AGENTS「发布」节）；见到断档勿判漏改、更勿回填一个 s17.4 tag。
 # s18.1 起启用第二段「补丁位」（阶段 s18 内第一个补丁发布版）；parseVersion 自 s18 起已认一/二/三段，
@@ -139,7 +139,12 @@ cmake_minimum_required(VERSION 3.20)
 # （permissionApproval=无需审批）联动禁止列表：bash 硬拒黑名单与 workflow deny 五处调用点一并放行（用户裁决，
 # 工作区越界拦截不受影响）；② 侧栏「上下文」节新增五分区占用明细（AgentLoop::contextBreakdown 与总数同源、
 # 加总恒等，三主题 #ctxDetail QSS 与 #ctxNumbers 同档同值）。
-project(lite-harness VERSION 19.8)
+# s19.8.1 是阶段 s19 内首个三段「修订位」发布版（parseVersion 自 s18 起认一/二/三段，判据沿用
+# 无需放宽；tst_updaterules 三段断言沿用）：**带变更发布**——① 关于卡描述半宽换行修复（vendor
+# FluSettingsVersionBox::addWidget 尾部 addStretch 吃掉剩余宽度，app 侧改经 getWrap2Layout 独占
+# 一行 Expanding 吃满宽度，vendor 零改动）；② 主题下拉 AtomOneDark 中文译「暗色」（用户裁决撤销
+# 专名豁免，zh_CN 译文承担，en 恒等）。
+project(lite-harness VERSION 19.8.1)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
@@ -243,7 +248,7 @@ target_compile_options(${TGT} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/W4 /utf-8>)
 # 代价登记：LTCG 禁用增量链接——Release 全量链接耗时上升（本地实测入台账）。
 set_target_properties(${TGT} PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 
-# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.8）→ 运行时 setApplicationVersion
+# 版本号单源：CMake project VERSION（数字段）→ LITE_VERSION 宏（拼 s 前缀=s19.8.1）→ 运行时 setApplicationVersion
 # → 设置页版本标签 / 侧栏页脚（原 tr("0.0.1") 硬编码与 CMake 版本脱节，另案修并入此）
 target_compile_definitions(${TGT} PRIVATE LITE_VERSION="s${PROJECT_VERSION}")
 
