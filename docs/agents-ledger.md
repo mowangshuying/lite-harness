@@ -3058,3 +3058,13 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **发布动作链**：chore(release) `1918aeb`（bump 面 + 验证链见「发布准备批」条）→ main CI run **52656953096 success** → 附注 tag `s19.8`（`--cleanup=verbatim`，读回 **575/575 字符逐字相等**、H1=0、H3=2，指向 `1918aeb`）→ push tag → tag CI run **52659969992 completed/success**。
 - **CI 资产（自更新权威）**：Release "lite-harness s19.8" 资产 `lite-harness-s19.8-win64.exe` **49,263,199 字节**、digest `sha256:59f79c644a420d254f185d9899173fb0cd58d8b1c2b899102cdcbdc6073c5674`——应用内自更新校验取此值；本地包 50,189,404 字节 / SHA256 `91374d626b1d7d60cf531f16916f086403f49d3965eefdd66a432d3d0522df4e` 为另一产物，分开登记（见「发布准备批」条）。
 - **本批携带变更**（相对 s19.7，即 tag 正文）：① permissionApproval=无需审批联动禁止列表（五处调用点）；② 侧栏上下文五分区明细 + 三主题 QSS；③ bump 同步 15 处。
+
+
+## 修正批：关于卡描述半宽换行（用户实测反馈：文字行没填充完毕就换行）
+
+- **需求**：用户实跑截图——「关于」卡描述（`m_infoLabel`，讲「轻量级 C++ 编码代理 harness 应用…」）约半卡片宽就换行，右侧留白。
+- **根因**：FluentUI vendor `FluSettingsVersionBox::addWidget()` 的实现是 `hLayout->addWidget(widget); hLayout->addStretch();`——widget 之后塞 stretch；wordWrap 标签的 sizeHint 偏窄（Qt 对可换行标签给启发式宽度），剩余宽度全被 stretch 吃掉 → 半宽换行。app 侧 `m_versionBox->addWidget(m_infoLabel)` 正中此坑。
+- **修正（app 侧，不动 vendor）**：`getWrap2Layout()` 在 FluExpander 为 **public**（已核实）——绕过 `addWidget()`，把 `m_infoLabel` 经自有 `infoRow`（contentsMargins 50/0/10/0 对齐 vendor 内部排版）加进 wrap2 布局独占一行；`setMinimumWidth(0)` + `setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred)` 吃满宽度。vendor 一字未动（遵守第三方改动须用户批准纪律）。
+- **实测**：首次构建失败 LNK1104（exe 被运行中实例锁）——**自查出过滤坑并落记忆**：`-like "$repo/build*"` 正斜杠通配永不匹配反斜杠进程路径，占用清理静默空转；改 exe 全路径 `-eq` 精确匹配后清掉 pid 17076，重建 BUILD_EXIT=0、0 真错误（exe mtime 12-30 14:40:34），实例重启 PID 728 供目验。
+- **测试**：ctest `1/1 Passed`（CTEST_EXIT=0）——改动面为 UI 接线（测试表零覆盖区），无新断言。
+- **边界**：明细行初始无缩进问题不存在——wrap2 布局自身 margins(5,5,5,5) + infoRow 50/0/10/0 与 vendor addWidget 的排版完全一致；`m_aboutLabel`（标题）与 header 行（icon/title/copyright/version）不涉及。

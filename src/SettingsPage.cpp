@@ -968,7 +968,16 @@ SettingsPage::SettingsPage(QWidget *parent) : BasePage(parent)
     m_infoLabel->setText(
         tr("LiteHarness 是一款轻量级的 C++ 编码代理 harness 应用，旨在填补 C++ 生态中 harness 实现的空白。"
            "它作为一个动手学习项目，逐步演示如何使用 Qt 与现代 C++ 从零构建一个 harness。"));
-    m_versionBox->addWidget(m_infoLabel);
+    // 用户实测：vendor FluSettingsVersionBox::addWidget() 在 widget 之后 addStretch()——
+    // wordWrap 标签的 sizeHint 偏窄，剩余宽度全被 stretch 吃掉 → 半宽就换行（关于卡换行缺陷）。
+    // 改走 wrap2 布局独占一行（缩进 50/10 对齐 vendor 内部排版；getWrap2Layout 为 public），
+    // Horizontal Expanding 吃满宽度；MinimumWidth 0 防止宽度被最小值钉死。
+    m_infoLabel->setMinimumWidth(0);
+    m_infoLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto *infoRow = new QHBoxLayout;
+    infoRow->setContentsMargins(50, 0, 10, 0);
+    infoRow->addWidget(m_infoLabel);
+    m_versionBox->getWrap2Layout()->addLayout(infoRow);
 
 
     scrollView->getMainLayout()->addWidget(m_versionBox, 0, Qt::AlignTop);
