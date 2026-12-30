@@ -75,6 +75,13 @@ public:
     /// 数字两个视图，不会给出两个读数。数字空账纪律：首个读数到达前整段隐藏。
     /// tooltip 写口径边界（估算会被后续回读覆盖、不含压缩自身开销）。
     void setContextUsage(qsizetype usedTokens, qsizetype limitTokens);
+    /// 上下文占用**五分区明细**（系统提示词/系统工具/Skill/消息/其他）：与 setContextUsage 的
+    /// 总数同源（五段加总恒等于总数，见 AgentLoop::ContextBreakdown），同一事实不做第二种
+    /// 读数。参数直传不解包结构体——本类是纯视图不 include AgentLoop.h（接线归 ChatSessionPage）。
+    /// 空账纪律同数字行：本标签构造期隐藏，明细读数到达才显示。
+    void setContextBreakdown(qsizetype systemTokens, qsizetype toolsTokens,
+                             qsizetype skillsTokens, int skillCount,
+                             qsizetype messagesTokens, qsizetype otherTokens);
     /// 运行状态灯（AgentLoop::runningChanged 转发）
     void setRunning(bool running);
     /// 审批等待灯（permissionRequired 置亮；应答/回合终结由接线侧回灭）
@@ -97,6 +104,7 @@ private:
     SidebarSection*   m_contextSection = nullptr;   // 「上下文」节：占用条 + 精确数字行
     ContextMeter*     m_contextMeter = nullptr;     // 条本体（比例读数）
     QLabel*           m_contextNumbers = nullptr;   // 数字行（精确读数；空账隐藏，首个读数即显）
+    QLabel*           m_contextDetail = nullptr;    // 明细行（五分区；构造期隐藏，同数字行空账纪律）
     SidebarSection*   m_statusSection = nullptr;    // 「状态」节：三态灯整盏在此（不在状态条）
     StatusRow*        m_statusRow = nullptr;        // 灯本体（圆点 + 文案）
     SidebarSection*   m_todoSection = nullptr;

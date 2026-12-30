@@ -1572,8 +1572,14 @@ void ChatSessionPage::refreshContextUsage()
     const qsizetype limit = AgentConst::contextTokenBudgetFor(m_agentLoop->model());
     // 占用（条+数字）整体推侧栏「上下文」节——比例走 UsageTokens::usageRatio 单源，
     // 条与数字同一时刻同一读数（见 SessionSidebar.h 的分工说明）
-    if (m_sidebar)
+    if (m_sidebar) {
         m_sidebar->setContextUsage(used, limit);
+        // 五分区明细同批推送（同一刷新时机、同一数据源，不再另起信号链——与下方消耗/速率同纪律）
+        const auto breakdown = m_agentLoop->contextBreakdown();
+        m_sidebar->setContextBreakdown(breakdown.systemTokens, breakdown.toolsTokens,
+                                       breakdown.skillsTokens, breakdown.skillCount,
+                                       breakdown.messagesTokens, breakdown.otherTokens);
+    }
     // 消耗累计同批推入（同一刷新时机、同一数据源，不再另起信号链）
     m_statusStrip->setTokenUsage(m_agentLoop->sessionUsageTotals());
     // 输出速度同批推入（同一刷新时机、同一数据源）：刷新点已覆盖 usage 到达——usage 恒先于

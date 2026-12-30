@@ -261,7 +261,7 @@ Output:
         <translation>Session history could not be read, so the session opened empty. The file may be corrupted or held by another program.</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+656"/>
         <source>新会话</source>
         <translation>New Session</translation>
     </message>
@@ -1237,7 +1237,7 @@ No consumption recorded</translation>
         <translation>Context</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+20"/>
         <source>状态</source>
         <translation>Status</translation>
     </message>
@@ -1417,23 +1417,41 @@ No consumption recorded</translation>
         <translation>Context usage: ≈%1 tokens estimated ÷ %2 tokens budget (the budget is the context limit declared on the Settings page, shares its source with the compaction trigger, and may be overwritten by later read-backs).</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+15"/>
+        <source>系统提示词 · %1
+系统工具 · %2
+Skill · %3（%4 个）
+消息 · %5
+其他 · %6</source>
+        <translation>System prompt · %1
+System tools · %2
+Skill · %3 (%4)
+Messages · %5
+Other · %6</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>各分区 ≈token 估算（与上方总数同源，五段加总恒等于总数）。</source>
+        <translation>Per-section ≈token estimates (same source as the total above; the five parts always sum to it).</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>等待审批</source>
         <translation>Awaiting Approval</translation>
     </message>
     <message>
-        <location line="-131"/>
-        <location line="+133"/>
+        <location line="-152"/>
+        <location line="+154"/>
         <source>运行中</source>
         <translation>Running</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-58"/>
         <source>≈%1 / %2 token · %3%</source>
         <translation>≈%1 / %2 tokens · %3%</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+60"/>
         <source>空闲</source>
         <translation>Idle</translation>
     </message>

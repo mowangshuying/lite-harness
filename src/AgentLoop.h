@@ -127,6 +127,23 @@ public:
     // CompactManager::estimateTokens（字符→token 折算）。
     qsizetype estimatedContextTokens() const;
 
+    // 上下文占用五分区明细（用户裁决：侧栏「上下文」节增加各部分细节）。五段与
+    // estimatedContextTokens **同源同口径**（AgentConst::estimateTokens /
+    // CompactManager::estimateTokens / toolsSchemaTokens()），加总恒等于总估算——
+    // 同一事实不做第二种读数。Skill 段是注入块内的技能目录单列（m_skills.size() 配
+    // 条数）；消息段 = 全量历史 − system[0]；其他段 = 注入块 − 技能目录段。
+    struct ContextBreakdown
+    {
+        qsizetype systemTokens = 0;   // system[0]（makeSystemPrompt 静态文本）
+        qsizetype toolsTokens = 0;    // tools schema（静态缓存 + 动态 mcp__ 现估）
+        qsizetype skillsTokens = 0;   // 技能目录段（skillsCatalog()，注入块内单列）
+        int skillCount = 0;           // 技能条数（m_skills.size()）
+        qsizetype messagesTokens = 0; // 历史消息（全量历史 − system[0]）
+        qsizetype otherTokens = 0;    // 注入块 − 技能目录段
+        qsizetype totalTokens = 0;    // 恒等于 estimatedContextTokens()
+    };
+    ContextBreakdown contextBreakdown() const;
+
     // 会话 token **消耗**累计（与上面的「占用」是两回事：占用是当前窗口填充量，本数是
     // 已花掉的输入/输出/缓存命中量，只增不减）。口径 = 主循环 + 队友回合两处 usage 回读；
     // **不含**压缩摘要/记忆链/workflow runner——它们走 AsyncRequest，该类型无 usage 通道。

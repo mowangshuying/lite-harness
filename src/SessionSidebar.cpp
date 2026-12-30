@@ -416,6 +416,13 @@ SessionSidebar::SessionSidebar(QWidget* parent) : QWidget(parent) {
     // 空账纪律（随数字自状态条迁入）：首个读数到达前整段隐藏，不显示「0」骗人
     m_contextNumbers->setVisible(false);
     m_contextSection->body()->addWidget(m_contextNumbers);
+    // 明细行（五分区）：与数字行同空账纪律——构造期隐藏，明细读数到达才显示。无专属 QSS
+    // （与 ctxNumbers 同为无规则 QLabel，继承主题文字色），不做代码侧字号（qss 模块：代码
+    // setFont 不经字缩放管线，须自接 UiScale——v1 不动字号）。
+    m_contextDetail = new QLabel(m_contextSection);
+    m_contextDetail->setObjectName(QStringLiteral("ctxDetail"));
+    m_contextDetail->setVisible(false);
+    m_contextSection->body()->addWidget(m_contextDetail);
     iv->addWidget(m_contextSection);
 
     // ② 运行状态灯（恒展开；三态合一 空闲/运行中/等待审批）。灯在本节、不在状态条：
@@ -765,6 +772,27 @@ void SessionSidebar::setContextUsage(qsizetype usedTokens, qsizetype limitTokens
                             .arg(loc.toString(usedTokens), loc.toString(limitTokens));
     m_contextNumbers->setToolTip(tip);
     m_contextMeter->setToolTip(tip);
+}
+
+// 五分区明细（口径见 .h）：行内走 UsageTokens::formatCompact 紧凑口径（与上方数字行同一
+// 数字单源），Skill 行带条数；本行 tooltip 只写「与总数同源」，不重复数字行的口径边界文案。
+// 五段是本地估算——非服务端 usage 分解，措辞不含「精确」。
+void SessionSidebar::setContextBreakdown(qsizetype systemTokens, qsizetype toolsTokens,
+                                         qsizetype skillsTokens, int skillCount,
+                                         qsizetype messagesTokens, qsizetype otherTokens)
+{
+    if (!m_contextDetail)
+        return;
+    const QString lines = tr("系统提示词 · %1\n系统工具 · %2\nSkill · %3（%4 个）\n消息 · %5\n其他 · %6")
+                              .arg(UsageTokens::formatCompact(systemTokens),
+                                   UsageTokens::formatCompact(toolsTokens),
+                                   UsageTokens::formatCompact(skillsTokens),
+                                   QString::number(skillCount),
+                                   UsageTokens::formatCompact(messagesTokens),
+                                   UsageTokens::formatCompact(otherTokens));
+    m_contextDetail->setText(lines);
+    m_contextDetail->setVisible(true);
+    m_contextDetail->setToolTip(tr("各分区 ≈token 估算（与上方总数同源，五段加总恒等于总数）。"));
 }
 
 // 状态灯的两个推入口（纯视图纪律不破：本页不订阅 AgentLoop，running/permission 由

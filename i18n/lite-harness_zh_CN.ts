@@ -261,7 +261,7 @@
         <translation>会话历史无法读取，已按空会话打开。原文件可能损坏或被占用。</translation>
     </message>
     <message>
-        <location line="+650"/>
+        <location line="+656"/>
         <source>新会话</source>
         <translation>新会话</translation>
     </message>
@@ -1237,7 +1237,7 @@
         <translation>上下文</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+20"/>
         <source>状态</source>
         <translation>状态</translation>
     </message>
@@ -1412,18 +1412,36 @@
         <translation>%1 待触发</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+47"/>
+        <source>系统提示词 · %1
+系统工具 · %2
+Skill · %3（%4 个）
+消息 · %5
+其他 · %6</source>
+        <translation>系统提示词 · %1
+系统工具 · %2
+Skill · %3（%4 个）
+消息 · %5
+其他 · %6</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>各分区 ≈token 估算（与上方总数同源，五段加总恒等于总数）。</source>
+        <translation>各分区 ≈token 估算（与上方总数同源，五段加总恒等于总数）。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>等待审批</source>
         <translation>等待审批</translation>
     </message>
     <message>
-        <location line="-131"/>
-        <location line="+133"/>
+        <location line="-152"/>
+        <location line="+154"/>
         <source>运行中</source>
         <translation>运行中</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-58"/>
         <source>≈%1 / %2 token · %3%</source>
         <translation>≈%1 / %2 token · %3%</translation>
     </message>
@@ -1433,7 +1451,7 @@
         <translation>上下文占用：≈%1 token 估算 ÷ %2 token 预算（预算即设置页声明的上下文上限，与压缩触发同源，会被后续回读覆盖）。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+50"/>
         <source>空闲</source>
         <translation>空闲</translation>
     </message>

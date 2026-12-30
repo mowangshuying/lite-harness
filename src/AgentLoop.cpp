@@ -722,6 +722,27 @@ qsizetype AgentLoop::estimatedContextTokens() const
     return CompactManager::estimateTokens(m_messages) + toolsSchemaTokens() + injectionTokens;
 }
 
+// 五分区明细（口径见 AgentLoop.h ContextBreakdown 注释）：全部现取既有单源，不做第二种估算。
+// system[0] 单独按字符串内容估（历史首位是纯文本 system，无图片形态）；消息段做减法
+// （全量 − system[0]）；其他段做减法（注入块 − 技能目录）——减法两侧同源，加总与总估算恒等。
+AgentLoop::ContextBreakdown AgentLoop::contextBreakdown() const
+{
+    ContextBreakdown bd;
+    if (!m_messages.isEmpty()) {
+        const QJsonValue systemContent = m_messages.at(0).value(QStringLiteral("content"));
+        bd.systemTokens = AgentConst::estimateTokens(
+            systemContent.isString() ? systemContent.toString() : QString());
+    }
+    bd.toolsTokens = toolsSchemaTokens();
+    bd.skillsTokens = AgentConst::estimateTokens(skillsCatalog());
+    bd.skillCount = m_skills.size();
+    const qsizetype historyTokens = CompactManager::estimateTokens(m_messages);
+    bd.messagesTokens = qMax<qsizetype>(0, historyTokens - bd.systemTokens);
+    bd.otherTokens = qMax<qsizetype>(0, AgentConst::estimateTokens(m_contextInjection) - bd.skillsTokens);
+    bd.totalTokens = estimatedContextTokens();
+    return bd;
+}
+
 // tools schema 总估算单源：静态 27 工具字节恒定 → 惰性缓存（mutable 承既有取舍）；
 // 动态 mcp__ 工具随 assemble 快照变化 → 每次现估不入缓存（空注册表时为空数组，
 // QJsonDocument 空数组序列化估算为 0 量级，兜底路径低频不构成成本）。此前兜底与

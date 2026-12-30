@@ -3013,3 +3013,14 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **i18n**：`scripts/update-i18n.ps1` 实测 440 源文（+1 新 −1 废止；ExecutionPolicy 需 Bypass 跑 `-File`），en_US 英译、zh_CN 同文镜像均已填。
 - **实测**：全量 Release 构建 BUILD_EXIT=0、0 真错误（日志 113,492 字节，exe mtime 12-30 09:00:35）；tests exe 未重编属预期（改动面不在测试表覆盖的纯头内）；无头 ctest `1/1 Test #1: lite-harness-tests Passed`（6.08s，CTEST_EXIT=0），直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`、`SUITE updaterules pass=116 fail=0`、`SUITE bashrunner pass=48 fail=0`。门控逻辑在主循环接线本体（AgentLoop 家族零覆盖区），不产新断言——行为面靠既有套件回归。
 - **语义边界**：开关关闭后 deny 命中不再产生 `Blocked:` / `Permission denied by host policy` / `Error: Dangerous command blocked` 拒串；异步回合 fail-closed 长拒路径随询问门一并消失（无审批即无「无人可问」）；开关开启态一切照旧（含 permissionGranted 短路后 deny 仍拦）。
+
+
+## 功能批：侧栏「上下文」节增加五分区占用明细（用户需求：左侧上下文过于简单）
+
+- **需求**：用户给出别家产品截图（系统提示词/系统工具/Skill/消息/其他 五行明细 + 压缩按钮），要求 lite-harness 左侧上下文面板增加各部分细节——lite-harness 现状只有「条 + ≈token 数字行」（SessionSidebar.cpp 上下文节）。
+- **数据面**：`AgentLoop::ContextBreakdown` 结构 + `contextBreakdown()`（AgentLoop.h/.cpp）——五段与 `estimatedContextTokens()` **同源同口径**（AgentConst::estimateTokens / CompactManager::estimateTokens / toolsSchemaTokens()），**加总恒等于总估算**，同一事实不做第二种读数：① 系统提示词 = system[0] 字符串内容估算（历史首位纯文本无图片形态）；② 系统工具 = toolsSchemaTokens()（静态缓存 + 动态 mcp__ 现估）；③ Skill 段 = skillsCatalog() 估算、配 m_skills.size() 条数（注入块内单列）；④ 消息段 = 全量历史 − system[0]；⑤ 其他段 = 注入块 − 技能目录段（AGENTS 索引/记忆目录/召回/MCP·workflow 感知段）。减法两侧同源，恒等式构造性成立。
+- **UI 面**：SessionSidebar 明细行 `m_contextDetail`（objectName `ctxDetail`）挂在数字行之下；**空账纪律同数字行**（构造期隐藏，明细读数到达才显示）；行内走 UsageTokens::formatCompact 紧凑口径（与数字行同一数字单源），Skill 行带条数；tooltip 只写「与总数同源、五段加总恒等」——五段是本地估算非服务端 usage 分解，措辞不含「精确」。无专属 QSS（与 ctxNumbers 同为无规则 QLabel 继承主题文字色），代码侧不动字号（qss 模块：代码 setFont 不经字缩放管线须自接 UiScale，v1 不做）。setter 参数直传六值不打包结构体——SessionSidebar 纯视图不 include AgentLoop.h。
+- **接线**：ChatSessionPage::refreshContextUsage() 在既有 `setContextUsage` 同分支同批推送明细（同一刷新时机、同一数据源，不另起信号链——四个低频刷新点①用户消息入史②每个工具结果到达③回合终局④重放完成 自动全覆盖）。
+- **i18n**：`scripts/update-i18n.ps1` 实测 442 源文（+2 新），en_US 英译、zh_CN 同文镜像均已填，0 unfinished。
+- **实测**：全量 Release 构建 BUILD_EXIT=0、0 真错误（日志 20,528 字节，exe mtime 12-30 09:18:24）；tests exe 未重编属预期（改动面不在测试表覆盖的纯头内）；无头 ctest `1/1 Test #1: lite-harness-tests Passed`（5.80s，CTEST_EXIT=0），直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`、`SUITE usagetokens pass=82 fail=0`、`SUITE litepaths pass=32 fail=0`、`SUITE contexttrim pass=48 fail=0`、`SUITE bashrunner pass=48 fail=0`。明细组装在 AgentLoop/UI 接线区（零覆盖区），不产新断言，靠既有套件回归。
+- **边界**：明细数值是 `AgentConst::estimateTokens` 本地估算（与总数同锚），锚失效回退本地全量口径时明细与总数同步回退——不与服务端 usage.prompt_tokens 对账；上下文占用节不含「压缩上下文」按钮（截图为参考产品功能，未纳入本批范围）。
