@@ -3079,3 +3079,13 @@ ew FluScrollBar(Qt::Vertical, area)——构造即 setVerticalScrollBarPolicy(Al
 - **携带变更**（相对 s19.8，即 tag 正文素材）：① 关于卡描述半宽换行修复（vendor FluSettingsVersionBox::addWidget 尾部 addStretch 吃掉剩余宽度，app 侧改经 getWrap2Layout 独占一行 Expanding 吃满宽度，vendor 零改动）；② 主题下拉 AtomOneDark 中文译「暗色」（用户裁决撤销专名豁免，zh_CN 译文承担，en 恒等；provider 专名仍恒等）。
 - **验证链**：全量 Release 构建 BUILD_EXIT=0、0 真错误（exe 36,439,040 字节，mtime 12-30 14:48:52，含版本宏变更全量重编）；UTF-16 探针 `s19.8.1` 命中 1、独立 `s19.8`（负向断言）零、`s19.7`/`s19.6`/`s19.5` 零残留；无头 ctest `1/1 Passed`（7.51s）、直跑 `TESTS_EXIT=0`、`pass=5056 fail=0 skip=1`；P0：ALIVE_AFTER_12S=True、标题 `[lite-harness]`、CloseMainWindow=True、干净退出 EXITCODE=0（控制台一句 "can't open file for write !" FluentUI 级提示，非致命，如实登记）。
 - **占用清理教训沿用**：build/bin 占用者清理用 exe 全路径 `-eq` 精确匹配（正斜杠 `-like` 通配匹配不到反斜杠进程路径的坑已落记忆，本批一次通过）。
+
+
+## 发布登记：s19.8.1 发布完成（阶段 s19 内首个三段「修订位」发布版）
+
+- **发布动作链**：chore(release) `3eebaba`（bump s19.8 → s19.8.1 + 台账，验证链见「发布准备批」条）→ main CI run **52698071948 completed/success** → 附注 tag `s19.8.1`（`--cleanup=verbatim`，cmd 重定向字节安全回读 **536/536 字符逐字相等**、H1=0、H3=2，指向 `3eebaba`）→ push tag → tag CI run **52700570975 completed/success**。
+- **CI 资产（自更新权威）**：Release "lite-harness s19.8.1"（draft=False、prerelease=False）资产 `lite-harness-s19.8.1-win64.exe` **49,261,829 字节**、digest `sha256:3900f4db1f4f34e33f255ed84e9797a6a1c2450d57541a1e3d7829e54644a100`（state=uploaded）——应用内自更新校验取此值；本机包 50,188,590 字节 / SHA256 `7868171d96c39893a53598994313f7fcddc9306adf0ee1e707ca061a557ded79` 为另一产物，分开登记（见「发布准备批」条）。
+- **里程碑**：s19.8.1 是阶段 s19 内首个三段「修订位」发布版（s17.13.1 三段先例后回归）；parseVersion 自 s18 起认一/二/三段，判据沿用零放宽；无跳版（s19.8 → s19.8.1 连号）。
+- **携带变更**（相对 s19.8，tag 正文口径）：① 关于卡描述半宽换行修复（vendor addWidget 尾部 addStretch 坑，app 侧 getWrap2Layout 独占行 Expanding，vendor 零改动）；② 主题下拉 AtomOneDark 中文译「暗色」（用户裁决，zh_CN 承担，en 恒等）。
+- **升级口径**：已安装 s19.6/s19.7/s19.8 的实例可经应用内自更新（下载 → SHA256 核验 CI digest → 提权静默安装 → 自动重启）收到本版；zip 时代旧实例 ≤s19.5 收不到本 Release，须手动下载安装包升级。
+- **P0 口径**：本批冒烟干净退出 EXITCODE=0（与 s19.8 批 15s 未退出 KILL 不同）；控制台一句 "can't open file for write !" 为 FluentUI 级提示，非致命。
